@@ -1,6 +1,7 @@
 import express, { Router, type Express } from 'express';
 import helmet from 'helmet';
 import { pinoHttp } from 'pino-http';
+import { createAuthRouter } from './auth/auth.routes';
 import { createErrorHandler, notFoundHandler } from './common/error-middleware';
 import type { Container } from './container';
 import { createSystemRouter } from './system/system.routes';
@@ -25,6 +26,13 @@ export function createApp(container: Container): Express {
 
   const api = Router();
   api.use(createSystemRouter(container.system));
+  api.use(
+    createAuthRouter({
+      service: container.auth,
+      gateway: container.authGateway,
+      authz: container.authz,
+    }),
+  );
   app.use('/api', api);
 
   app.use(notFoundHandler);
