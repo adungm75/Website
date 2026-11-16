@@ -5,11 +5,18 @@
  *   npm run seed:pho-thong        high-school data set
  *   npm run seed -- --if-empty    only when the database has no school yet (first start)
  *
- * This is the skeleton; accounts, classes, questions, exams and sessions are added by the
- * increments that implement those modules.
+ * Sample accounts all use the password `Demo@1234`; running the seed again resets it.
+ * Classes, questions, exams and sessions are added by the increments that implement them.
  */
 import '../src/common/load-env';
-import { DEFAULT_SYSTEM_NAME, type SchoolType } from '@app/shared';
+import {
+  DEFAULT_SYSTEM_NAME,
+  DEMO_ACCOUNTS,
+  DEMO_PASSWORD,
+  type DemoAccount,
+  type SchoolType,
+} from '@app/shared';
+import { hashPassword } from 'better-auth/crypto';
 import { parseEnv } from '../src/common/env';
 import { createPrismaClient, type PrismaClient } from '../src/common/prisma';
 
@@ -75,6 +82,43 @@ async function seed(prisma: PrismaClient, data: SeedData): Promise<void> {
     create: { id: data.subject.id, ...subject },
     update: subject,
   });
+
+  // One hash for all: the sample accounts share the same password.
+  const passwordHash = await hashPassword(DEMO_PASSWORD);
+  for (const account of DEMO_ACCOUNTS[data.school.type]) {
+    await seedAccount(prisma, account, passwordHash);
+  }
+}
+
+/** A ready-to-use account: verified address, password sign-in (the shape Better Auth writes). */
+async function seedAccount(
+  prisma: PrismaClient,
+  account: DemoAccount,
+  passwordHash: string,
+): Promise<void> {
+  const profile = {
+    name: account.name,
+    role: account.role,
+    emailVerified: true,
+    code: account.code ?? null,
+    homeClass: account.homeClass ?? null,
+    birthDate: account.birthDate ? date(account.birthDate) : null,
+  };
+  const user = await prisma.user.upsert({
+    where: { email: account.email },
+    create: { email: account.email, ...profile },
+    update: profile,
+  });
+  await prisma.account.upsert({
+    where: { providerId_accountId: { providerId: 'credential', accountId: user.id } },
+    create: {
+      userId: user.id,
+      providerId: 'credential',
+      accountId: user.id,
+      password: passwordHash,
+    },
+    update: { password: passwordHash },
+  });
 }
 
 const data = process.argv.includes('--pho-thong') ? HIGH_SCHOOL : UNIVERSITY;
@@ -87,6 +131,10 @@ try {
     await seed(prisma, data);
     console.log(
       `Seeded: ${data.school.name} · ${data.year.name} · ${data.term.name} · ${data.subject.name}`,
+    );
+    console.log(
+      `Sample accounts (password ${DEMO_PASSWORD}): ` +
+        DEMO_ACCOUNTS[data.school.type].map((account) => account.email).join(', '),
     );
   }
 } finally {
