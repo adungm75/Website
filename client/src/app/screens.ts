@@ -3,7 +3,16 @@
  * The router is generated from this table; a screen without its own component yet is shown
  * as a titled placeholder that names the increment which will build it.
  */
-export type ScreenArea = 'public' | 'learner' | 'exam' | 'teacher' | 'admin';
+/**
+ * Who may open a screen and in which shell it is shown:
+ * - guest: signed-out visitors only (signing in, signing up);
+ * - public: anyone, signed in or not;
+ * - onboarding: signed in, before the profile is complete;
+ * - account: any signed-in user, inside the shell of their role;
+ * - learner, exam: learners; teacher: teachers and administrators; admin: administrators.
+ */
+export type ScreenArea =
+  'guest' | 'public' | 'onboarding' | 'account' | 'learner' | 'exam' | 'teacher' | 'admin';
 
 export interface ScreenDef {
   /** Screen code used in the specification (C1, H3, G8...). */
@@ -17,11 +26,13 @@ export interface ScreenDef {
 
 export const SCREENS: readonly ScreenDef[] = [
   // Shared
-  { code: 'C1', path: '/dang-nhap', title: 'Đăng nhập', area: 'public', increment: 1 },
-  { code: 'C1', path: '/dang-ky', title: 'Đăng ký', area: 'public', increment: 1 },
-  { code: 'C1', path: '/quen-mat-khau', title: 'Quên mật khẩu', area: 'public', increment: 1 },
+  { code: 'C1', path: '/dang-nhap', title: 'Đăng nhập', area: 'guest', increment: 1 },
+  { code: 'C1', path: '/dang-ky', title: 'Đăng ký', area: 'guest', increment: 1 },
+  { code: 'C1', path: '/quen-mat-khau', title: 'Quên mật khẩu', area: 'guest', increment: 1 },
   { path: '/dong-y/:token', title: 'Xác nhận của phụ huynh', area: 'public', increment: 5 },
-  { code: 'C2', path: '/tai-khoan', title: 'Tài khoản', area: 'learner', increment: 1 },
+  // First sign-in at a high school: the birth date is asked before anything else (section 8.1).
+  { path: '/hoan-tat-ho-so', title: 'Hoàn tất hồ sơ', area: 'onboarding', increment: 1 },
+  { code: 'C2', path: '/tai-khoan', title: 'Tài khoản', area: 'account', increment: 1 },
 
   // Learner
   { code: 'H1', path: '/lich-thi', title: 'Lịch thi', area: 'learner', increment: 3 },

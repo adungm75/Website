@@ -25,10 +25,9 @@ import {
   SheetTrigger,
 } from '@/components/ui/sheet';
 import { useSchoolConfig } from '@/lib/school-config';
+import { useMe } from '@/lib/session';
 import { Breadcrumbs } from './Breadcrumbs';
 import { SystemName } from './SystemName';
-
-type StaffRole = Extract<Role, 'nguoi_day' | 'quan_tri'>;
 
 interface NavItem {
   to: string;
@@ -53,7 +52,7 @@ const ADMIN_NAV: NavItem[] = [
   { to: '/qt/he-thong', label: 'Hệ thống', icon: Settings },
 ];
 
-function StaffNav({ role, onNavigate }: { role: StaffRole; onNavigate?: () => void }) {
+function StaffNav({ role, onNavigate }: { role: Role | undefined; onNavigate?: () => void }) {
   const items = role === 'quan_tri' ? [...TEACHER_NAV, ...ADMIN_NAV] : TEACHER_NAV;
   return (
     <nav aria-label="Điều hướng chính">
@@ -79,8 +78,10 @@ function StaffNav({ role, onNavigate }: { role: StaffRole; onNavigate?: () => vo
 /**
  * Shell of the teacher and administrator screens (docs/ui.md, section 10.3): a sidebar on wide
  * screens, a drawer on narrow ones, and a top bar with the breadcrumb and the account button.
+ * Administrators see their three extra entries on every staff screen.
  */
-export function StaffLayout({ role }: { role: StaffRole }) {
+export function StaffLayout() {
+  const role = useMe().data?.role;
   const [menuOpen, setMenuOpen] = useState(false);
   const { systemName } = useSchoolConfig();
 

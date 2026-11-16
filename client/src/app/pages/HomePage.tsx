@@ -1,10 +1,11 @@
 import type { HealthResponse } from '@app/shared';
 import { useQuery } from '@tanstack/react-query';
 import { CircleAlert, CircleCheck, LoaderCircle } from 'lucide-react';
-import { Link } from 'react-router';
+import { Link, Navigate } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { ApiError, apiFetch } from '@/lib/api';
 import { useSchoolConfig } from '@/lib/school-config';
+import { homePathFor, useMe } from '@/lib/session';
 import { usePageTitle } from '@/lib/use-page-title';
 
 function ServerStatus() {
@@ -45,10 +46,13 @@ function ServerStatus() {
   );
 }
 
-/** Landing page for signed-out visitors. */
+/** Landing page for signed-out visitors; a signed-in user goes straight to their start page. */
 export function HomePage() {
   const { systemName } = useSchoolConfig();
+  const me = useMe();
   usePageTitle();
+
+  if (me.data) return <Navigate to={homePathFor(me.data.role)} replace />;
 
   return (
     <main className="flex min-h-dvh flex-col items-center justify-center gap-6 px-4 py-12 text-center">

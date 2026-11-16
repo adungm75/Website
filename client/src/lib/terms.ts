@@ -1,4 +1,4 @@
-import type { SchoolType } from '@app/shared';
+import type { Role, SchoolType } from '@app/shared';
 
 /**
  * Wording that depends on the kind of school (section 4 of the specification).
@@ -44,6 +44,12 @@ const TERMS: Record<SchoolType, Terms> = {
 
 export function getTerms(schoolType: SchoolType): Terms {
   return TERMS[schoolType];
+}
+
+/** What a role is called at this kind of school. */
+export function roleLabel(role: Role, terms: Terms): string {
+  if (role === 'quan_tri') return 'Quản trị viên';
+  return role === 'nguoi_day' ? terms.teacher : terms.learner;
 }
 
 /** A term in the middle of a sentence: "giảng viên có thể gỡ vi phạm này". */

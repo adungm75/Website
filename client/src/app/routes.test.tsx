@@ -1,70 +1,76 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { routes } from './routes';
-
-function renderAt(path: string) {
-  const router = createMemoryRouter(routes, { initialEntries: [path] });
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  );
-}
+import { apiError, DEFAULT_CONFIG, makeMe, mockApi } from '@/test/api-mock';
+import { renderApp } from '@/test/render';
+import { createRoutes } from './routes';
 
 afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** Every path of section 10.4 with the page title it must show. */
-const SCREEN_PATHS: [path: string, title: string][] = [
-  ['/dang-nhap', 'Đăng nhập'],
-  ['/dang-ky', 'Đăng ký'],
-  ['/quen-mat-khau', 'Quên mật khẩu'],
-  ['/tai-khoan', 'Tài khoản'],
-  ['/dong-y/token-mau', 'Xác nhận của phụ huynh'],
-  ['/lich-thi', 'Lịch thi'],
-  ['/lop', 'Lớp của tôi'],
-  ['/ca-thi/ca1/chuan-bi', 'Chuẩn bị vào thi'],
-  ['/lam-bai/bai1', 'Làm bài'],
-  ['/ket-qua', 'Kết quả'],
-  ['/ket-qua/bai1', 'Kết quả và xem lại'],
-  ['/gv', 'Tổng quan'],
-  ['/gv/lop', 'Lớp học'],
-  ['/gv/lop/lop1', 'Chi tiết lớp'],
-  ['/gv/cau-hoi', 'Ngân hàng câu hỏi'],
-  ['/gv/nhap-de', 'Nhập đề'],
-  ['/gv/nhap-de/nhap1', 'Xem trước bản nháp'],
-  ['/gv/tro-ly-ai', 'Trợ lý AI'],
-  ['/gv/de-thi', 'Đề thi'],
-  ['/gv/de-thi/de1', 'Soạn đề thi'],
-  ['/gv/ca-thi', 'Ca thi'],
-  ['/gv/ca-thi/moi', 'Lên lịch ca thi'],
-  ['/gv/ca-thi/ca1/sua', 'Sửa lịch ca thi'],
-  ['/gv/ca-thi/ca1/giam-sat', 'Giám sát trực tiếp'],
-  ['/gv/ca-thi/ca1/ket-qua', 'Kết quả ca thi'],
-  ['/gv/bao-cao', 'Báo cáo'],
-  ['/qt/nguoi-dung', 'Người dùng'],
-  ['/qt/hoc-vu', 'Học vụ'],
-  ['/qt/he-thong', 'Hệ thống'],
+const EMPTY_USER_LIST = { items: [], total: 0, page: 1, pageSize: 20 };
+
+/** What the API answers for each kind of visitor. */
+const AS = {
+  guest: {},
+  learner: { 'GET /api/me': makeMe() },
+  teacher: { 'GET /api/me': makeMe({ role: 'nguoi_day', name: 'Đào Minh Tuấn' }) },
+  admin: {
+    'GET /api/me': makeMe({ role: 'quan_tri', name: 'Quản trị viên' }),
+    'GET /api/admin/users': EMPTY_USER_LIST,
+  },
+} as const;
+type Visitor = keyof typeof AS;
+
+const heading = (name: string) => screen.findByRole('heading', { level: 1, name });
+
+/** Every path of section 10.4 with the page title it must show, and who may open it. */
+const SCREEN_PATHS: [path: string, title: string, visitor: Visitor][] = [
+  ['/dang-nhap', 'Đăng nhập', 'guest'],
+  ['/dang-ky', 'Đăng ký', 'guest'],
+  ['/quen-mat-khau', 'Quên mật khẩu', 'guest'],
+  ['/dong-y/token-mau', 'Xác nhận của phụ huynh', 'guest'],
+  ['/tai-khoan', 'Tài khoản', 'learner'],
+  ['/lich-thi', 'Lịch thi', 'learner'],
+  ['/lop', 'Lớp của tôi', 'learner'],
+  ['/ca-thi/ca1/chuan-bi', 'Chuẩn bị vào thi', 'learner'],
+  ['/lam-bai/bai1', 'Làm bài', 'learner'],
+  ['/ket-qua', 'Kết quả', 'learner'],
+  ['/ket-qua/bai1', 'Kết quả và xem lại', 'learner'],
+  ['/gv', 'Tổng quan', 'teacher'],
+  ['/gv/lop', 'Lớp học', 'teacher'],
+  ['/gv/lop/lop1', 'Chi tiết lớp', 'teacher'],
+  ['/gv/cau-hoi', 'Ngân hàng câu hỏi', 'teacher'],
+  ['/gv/nhap-de', 'Nhập đề', 'teacher'],
+  ['/gv/nhap-de/nhap1', 'Xem trước bản nháp', 'teacher'],
+  ['/gv/tro-ly-ai', 'Trợ lý AI', 'teacher'],
+  ['/gv/de-thi', 'Đề thi', 'teacher'],
+  ['/gv/de-thi/de1', 'Soạn đề thi', 'teacher'],
+  ['/gv/ca-thi', 'Ca thi', 'teacher'],
+  ['/gv/ca-thi/moi', 'Lên lịch ca thi', 'teacher'],
+  ['/gv/ca-thi/ca1/sua', 'Sửa lịch ca thi', 'teacher'],
+  ['/gv/ca-thi/ca1/giam-sat', 'Giám sát trực tiếp', 'teacher'],
+  ['/gv/ca-thi/ca1/ket-qua', 'Kết quả ca thi', 'teacher'],
+  ['/gv/bao-cao', 'Báo cáo', 'teacher'],
+  ['/qt/nguoi-dung', 'Người dùng', 'admin'],
+  ['/qt/hoc-vu', 'Học vụ', 'admin'],
+  ['/qt/he-thong', 'Hệ thống', 'admin'],
 ];
 
 describe('router', () => {
-  it.each(SCREEN_PATHS)('%s shows the page "%s"', (path, title) => {
-    renderAt(path);
-    expect(screen.getByRole('heading', { level: 1, name: title })).toBeInTheDocument();
-    expect(document.title).toBe(`${title} · Thi trắc nghiệm`);
+  it.each(SCREEN_PATHS)('%s shows the page "%s" to a %s', async (path, title, visitor) => {
+    mockApi(AS[visitor]);
+    renderApp(path);
+    expect(await heading(title)).toBeInTheDocument();
+    await waitFor(() => expect(document.title).toBe(`${title} · Thi trắc nghiệm`));
   });
 
   it('shows the home page with the system name as text and a sign-in link', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => Response.json({ status: 'ok', database: 'ok' })),
-    );
-    renderAt('/');
-    expect(screen.getByRole('heading', { level: 1, name: 'Thi trắc nghiệm' })).toBeInTheDocument();
+    mockApi({ 'GET /api/health': { status: 'ok', database: 'ok' } });
+    renderApp('/');
+    expect(await heading('Thi trắc nghiệm')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Đăng nhập' })).toHaveAttribute('href', '/dang-nhap');
     expect(await screen.findByText('Máy chủ hoạt động bình thường')).toBeInTheDocument();
     expect(document.querySelector('img')).toBeNull(); // decision 15: no logo
@@ -77,27 +83,142 @@ describe('router', () => {
         throw new TypeError('Failed to fetch');
       }),
     );
-    renderAt('/');
+    renderApp('/');
     expect(await screen.findByText('Không kết nối được tới máy chủ')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Thử lại' })).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Thử lại' }).length).toBeGreaterThan(0);
   });
 
-  it('shows a not-found page with a way back for unknown paths', () => {
-    renderAt('/khong-co-trang-nay');
-    expect(
-      screen.getByRole('heading', { level: 1, name: 'Không tìm thấy trang' }),
-    ).toBeInTheDocument();
+  it('shows a not-found page with a way back for unknown paths', async () => {
+    mockApi();
+    renderApp('/khong-co-trang-nay');
+    expect(await heading('Không tìm thấy trang')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Về trang chủ' })).toHaveAttribute('href', '/');
+  });
+
+  it('uses the system name of the installation in the tab title', async () => {
+    mockApi({ 'GET /api/config': { ...DEFAULT_CONFIG, systemName: 'Thi thử THPT' } });
+    renderApp('/dang-nhap');
+    await waitFor(() => expect(document.title).toBe('Đăng nhập · Thi thử THPT'));
+  });
+});
+
+describe('access by sign-in state and role (US-09)', () => {
+  it.each(['/lich-thi', '/tai-khoan', '/lam-bai/bai1', '/gv/lop', '/qt/nguoi-dung'])(
+    'sends a visitor from %s to the sign-in page and remembers the destination',
+    async (path) => {
+      mockApi(AS.guest);
+      const { router } = renderApp(path);
+      expect(await heading('Đăng nhập')).toBeInTheDocument();
+      expect(router.state.location.pathname).toBe('/dang-nhap');
+      expect(new URLSearchParams(router.state.location.search).get('next')).toBe(path);
+    },
+  );
+
+  it.each([
+    ['learner', '/gv', '/lich-thi'],
+    ['learner', '/qt/nguoi-dung', '/lich-thi'],
+    ['teacher', '/qt/nguoi-dung', '/gv'],
+    ['teacher', '/lich-thi', '/gv'],
+    ['teacher', '/lam-bai/bai1', '/gv'],
+  ] as const)('tells a %s that %s is not for them', async (visitor, path, home) => {
+    mockApi(AS[visitor]);
+    renderApp(path);
+    expect(await heading('Bạn không có quyền xem trang này')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Về trang của tôi' })).toHaveAttribute('href', home);
+  });
+
+  it.each([
+    ['learner', '/lich-thi'],
+    ['teacher', '/gv'],
+    ['admin', '/qt/nguoi-dung'],
+  ] as const)('takes a signed-in %s from the sign-in page to %s', async (visitor, home) => {
+    mockApi(AS[visitor]);
+    const { router } = renderApp('/dang-nhap');
+    await waitFor(() => expect(router.state.location.pathname).toBe(home));
+  });
+
+  it('takes a signed-in user from the landing page to their own start page', async () => {
+    mockApi(AS.teacher);
+    const { router } = renderApp('/');
+    await waitFor(() => expect(router.state.location.pathname).toBe('/gv'));
+  });
+
+  it('lets administrators use the teacher screens as well', async () => {
+    mockApi(AS.admin);
+    renderApp('/gv/lop');
+    expect(await heading('Lớp học')).toBeInTheDocument();
+  });
+
+  it('offers a retry when the session cannot be loaded', async () => {
+    const api = mockApi({
+      'GET /api/me': apiError(503, 'INTERNAL_ERROR', 'Máy chủ đang gặp sự cố.'),
+    });
+    renderApp('/lich-thi');
+    const retry = await screen.findByRole('button', { name: 'Thử lại' });
+
+    api.reply('GET /api/me', makeMe());
+    retry.click();
+
+    expect(await heading('Lịch thi')).toBeInTheDocument();
+  });
+});
+
+describe('birth date at a high school (US-11)', () => {
+  const HIGH_SCHOOL = { ...DEFAULT_CONFIG, schoolType: 'pho_thong' as const };
+
+  it('makes a learner without a birth date complete the profile first', async () => {
+    mockApi({ 'GET /api/config': HIGH_SCHOOL, 'GET /api/me': makeMe({ needsBirthDate: true }) });
+    const { router } = renderApp('/lich-thi');
+    expect(await heading('Hoàn tất hồ sơ')).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/hoan-tat-ho-so');
+  });
+
+  it('does not keep anyone on that page once the profile is complete', async () => {
+    mockApi({ 'GET /api/config': HIGH_SCHOOL, 'GET /api/me': makeMe({ birthDate: '2011-05-20' }) });
+    const { router } = renderApp('/hoan-tat-ho-so');
+    await waitFor(() => expect(router.state.location.pathname).toBe('/lich-thi'));
+  });
+});
+
+describe('quick sign-in for development (US-11)', () => {
+  function renderRoutes(dev: boolean) {
+    mockApi({ 'GET /api/config': { ...DEFAULT_CONFIG, devLogin: dev } });
+    const router = createMemoryRouter(createRoutes({ dev }), {
+      initialEntries: ['/dev/dang-nhap-nhanh'],
+    });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+  }
+
+  it('exists in a development build', async () => {
+    renderRoutes(true);
+    expect(await heading('Đăng nhập nhanh')).toBeInTheDocument();
+  });
+
+  it('does not exist in a production build', async () => {
+    renderRoutes(false);
+    expect(await heading('Không tìm thấy trang')).toBeInTheDocument();
   });
 });
 
 describe('layouts', () => {
-  it('gives teachers the six navigation entries of section 10.3 and no admin entries', () => {
-    renderAt('/gv');
-    const nav = screen.getByRole('navigation', { name: 'Điều hướng chính' });
-    const names = within(nav)
-      .getAllByRole('link')
-      .map((link) => link.textContent);
+  const navNames = async () => {
+    const nav = await screen.findByRole('navigation', { name: 'Điều hướng chính' });
+    return {
+      nav,
+      names: within(nav)
+        .getAllByRole('link')
+        .map((link) => link.textContent),
+    };
+  };
+
+  it('gives teachers the six navigation entries of section 10.3 and no admin entries', async () => {
+    mockApi(AS.teacher);
+    renderApp('/gv');
+    const { nav, names } = await navNames();
     expect(names).toEqual([
       'Trang chủ',
       'Lớp học',
@@ -112,23 +233,18 @@ describe('layouts', () => {
     );
   });
 
-  it('adds Người dùng, Học vụ and Hệ thống for administrators', () => {
-    renderAt('/qt/hoc-vu');
-    const nav = screen.getByRole('navigation', { name: 'Điều hướng chính' });
-    const names = within(nav)
-      .getAllByRole('link')
-      .map((link) => link.textContent);
+  it('adds Người dùng, Học vụ and Hệ thống for administrators, on teacher screens too', async () => {
+    mockApi(AS.admin);
+    renderApp('/gv');
+    const { names } = await navNames();
     expect(names.slice(-3)).toEqual(['Người dùng', 'Học vụ', 'Hệ thống']);
     expect(names).toHaveLength(9);
-    expect(within(nav).getByRole('link', { name: 'Học vụ' })).toHaveAttribute(
-      'aria-current',
-      'page',
-    );
   });
 
-  it('shows where a nested staff page sits with a breadcrumb', () => {
-    renderAt('/gv/ca-thi/ca1/giam-sat');
-    const breadcrumb = screen.getByRole('navigation', { name: 'Đường dẫn' });
+  it('shows where a nested staff page sits with a breadcrumb', async () => {
+    mockApi(AS.teacher);
+    renderApp('/gv/ca-thi/ca1/giam-sat');
+    const breadcrumb = await screen.findByRole('navigation', { name: 'Đường dẫn' });
     expect(within(breadcrumb).getByRole('link', { name: 'Ca thi' })).toHaveAttribute(
       'href',
       '/gv/ca-thi',
@@ -139,17 +255,28 @@ describe('layouts', () => {
     );
   });
 
-  it('gives learners the four tabs Lịch thi, Lớp, Kết quả, Tài khoản', () => {
-    renderAt('/lich-thi');
-    const nav = screen.getByRole('navigation', { name: 'Điều hướng chính' });
-    const names = within(nav)
-      .getAllByRole('link')
-      .map((link) => link.textContent);
-    expect(names).toEqual(['Lịch thi', 'Lớp', 'Kết quả', 'Tài khoản']);
+  it('gives learners the four tabs Lịch thi, Lớp, Kết quả, Tài khoản', async () => {
+    mockApi(AS.learner);
+    renderApp('/lich-thi');
+    expect((await navNames()).names).toEqual(['Lịch thi', 'Lớp', 'Kết quả', 'Tài khoản']);
   });
 
-  it('hides every navigation in exam mode', () => {
-    renderAt('/lam-bai/bai1');
+  it('shows the account page inside the shell of the role', async () => {
+    mockApi(AS.learner);
+    renderApp('/tai-khoan');
+    expect((await navNames()).names).toEqual(['Lịch thi', 'Lớp', 'Kết quả', 'Tài khoản']);
+  });
+
+  it('shows the account page of a teacher inside the staff shell', async () => {
+    mockApi(AS.teacher);
+    renderApp('/tai-khoan');
+    expect((await navNames()).names).toContain('Ngân hàng câu hỏi');
+  });
+
+  it('hides every navigation in exam mode', async () => {
+    mockApi(AS.learner);
+    renderApp('/lam-bai/bai1');
+    await heading('Làm bài');
     expect(screen.queryByRole('navigation')).toBeNull();
     expect(screen.queryByRole('link')).toBeNull();
   });

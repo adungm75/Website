@@ -1,4 +1,13 @@
+import type { ReactElement } from 'react';
 import type { RouteObject } from 'react-router';
+import { UsersPage } from '@/features/admin/UsersPage';
+import { AccountPage } from '@/features/auth/AccountPage';
+import { CompleteProfilePage } from '@/features/auth/CompleteProfilePage';
+import { DevSignInPage } from '@/features/auth/DevSignInPage';
+import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage';
+import { SignInPage } from '@/features/auth/SignInPage';
+import { SignUpPage } from '@/features/auth/SignUpPage';
+import { GuestOnly, RequireAuth, RoleShell } from './guards';
 import { ExamLayout } from './layouts/ExamLayout';
 import { LearnerLayout } from './layouts/LearnerLayout';
 import { PublicLayout } from './layouts/PublicLayout';
@@ -14,26 +23,72 @@ export interface RouteHandle {
   screen: ScreenDef;
 }
 
+/** Screens that exist; every other entry of the screen table is still a titled placeholder. */
+const PAGES: Record<string, ReactElement> = {
+  '/dang-nhap': <SignInPage />,
+  '/dang-ky': <SignUpPage />,
+  '/quen-mat-khau': <ForgotPasswordPage />,
+  '/hoan-tat-ho-so': <CompleteProfilePage />,
+  '/tai-khoan': <AccountPage />,
+  '/qt/nguoi-dung': <UsersPage />,
+};
+
 function screenRoutes(area: ScreenArea): RouteObject[] {
   return SCREENS.filter((screen) => screen.area === area).map((screen) => ({
     path: screen.path,
-    element: <PlaceholderPage screen={screen} />,
+    element: PAGES[screen.path] ?? <PlaceholderPage screen={screen} />,
     handle: { screen } satisfies RouteHandle,
   }));
 }
 
-export const routes: RouteObject[] = [
-  {
-    errorElement: <RouteErrorPage />,
-    children: [
-      { path: '/', element: <HomePage /> },
-      { element: <PublicLayout />, children: screenRoutes('public') },
-      { element: <LearnerLayout />, children: screenRoutes('learner') },
-      { element: <ExamLayout />, children: screenRoutes('exam') },
-      // Until sign-in exists the staff role follows the URL area; it will come from the session.
-      { element: <StaffLayout role="nguoi_day" />, children: screenRoutes('teacher') },
-      { element: <StaffLayout role="quan_tri" />, children: screenRoutes('admin') },
-      { path: '*', element: <NotFoundPage /> },
-    ],
-  },
-];
+/**
+ * The route table. Who may open what follows the screen areas (see `screens.ts`).
+ * `dev` adds the quick sign-in page for the seeded accounts; a production build has no such
+ * route (section 13).
+ */
+export function createRoutes({ dev }: { dev: boolean }): RouteObject[] {
+  return [
+    {
+      errorElement: <RouteErrorPage />,
+      children: [
+        { path: '/', element: <HomePage /> },
+        {
+          element: <GuestOnly />,
+          children: [{ element: <PublicLayout />, children: screenRoutes('guest') }],
+        },
+        {
+          element: <PublicLayout />,
+          children: [
+            ...screenRoutes('public'),
+            ...(dev ? [{ path: '/dev/dang-nhap-nhanh', element: <DevSignInPage /> }] : []),
+          ],
+        },
+        {
+          element: <RequireAuth />,
+          children: [
+            { element: <PublicLayout />, children: screenRoutes('onboarding') },
+            { element: <RoleShell />, children: screenRoutes('account') },
+          ],
+        },
+        {
+          element: <RequireAuth roles={['nguoi_hoc']} />,
+          children: [
+            { element: <LearnerLayout />, children: screenRoutes('learner') },
+            { element: <ExamLayout />, children: screenRoutes('exam') },
+          ],
+        },
+        {
+          element: <RequireAuth roles={['nguoi_day', 'quan_tri']} />,
+          children: [{ element: <StaffLayout />, children: screenRoutes('teacher') }],
+        },
+        {
+          element: <RequireAuth roles={['quan_tri']} />,
+          children: [{ element: <StaffLayout />, children: screenRoutes('admin') }],
+        },
+        { path: '*', element: <NotFoundPage /> },
+      ],
+    },
+  ];
+}
+
+export const routes = createRoutes({ dev: import.meta.env.DEV });
