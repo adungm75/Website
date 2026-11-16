@@ -7,11 +7,11 @@ import {
 } from '@app/shared';
 import { useMutation } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
-import { Link } from 'react-router';
 import { z } from 'zod';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { TextField } from '@/components/ui/text-field';
+import { TextLink } from '@/components/ui/text-link';
 import { fieldErrors } from '@/lib/form-errors';
 import { useRefreshMe } from '@/lib/session';
 import { usePageTitle } from '@/lib/use-page-title';
@@ -213,10 +213,7 @@ export function SignUpPage() {
       </form>
 
       <p className="text-subtle">
-        Đã có tài khoản?{' '}
-        <Link to="/dang-nhap" className="rounded-sm text-primary hover:underline">
-          Đăng nhập
-        </Link>
+        Đã có tài khoản? <TextLink to="/dang-nhap">Đăng nhập</TextLink>
       </p>
     </section>
   );

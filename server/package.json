@@ -12,7 +12,8 @@
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "seed": "tsx prisma/seed.ts",
-    "seed:pho-thong": "tsx prisma/seed.ts --pho-thong"
+    "seed:pho-thong": "tsx prisma/seed.ts --pho-thong",
+    "db:e2e": "tsx scripts/prepare-e2e-db.ts"
   },
   "dependencies": {
     "@app/shared": "*",

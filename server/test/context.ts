@@ -6,7 +6,9 @@ import { createPrismaClient, type PrismaClient } from '../src/common/prisma';
 import { buildContainer, type Container } from '../src/container';
 import type { MailMessage } from '../src/notify/mailer';
 import type { SmsMessage } from '../src/notify/sms';
-import { TEST_DATABASE_URL, assertTestDatabase } from './test-db';
+import { TEST_DATABASE_URL, assertTestDatabase, resetDatabase } from './test-db';
+
+export { resetDatabase };
 
 /** 10:00 on 16/11/2026 in Vietnam. */
 export const TEST_NOW = '2026-11-16T03:00:00.000Z';
@@ -68,26 +70,4 @@ export function createTestContext(envOverrides: Record<string, string> = {}): Te
     },
     close: () => prisma.$disconnect(),
   };
-}
-
-let tableNames: string[] | undefined;
-
-/** Empties every table so each test starts from a known state. */
-export async function resetDatabase(prisma: PrismaClient): Promise<void> {
-  if (!tableNames) {
-    const rows = await prisma.$queryRaw<{ name: string }[]>`
-      SELECT TABLE_NAME AS name FROM information_schema.tables
-      WHERE table_schema = DATABASE() AND TABLE_NAME <> '_prisma_migrations'`;
-    tableNames = rows.map((row) => row.name);
-  }
-  const tables = tableNames;
-  // DELETE instead of TRUNCATE: on nearly empty tables it is far faster, and no table uses
-  // AUTO_INCREMENT. One transaction = one connection, so the FOREIGN_KEY_CHECKS switch holds.
-  await prisma.$transaction(async (tx) => {
-    await tx.$executeRawUnsafe('SET FOREIGN_KEY_CHECKS = 0');
-    for (const name of tables) {
-      await tx.$executeRawUnsafe(`DELETE FROM \`${name}\``);
-    }
-    await tx.$executeRawUnsafe('SET FOREIGN_KEY_CHECKS = 1');
-  });
 }

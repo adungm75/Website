@@ -1,6 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
+import { API_PORT, API_URL, DATABASE_URL, WEB_PORT, WEB_URL } from './env';
 
-const baseURL = process.env.E2E_BASE_URL ?? 'http://localhost:5173';
 const isCI = Boolean(process.env.CI);
 
 // Playwright's WebKit build is unsigned, so Windows Smart App Control refuses to start it.
@@ -10,8 +10,9 @@ const iPhoneBrowser = process.env.E2E_WEBKIT === 'off' ? { browserName: 'chromiu
 
 /**
  * End-to-end tests (section 12.1) on a desktop browser and two emulated phones.
- * The API and the web app are started automatically unless they are already running;
- * MySQL must be up (docker compose up -d db, or dev.cmd on Windows without Docker).
+ * MySQL must be up (docker compose up -d db, or dev.cmd on Windows without Docker); Mailpit is
+ * optional (tests that read a mailed code are skipped without it).
+ * Starting the API first resets and seeds the `_e2e` database.
  */
 export default defineConfig({
   testDir: './tests',
@@ -22,7 +23,7 @@ export default defineConfig({
     ? [['github'], ['html', { open: 'never' }]]
     : [['list'], ['html', { open: 'never' }]],
   use: {
-    baseURL,
+    baseURL: WEB_URL,
     locale: 'vi-VN',
     timezoneId: 'Asia/Ho_Chi_Minh',
     trace: 'on-first-retry',
@@ -34,18 +35,37 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: 'npm run dev -w @app/server',
+      command: 'npm run db:e2e -w @app/server && npm run dev -w @app/server',
       cwd: '..',
-      url: 'http://127.0.0.1:3000/api/health',
-      reuseExistingServer: !isCI,
-      timeout: 120_000,
+      url: `${API_URL}/api/health`,
+      // Never an already running server: every run starts from a freshly seeded database.
+      reuseExistingServer: false,
+      timeout: 180_000,
+      env: {
+        NODE_ENV: 'development',
+        PORT: String(API_PORT),
+        APP_URL: WEB_URL,
+        DATABASE_URL,
+        E2E_DATABASE_URL: DATABASE_URL,
+        ADMIN_EMAIL: 'admin@demo.local',
+        SMTP_HOST: '127.0.0.1',
+        SMTP_PORT: '1025',
+        LOG_LEVEL: 'warn',
+        // Whatever keys a developer keeps in .env, the tests run without external sign-in.
+        GOOGLE_CLIENT_ID: '',
+        GOOGLE_CLIENT_SECRET: '',
+        MICROSOFT_CLIENT_ID: '',
+        MICROSOFT_CLIENT_SECRET: '',
+        MICROSOFT_TENANT_ID: '',
+      },
     },
     {
-      command: 'npm run dev -w @app/client',
+      command: `npm run dev -w @app/client -- --port ${WEB_PORT} --strictPort`,
       cwd: '..',
-      url: baseURL,
-      reuseExistingServer: !isCI,
+      url: WEB_URL,
+      reuseExistingServer: false,
       timeout: 120_000,
+      env: { API_URL },
     },
   ],
 });

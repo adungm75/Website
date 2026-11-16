@@ -1,10 +1,11 @@
 import { normalizePhoneNumber, passwordSchema, PASSWORD_MIN_LENGTH } from '@app/shared';
 import { useMutation } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { useNavigate } from 'react-router';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { TextField } from '@/components/ui/text-field';
+import { TextLink } from '@/components/ui/text-link';
 import { usePageTitle } from '@/lib/use-page-title';
 import { authApi, isEmail } from './auth-api';
 
@@ -126,9 +127,7 @@ export function ForgotPasswordPage() {
       )}
 
       <p className="text-subtle">
-        <Link to="/dang-nhap" className="rounded-sm text-primary hover:underline">
-          Quay lại đăng nhập
-        </Link>
+        <TextLink to="/dang-nhap">Quay lại đăng nhập</TextLink>
       </p>
     </section>
   );

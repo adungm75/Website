@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
+import { ADMIN, expectNoHorizontalOverflow, LEARNER, signInAs, TEACHER } from './support';
 
 test.describe('Bản 0: nền tảng', () => {
   test('trang chủ hiện tên hệ thống, nối được máy chủ và dẫn tới trang đăng nhập', async ({
@@ -38,6 +39,7 @@ test.describe('Bản 0: nền tảng', () => {
     page,
     isMobile,
   }) => {
+    await signInAs(page, LEARNER);
     await page.goto('/lich-thi');
     const nav = page.getByRole('navigation', { name: 'Điều hướng chính' });
     await expect(nav.getByRole('link')).toHaveText(['Lịch thi', 'Lớp', 'Kết quả', 'Tài khoản']);
@@ -65,6 +67,7 @@ test.describe('Bản 0: nền tảng', () => {
     page,
     isMobile,
   }) => {
+    await signInAs(page, TEACHER);
     await page.goto('/gv');
     await expect(page.getByRole('heading', { level: 1, name: 'Tổng quan' })).toBeVisible();
 
@@ -90,6 +93,7 @@ test.describe('Bản 0: nền tảng', () => {
   });
 
   test('chế độ thi không có điều hướng', async ({ page }) => {
+    await signInAs(page, LEARNER);
     await page.goto('/lam-bai/bai-mau');
     await expect(page.getByRole('heading', { level: 1, name: 'Làm bài' })).toBeVisible();
     await expect(page.getByRole('navigation')).toHaveCount(0);
@@ -98,31 +102,23 @@ test.describe('Bản 0: nền tảng', () => {
 
   test('dùng được ở chiều rộng 360 px, không tràn ngang', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 740 });
-    for (const path of [
-      '/',
-      '/dang-nhap',
-      '/lich-thi',
-      '/gv/ca-thi/ca-mau/giam-sat',
-      '/qt/hoc-vu',
-    ]) {
+    const check = async (path: string) => {
       await page.goto(path);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-      );
-      expect(overflow, `tràn ngang ở ${path}`).toBeLessThanOrEqual(0);
-    }
+      await expectNoHorizontalOverflow(page, path);
+    };
+
+    await check('/');
+    await check('/dang-nhap');
+    await signInAs(page, LEARNER);
+    await check('/lich-thi');
+    await signInAs(page, ADMIN);
+    await check('/gv/ca-thi/ca-mau/giam-sat');
+    await check('/qt/hoc-vu');
   });
 
   test('không có lỗi truy cập nghiêm trọng (axe)', async ({ page }) => {
-    for (const path of [
-      '/',
-      '/dang-nhap',
-      '/lich-thi',
-      '/gv',
-      '/qt/he-thong',
-      '/lam-bai/bai-mau',
-    ]) {
+    const check = async (path: string) => {
       await page.goto(path);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       const results = await new AxeBuilder({ page }).analyze();
@@ -130,7 +126,16 @@ test.describe('Bản 0: nền tảng', () => {
         (violation) => violation.impact === 'serious' || violation.impact === 'critical',
       );
       expect(serious, `axe ở ${path}`).toEqual([]);
-    }
+    };
+
+    await check('/');
+    await check('/dang-nhap');
+    await signInAs(page, LEARNER);
+    await check('/lich-thi');
+    await check('/lam-bai/bai-mau');
+    await signInAs(page, ADMIN);
+    await check('/gv');
+    await check('/qt/he-thong');
   });
 
   test('đường dẫn lạ hiện trang "Không tìm thấy trang"', async ({ page }) => {

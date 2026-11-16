@@ -1,9 +1,10 @@
 import { useMutation } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
-import { Link, useLocation, useSearchParams } from 'react-router';
+import { useLocation, useSearchParams } from 'react-router';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { TextField } from '@/components/ui/text-field';
+import { TextLink } from '@/components/ui/text-link';
 import { ApiError } from '@/lib/api';
 import { usePublicConfig } from '@/lib/school-config';
 import { isLocalPath, useRefreshMe } from '@/lib/session';
@@ -101,24 +102,16 @@ export function SignInPage() {
       </form>
 
       <div className="flex flex-wrap justify-between gap-2">
-        <Link to="/quen-mat-khau" className="rounded-sm text-primary hover:underline">
-          Quên mật khẩu?
-        </Link>
+        <TextLink to="/quen-mat-khau">Quên mật khẩu?</TextLink>
         <p className="text-subtle">
-          Chưa có tài khoản?{' '}
-          <Link to="/dang-ky" className="rounded-sm text-primary hover:underline">
-            Đăng ký
-          </Link>
+          Chưa có tài khoản? <TextLink to="/dang-ky">Đăng ký</TextLink>
         </p>
       </div>
 
       {config?.devLogin && (
-        <Link
-          to="/dev/dang-nhap-nhanh"
-          className="rounded-sm text-xs text-muted-foreground underline"
-        >
+        <TextLink to="/dev/dang-nhap-nhanh" className="text-xs text-muted-foreground">
           Đăng nhập nhanh bằng tài khoản mẫu (chỉ có khi phát triển)
-        </Link>
+        </TextLink>
       )}
     </section>
   );
