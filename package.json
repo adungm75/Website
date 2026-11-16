@@ -1,0 +1,47 @@
+{
+  "name": "thi-trac-nghiem",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Website quản lý thi trắc nghiệm tích hợp AI giám sát",
+  "type": "module",
+  "engines": {
+    "node": ">=22.22.0"
+  },
+  "workspaces": [
+    "packages/*",
+    "server",
+    "client",
+    "e2e"
+  ],
+  "scripts": {
+    "postinstall": "npm run db:generate",
+    "dev": "concurrently --names server,client --prefix-colors blue,green \"npm run dev -w @app/server\" \"npm run dev -w @app/client\"",
+    "build": "npm run build -w @app/client && npm run build -w @app/server",
+    "lint": "eslint . && prettier --check .",
+    "format": "prettier --write .",
+    "typecheck": "tsc --noEmit -p tsconfig.json && npm run typecheck --workspaces --if-present",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "test:e2e": "npm run test -w @app/e2e",
+    "db:generate": "npm run db:generate -w @app/server",
+    "db:migrate": "npm run db:migrate -w @app/server",
+    "db:deploy": "npm run db:deploy -w @app/server",
+    "seed": "npm run seed -w @app/server",
+    "seed:pho-thong": "npm run seed:pho-thong -w @app/server"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.20.5",
+    "@vitest/coverage-v8": "^5.1.0",
+    "concurrently": "^10.0.7",
+    "eslint": "^10.15.0",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.8",
+    "globals": "^17.14.0",
+    "prettier": "^3.10.1",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.72.2",
+    "vitest": "^5.1.0"
+  }
+}

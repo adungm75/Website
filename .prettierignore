@@ -1,0 +1,13 @@
+node_modules
+dist
+coverage
+.tools
+package-lock.json
+server/src/generated
+server/prisma/migrations
+e2e/test-results
+e2e/playwright-report
+client/public/models
+uploads
+# Documentation is written by hand; Prettier only formats code and config.
+*.md

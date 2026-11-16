@@ -1,0 +1,110 @@
+# Development stack.
+#
+#   docker compose up -d db mailpit   only the services that `npm run dev` needs
+#   docker compose up                 the whole system with sample data (http://localhost:5173)
+#   docker compose up --watch         same, and source changes are synced into the containers
+#
+# NOT TESTED yet: written on a machine without Docker (see PROGRESS.md).
+name: thi-trac-nghiem
+
+services:
+  db:
+    image: mysql:8.4
+    command: ['--character-set-server=utf8mb4', '--default-time-zone=+00:00']
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: thi_trac_nghiem
+      MYSQL_USER: app
+      MYSQL_PASSWORD: app
+    ports:
+      - '127.0.0.1:3306:3306'
+    volumes:
+      - db_data:/var/lib/mysql
+      - ./docker/mysql/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'mysqladmin ping -h 127.0.0.1 -uroot -proot --silent']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - '127.0.0.1:1025:1025' # SMTP
+      - '127.0.0.1:8025:8025' # web inbox
+
+  server:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    # Apply migrations, load the sample data on the first start, then run the API with reload.
+    command:
+      - sh
+      - -c
+      - |
+        set -e
+        npm run db:deploy
+        if [ "$$SEED_ON_START" = "true" ]; then npm run seed -w @app/server -- --if-empty; fi
+        exec npm run dev -w @app/server
+    env_file:
+      # Optional: real keys (Google, Microsoft, Groq, SMTP...). Values below take precedence.
+      - path: .env
+        required: false
+    environment:
+      NODE_ENV: development
+      HOST: 0.0.0.0
+      PORT: 3000
+      APP_URL: http://localhost:5173
+      API_URL: http://localhost:3000
+      DATABASE_URL: mysql://app:app@db:3306/thi_trac_nghiem
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+      UPLOAD_DIR: /app/uploads
+      SEED_ON_START: 'true'
+    ports:
+      - '127.0.0.1:3000:3000'
+    volumes:
+      - uploads:/app/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    develop:
+      watch:
+        - action: sync
+          path: ./server/src
+          target: /app/server/src
+        - action: sync
+          path: ./packages/shared/src
+          target: /app/packages/shared/src
+        - action: rebuild
+          path: ./package-lock.json
+
+  client:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    # Listens on every interface so phones on the same network can open the site.
+    command: npm run dev -w @app/client -- --host 0.0.0.0
+    environment:
+      API_URL: http://server:3000
+    ports:
+      - '5173:5173'
+    depends_on:
+      - server
+    develop:
+      watch:
+        - action: sync
+          path: ./client/src
+          target: /app/client/src
+        - action: sync
+          path: ./packages/shared/src
+          target: /app/packages/shared/src
+        - action: rebuild
+          path: ./package-lock.json
+
+volumes:
+  db_data:
+  uploads:

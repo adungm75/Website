@@ -1,0 +1,38 @@
+import { createServer, type Server as HttpServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import pino from 'pino';
+import { io as connect, type Socket as ClientSocket } from 'socket.io-client';
+import { afterEach, describe, expect, it } from 'vitest';
+import { createSocketServer } from './socket';
+
+let httpServer: HttpServer | undefined;
+let client: ClientSocket | undefined;
+
+afterEach(async () => {
+  client?.disconnect();
+  await new Promise<void>((resolve) =>
+    httpServer ? httpServer.close(() => resolve()) : resolve(),
+  );
+});
+
+describe('Socket.IO server', () => {
+  it('accepts a websocket connection on /socket.io', async () => {
+    httpServer = createServer();
+    const io = createSocketServer(httpServer, { logger: pino({ level: 'silent' }) });
+    await new Promise<void>((resolve) => httpServer!.listen(0, '127.0.0.1', resolve));
+    const { port } = httpServer.address() as AddressInfo;
+
+    client = connect(`http://127.0.0.1:${port}`, {
+      transports: ['websocket'],
+      reconnection: false,
+    });
+    await new Promise<void>((resolve, reject) => {
+      client!.once('connect', resolve);
+      client!.once('connect_error', reject);
+    });
+
+    expect(client.connected).toBe(true);
+    expect(io.engine.clientsCount).toBe(1);
+    await io.close();
+  });
+});

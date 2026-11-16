@@ -1,0 +1,25 @@
+# Development image shared by the `server` and `client` services of docker-compose.yml.
+# NOT TESTED yet: written on a machine without Docker (see PROGRESS.md).
+FROM node:22-bookworm-slim
+
+# Prisma's migration engine needs OpenSSL.
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends openssl ca-certificates \
+  && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+# Dependencies first, so this layer stays cached until a manifest changes.
+COPY package.json package-lock.json ./
+COPY packages/shared/package.json packages/shared/
+COPY server/package.json server/
+COPY client/package.json client/
+COPY e2e/package.json e2e/
+# `npm ci` runs the postinstall step that generates the Prisma client, so it needs the schema.
+COPY server/prisma.config.ts server/
+COPY server/prisma server/prisma
+RUN npm ci --no-audit --no-fund
+
+COPY . .
+
+EXPOSE 3000 5173

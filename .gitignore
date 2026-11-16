@@ -1,0 +1,29 @@
+# Dependencies and build output
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Secrets: only .env.example is committed
+.env
+.env.*
+!.env.example
+
+# Generated Prisma client
+server/src/generated/
+
+# Runtime data
+uploads/
+*.log
+
+# Playwright
+e2e/test-results/
+e2e/playwright-report/
+e2e/blob-report/
+
+# Machine-local portable tools (Node.js, MySQL) and editor/OS files
+.tools/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

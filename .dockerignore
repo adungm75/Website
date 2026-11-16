@@ -1,0 +1,16 @@
+.git
+.github
+.tools
+node_modules
+**/node_modules
+**/dist
+**/coverage
+server/src/generated
+e2e/test-results
+e2e/playwright-report
+uploads
+docs
+*.md
+.env
+.env.*
+!.env.example

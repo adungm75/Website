@@ -1,0 +1,574 @@
+// Database design: section 6 of HUONG_DAN_XAY_DUNG.md.
+// Models and fields are named in English; @@map/@map keep the Vietnamese table and column names.
+// Table names are lower-case in MySQL so the same migrations work on Windows, macOS and Linux
+// (docs/decisions/0002-quy-uoc-csdl.md). All DateTime values are stored in UTC.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+enum SchoolType {
+  dai_hoc
+  pho_thong
+}
+
+enum Role {
+  nguoi_hoc
+  nguoi_day
+  quan_tri
+}
+
+enum ConsentParty {
+  ban_than
+  phu_huynh
+}
+
+enum ConsentMethod {
+  man_hinh
+  email
+}
+
+enum TermStatus {
+  dang_hoc
+  da_ket_thuc
+}
+
+enum QuestionType {
+  mot_dap_an
+  nhieu_dap_an
+  keo_tha
+  noi_cap
+}
+
+enum Difficulty {
+  de
+  trung_binh
+  kho
+}
+
+enum QuestionSource {
+  soan_tay
+  nhap_file
+  ai
+}
+
+enum ExamStatus {
+  nhap
+  san_sang
+}
+
+enum AttemptStatus {
+  dang_lam
+  da_nop
+  bi_dung
+}
+
+enum DeviceType {
+  may_tinh
+  dien_thoai
+}
+
+enum SubmitMethod {
+  nguoi_hoc
+  het_gio
+  may_chu
+  dung_bai
+}
+
+enum ViolationHandling {
+  chua
+  da_go
+}
+
+enum DraftSource {
+  dan
+  word
+  excel
+  ai
+}
+
+enum DraftStatus {
+  nhap
+  da_tao_de
+  huy
+}
+
+/// CAU_HINH_TRUONG: exactly one row per installation (fixed id).
+model SchoolConfig {
+  id         String     @id @default("default")
+  schoolName String     @map("ten_truong")
+  schoolType SchoolType @map("loai_truong")
+  timezone   String     @default("Asia/Ho_Chi_Minh") @map("mui_gio")
+  systemName String     @default("Thi trắc nghiệm") @map("ten_he_thong")
+  /// Unused by design (decision 15: no logo); kept nullable as in the data dictionary.
+  logo       String?
+
+  @@map("cau_hinh_truong")
+}
+
+/// NGUOI_DUNG: also the `user` model of Better Auth.
+model User {
+  id                  String    @id @default(cuid())
+  name                String    @map("ho_ten")
+  /// Null for accounts created from a class list or signed up by phone only.
+  email               String?   @unique
+  emailVerified       Boolean   @default(false) @map("email_da_xac_minh")
+  phoneNumber         String?   @unique @map("so_dien_thoai")
+  phoneNumberVerified Boolean   @default(false) @map("sdt_da_xac_minh")
+  image               String?   @map("anh_dai_dien") @db.Text
+  role                Role      @default(nguoi_hoc) @map("vai_tro")
+  /// Learner or staff code (ma sinh vien / ma hoc sinh).
+  code                String?   @unique @map("ma_so")
+  /// Home class such as 23KTMT2 or 10A1; an attribute only, used to add a whole class at once.
+  homeClass           String?   @map("lop_goc")
+  birthDate           DateTime? @map("ngay_sinh") @db.Date
+  createdAt           DateTime  @default(now()) @map("tao_luc")
+  updatedAt           DateTime  @updatedAt @map("cap_nhat_luc")
+
+  sessions            Session[]
+  accounts            Account[]
+  consents            Consent[]
+  taughtClassrooms    Classroom[]
+  memberships         ClassroomMember[]
+  questions           Question[]
+  exams               Exam[]
+  examSessions        ExamSession[]
+  attempts            Attempt[]
+  dismissedViolations Violation[]
+  drafts              Draft[]
+  aiSessions          AiSession[]
+  notifications       Notification[]
+  pushSubscriptions   PushSubscription[]
+  auditLogs           AuditLog[]
+
+  @@index([homeClass])
+  @@map("nguoi_dung")
+}
+
+/// TAI_KHOAN_LIEN_KET: Better Auth `account`, one row per sign-in method of a user.
+model Account {
+  id                    String    @id @default(cuid())
+  userId                String    @map("nguoi_dung_id")
+  /// google | microsoft | credential | phone
+  providerId            String    @map("nha_cung_cap")
+  accountId             String    @map("ma_ngoai")
+  /// Password hash of the `credential` provider (Better Auth keeps it here, not on the user).
+  password              String?   @map("mat_khau_hash")
+  accessToken           String?   @map("access_token") @db.Text
+  refreshToken          String?   @map("refresh_token") @db.Text
+  idToken               String?   @map("id_token") @db.Text
+  accessTokenExpiresAt  DateTime? @map("access_token_het_han")
+  refreshTokenExpiresAt DateTime? @map("refresh_token_het_han")
+  scope                 String?   @map("pham_vi")
+  createdAt             DateTime  @default(now()) @map("tao_luc")
+  updatedAt             DateTime  @updatedAt @map("cap_nhat_luc")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([providerId, accountId])
+  @@index([userId])
+  @@map("tai_khoan_lien_ket")
+}
+
+/// PHIEN_DANG_NHAP: Better Auth `session`.
+model Session {
+  id        String   @id @default(cuid())
+  userId    String   @map("nguoi_dung_id")
+  token     String   @unique
+  expiresAt DateTime @map("het_han_luc")
+  ipAddress String?  @map("dia_chi_ip")
+  userAgent String?  @map("trinh_duyet") @db.Text
+  createdAt DateTime @default(now()) @map("tao_luc")
+  updatedAt DateTime @updatedAt @map("cap_nhat_luc")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("phien_dang_nhap")
+}
+
+/// MA_XAC_MINH: Better Auth `verification` (OTP, email verification code, password reset token).
+model Verification {
+  id         String   @id @default(cuid())
+  identifier String   @map("dinh_danh")
+  value      String   @map("gia_tri") @db.Text
+  expiresAt  DateTime @map("het_han_luc")
+  createdAt  DateTime @default(now()) @map("tao_luc")
+  updatedAt  DateTime @updatedAt @map("cap_nhat_luc")
+
+  @@index([identifier])
+  @@map("ma_xac_minh")
+}
+
+/// DONG_Y: proctoring consent of the learner or of a parent; can be withdrawn.
+model Consent {
+  id             String        @id @default(cuid())
+  learnerId      String        @map("nguoi_hoc_id")
+  grantedBy      ConsentParty  @map("nguoi_dong_y")
+  granterName    String?       @map("ho_ten_nguoi_dong_y")
+  relationship   String?       @map("quan_he")
+  granterEmail   String?       @map("email_nguoi_dong_y")
+  method         ConsentMethod @map("cach_xac_nhan")
+  /// SHA-256 of the token mailed to the parent; the raw token is never stored.
+  tokenHash      String?       @unique @map("token_hash")
+  tokenExpiresAt DateTime?     @map("token_het_han")
+  /// Null while a parent request is still waiting for confirmation.
+  grantedAt      DateTime?     @map("luc")
+  withdrawnAt    DateTime?     @map("rut_luc")
+  contentVersion String        @map("noi_dung_phien_ban")
+
+  learner User @relation(fields: [learnerId], references: [id], onDelete: Cascade)
+
+  @@index([learnerId])
+  @@map("dong_y")
+}
+
+/// NAM_HOC
+model AcademicYear {
+  id        String   @id @default(cuid())
+  name      String   @unique @map("ten")
+  startDate DateTime @map("bat_dau") @db.Date
+  endDate   DateTime @map("ket_thuc") @db.Date
+
+  terms Term[]
+
+  @@map("nam_hoc")
+}
+
+/// HOC_KY: a finished term is read-only.
+model Term {
+  id             String     @id @default(cuid())
+  academicYearId String     @map("nam_hoc_id")
+  name           String     @map("ten")
+  startDate      DateTime   @map("bat_dau") @db.Date
+  endDate        DateTime   @map("ket_thuc") @db.Date
+  status         TermStatus @default(dang_hoc) @map("trang_thai")
+
+  academicYear AcademicYear @relation(fields: [academicYearId], references: [id])
+  classrooms   Classroom[]
+
+  @@unique([academicYearId, name])
+  @@map("hoc_ky")
+}
+
+/// MON_HOC: the question bank belongs to a subject, so it is reused across terms.
+model Subject {
+  id   String @id @default(cuid())
+  code String @unique @map("ma_mon")
+  name String @map("ten_mon")
+
+  classrooms Classroom[]
+  questions  Question[]
+  exams      Exam[]
+  drafts     Draft[]
+
+  @@map("mon_hoc")
+}
+
+/// LOP_HOC: a course section (university) or one subject of one class (high school).
+model Classroom {
+  id        String   @id @default(cuid())
+  termId    String   @map("hoc_ky_id")
+  subjectId String   @map("mon_hoc_id")
+  name      String   @map("ten_lop")
+  teacherId String   @map("nguoi_day_id")
+  joinCode  String   @unique @map("ma_tham_gia") @db.VarChar(8)
+  createdAt DateTime @default(now()) @map("tao_luc")
+
+  term         Term              @relation(fields: [termId], references: [id])
+  subject      Subject           @relation(fields: [subjectId], references: [id])
+  teacher      User              @relation(fields: [teacherId], references: [id])
+  members      ClassroomMember[]
+  examSessions ExamSession[]
+
+  @@index([termId])
+  @@index([teacherId])
+  @@map("lop_hoc")
+}
+
+/// THANH_VIEN_LOP
+model ClassroomMember {
+  classroomId String   @map("lop_id")
+  learnerId   String   @map("nguoi_hoc_id")
+  addedAt     DateTime @default(now()) @map("them_luc")
+
+  classroom Classroom @relation(fields: [classroomId], references: [id], onDelete: Cascade)
+  learner   User      @relation(fields: [learnerId], references: [id], onDelete: Cascade)
+
+  @@id([classroomId, learnerId])
+  @@index([learnerId])
+  @@map("thanh_vien_lop")
+}
+
+/// CAU_HOI: `content` is what the learner sees, `answerKey` never leaves the server early.
+model Question {
+  id            String         @id @default(cuid())
+  subjectId     String         @map("mon_hoc_id")
+  type          QuestionType   @map("loai")
+  content       Json           @map("noi_dung")
+  answerKey     Json           @map("dap_an")
+  defaultPoints Float          @default(1) @map("diem_mac_dinh")
+  difficulty    Difficulty?    @map("muc_do")
+  chapter       String?        @map("chuong")
+  source        QuestionSource @default(soan_tay) @map("nguon")
+  createdById   String         @map("nguoi_tao_id")
+  createdAt     DateTime       @default(now()) @map("tao_luc")
+  /// Soft delete.
+  deletedAt     DateTime?      @map("xoa_luc")
+
+  subject       Subject        @relation(fields: [subjectId], references: [id])
+  createdBy     User           @relation(fields: [createdById], references: [id])
+  examQuestions ExamQuestion[]
+  answers       Answer[]
+
+  @@index([subjectId, deletedAt])
+  @@map("cau_hoi")
+}
+
+/// DE_THI: exam content only; scheduling lives in CA_THI so one exam serves many classes.
+model Exam {
+  id          String     @id @default(cuid())
+  subjectId   String     @map("mon_hoc_id")
+  title       String     @map("tieu_de")
+  description String?    @map("mo_ta") @db.Text
+  status      ExamStatus @default(nhap) @map("trang_thai")
+  createdById String     @map("nguoi_tao_id")
+  createdAt   DateTime   @default(now()) @map("tao_luc")
+
+  subject   Subject        @relation(fields: [subjectId], references: [id])
+  createdBy User           @relation(fields: [createdById], references: [id])
+  questions ExamQuestion[]
+  sessions  ExamSession[]
+  drafts    Draft[]
+
+  @@index([subjectId])
+  @@index([createdById])
+  @@map("de_thi")
+}
+
+/// DE_THI_CAU_HOI: order and points of each question inside an exam.
+model ExamQuestion {
+  examId     String @map("de_thi_id")
+  questionId String @map("cau_hoi_id")
+  position   Int    @map("thu_tu")
+  points     Float  @map("diem")
+
+  exam     Exam     @relation(fields: [examId], references: [id], onDelete: Cascade)
+  question Question @relation(fields: [questionId], references: [id])
+
+  @@id([examId, questionId])
+  @@index([questionId])
+  @@map("de_thi_cau_hoi")
+}
+
+/// CA_THI: one exam assigned to one class. Its state is derived from server time, never stored.
+model ExamSession {
+  id               String    @id @default(cuid())
+  examId           String    @map("de_thi_id")
+  classroomId      String    @map("lop_id")
+  title            String    @map("tieu_de")
+  /// Null means assigned immediately (at creation time).
+  assignAt         DateTime? @map("giao_luc")
+  openAt           DateTime  @map("mo_luc")
+  /// Deadline to *start* an attempt.
+  closeAt          DateTime  @map("dong_luc")
+  durationMinutes  Int       @map("thoi_luong_phut")
+  lateFullTime     Boolean   @default(true) @map("vao_muon_du_gio")
+  maxAttempts      Int       @default(1) @map("so_lan_lam")
+  config           Json      @map("cau_hinh")
+  assignNotified   Boolean   @default(false) @map("da_thong_bao_giao")
+  openSoonNotified Boolean   @default(false) @map("da_thong_bao_sap_mo")
+  cancelledAt      DateTime? @map("huy_luc")
+  createdById      String    @map("nguoi_tao_id")
+  createdAt        DateTime  @default(now()) @map("tao_luc")
+
+  exam      Exam      @relation(fields: [examId], references: [id])
+  classroom Classroom @relation(fields: [classroomId], references: [id])
+  createdBy User      @relation(fields: [createdById], references: [id])
+  attempts  Attempt[]
+
+  @@index([openAt, closeAt])
+  @@index([classroomId])
+  @@index([examId])
+  @@map("ca_thi")
+}
+
+/// BAI_THI: one attempt of one learner; `deadlineAt` is computed once when the attempt starts.
+model Attempt {
+  id              String        @id @default(cuid())
+  examSessionId   String        @map("ca_thi_id")
+  learnerId       String        @map("nguoi_hoc_id")
+  attemptNo       Int           @default(1) @map("lan_thu")
+  status          AttemptStatus @default(dang_lam) @map("trang_thai")
+  /// 0..3; the 4th counted violation stops the attempt.
+  violationCount  Int           @default(0) @map("so_vi_pham")
+  /// Shuffle seed and the resulting question/option order.
+  permutation     Json          @map("hoan_vi")
+  device          DeviceType    @map("thiet_bi")
+  cameraOn        Boolean       @default(false) @map("camera_bat")
+  startedAt       DateTime      @map("bat_dau_luc")
+  deadlineAt      DateTime      @map("han_nop_luc")
+  submittedAt     DateTime?     @map("nop_luc")
+  submitMethod    SubmitMethod? @map("cach_nop")
+  consentAt       DateTime?     @map("dong_y_luc")
+  score           Float?        @map("diem")
+  maxScore        Float?        @map("diem_toi_da")
+  extraMinutes    Int           @default(0) @map("phut_cong_them")
+  lastHeartbeatAt DateTime?     @map("lan_tin_hieu_cuoi")
+
+  examSession ExamSession @relation(fields: [examSessionId], references: [id])
+  learner     User        @relation(fields: [learnerId], references: [id])
+  answers     Answer[]
+  violations  Violation[]
+
+  @@unique([examSessionId, learnerId, attemptNo])
+  @@index([learnerId])
+  @@index([status, deadlineAt])
+  @@map("bai_thi")
+}
+
+/// TRA_LOI
+model Answer {
+  attemptId  String   @map("bai_thi_id")
+  questionId String   @map("cau_hoi_id")
+  response   Json     @map("tra_loi")
+  savedAt    DateTime @map("luu_luc")
+  score      Float?   @map("diem")
+  flagged    Boolean  @default(false) @map("danh_dau_xem_lai")
+
+  attempt  Attempt  @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  question Question @relation(fields: [questionId], references: [id])
+
+  @@id([attemptId, questionId])
+  @@index([questionId])
+  @@map("tra_loi")
+}
+
+/// VI_PHAM: only the server counts violations.
+model Violation {
+  id            String            @id @default(cuid())
+  attemptId     String            @map("bai_thi_id")
+  /// Behaviour code '01'..'10' (section 8.7).
+  type          String            @map("loai") @db.Char(2)
+  counted       Boolean           @map("duoc_tinh")
+  /// 1..4, null when the event is recorded but not counted.
+  level         Int?              @map("muc") @db.TinyInt
+  occurredAt    DateTime          @map("thoi_diem")
+  /// Raw browser events merged into this violation.
+  details       Json?             @map("chi_tiet")
+  evidencePath  String?           @map("anh_chup")
+  handling      ViolationHandling @default(chua) @map("xu_ly")
+  dismissedById String?           @map("go_boi")
+  dismissedAt   DateTime?         @map("go_luc")
+  dismissReason String?           @map("ly_do_go") @db.Text
+
+  attempt     Attempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  dismissedBy User?   @relation(fields: [dismissedById], references: [id])
+
+  @@index([attemptId, occurredAt])
+  @@index([dismissedById])
+  @@map("vi_pham")
+}
+
+/// CAU_HINH_GIAM_SAT: system-wide proctoring defaults; a session overrides them in its config.
+model ProctoringSetting {
+  key   String @id @map("khoa")
+  value Json   @map("gia_tri")
+
+  @@map("cau_hinh_giam_sat")
+}
+
+/// BAN_NHAP: imported or AI-generated questions waiting for the teacher's review.
+model Draft {
+  id          String      @id @default(cuid())
+  createdById String      @map("nguoi_tao_id")
+  subjectId   String      @map("mon_hoc_id")
+  source      DraftSource @map("nguon")
+  rawData     String?     @map("du_lieu_goc") @db.MediumText
+  content     Json        @map("noi_dung")
+  errors      Json?       @map("loi")
+  status      DraftStatus @default(nhap) @map("trang_thai")
+  examId      String?     @map("de_thi_id")
+  createdAt   DateTime    @default(now()) @map("tao_luc")
+
+  createdBy User    @relation(fields: [createdById], references: [id])
+  subject   Subject @relation(fields: [subjectId], references: [id])
+  exam      Exam?   @relation(fields: [examId], references: [id])
+
+  @@index([createdById, status])
+  @@index([subjectId])
+  @@index([examId])
+  @@map("ban_nhap")
+}
+
+/// PHIEN_AI: chat history of the teacher's assistant; `turnCount` feeds the daily quota.
+model AiSession {
+  id        String   @id @default(cuid())
+  teacherId String   @map("nguoi_day_id")
+  title     String   @map("tieu_de")
+  messages  Json     @map("tin_nhan")
+  turnCount Int      @default(0) @map("so_luot")
+  createdAt DateTime @default(now()) @map("tao_luc")
+  updatedAt DateTime @updatedAt @map("cap_nhat_luc")
+
+  teacher User @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+
+  @@index([teacherId, updatedAt])
+  @@map("phien_ai")
+}
+
+/// THONG_BAO: in-app notifications.
+model Notification {
+  id          String   @id @default(cuid())
+  recipientId String   @map("nguoi_nhan_id")
+  type        String   @map("loai")
+  title       String   @map("tieu_de")
+  body        String   @map("noi_dung") @db.Text
+  link        String?  @map("lien_ket")
+  read        Boolean  @default(false) @map("da_doc")
+  createdAt   DateTime @default(now()) @map("tao_luc")
+
+  recipient User @relation(fields: [recipientId], references: [id], onDelete: Cascade)
+
+  @@index([recipientId, read, createdAt])
+  @@map("thong_bao")
+}
+
+/// DANG_KY_DAY: Web Push subscriptions of teachers.
+model PushSubscription {
+  id        String   @id @default(cuid())
+  userId    String   @map("nguoi_dung_id")
+  endpoint  String   @unique @db.VarChar(512)
+  p256dh    String
+  auth      String
+  device    String?  @map("thiet_bi")
+  createdAt DateTime @default(now()) @map("tao_luc")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("dang_ky_day")
+}
+
+/// NHAT_KY: audit trail (schedule edits, dismissed violations, reopened attempts, role changes...).
+model AuditLog {
+  id       String   @id @default(cuid())
+  actorId  String?  @map("nguoi_thuc_hien_id")
+  action   String   @map("hanh_dong")
+  entity   String   @map("doi_tuong")
+  entityId String?  @map("doi_tuong_id")
+  details  Json?    @map("chi_tiet")
+  at       DateTime @default(now()) @map("luc")
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([at])
+  @@index([actorId, at])
+  @@index([action, at])
+  @@map("nhat_ky")
+}

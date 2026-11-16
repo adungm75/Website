@@ -1,0 +1,94 @@
+/**
+ * Sample data (section 6.3). Safe to run repeatedly: every row has a fixed id and is upserted.
+ *
+ *   npm run seed                  university data set
+ *   npm run seed:pho-thong        high-school data set
+ *   npm run seed -- --if-empty    only when the database has no school yet (first start)
+ *
+ * This is the skeleton; accounts, classes, questions, exams and sessions are added by the
+ * increments that implement those modules.
+ */
+import '../src/common/load-env';
+import { DEFAULT_SYSTEM_NAME, type SchoolType } from '@app/shared';
+import { parseEnv } from '../src/common/env';
+import { createPrismaClient, type PrismaClient } from '../src/common/prisma';
+
+interface SeedData {
+  school: { name: string; type: SchoolType };
+  year: { id: string; name: string; start: string; end: string };
+  term: { id: string; name: string; start: string; end: string };
+  subject: { id: string; code: string; name: string };
+}
+
+const UNIVERSITY: SeedData = {
+  school: { name: 'Trường Đại học Bách khoa – Đại học Đà Nẵng', type: 'dai_hoc' },
+  year: { id: 'seed-nam-hoc-2026', name: '2026–2027', start: '2026-08-01', end: '2027-07-31' },
+  term: { id: 'seed-hoc-ky-1', name: 'Học kì 1', start: '2026-08-01', end: '2027-01-17' },
+  subject: { id: 'seed-mon-cnpm', code: 'CNPM', name: 'Công nghệ phần mềm' },
+};
+
+const HIGH_SCHOOL: SeedData = {
+  school: { name: 'Trường THPT Mẫu', type: 'pho_thong' },
+  year: { id: 'seed-nam-hoc-2026', name: '2026–2027', start: '2026-09-05', end: '2027-05-31' },
+  term: { id: 'seed-hoc-ky-1', name: 'Học kì 1', start: '2026-09-05', end: '2027-01-16' },
+  subject: { id: 'seed-mon-toan-10', code: 'TOAN10', name: 'Toán 10' },
+};
+
+/** Calendar dates are stored as UTC midnight so they never shift with the timezone. */
+const date = (isoDay: string) => new Date(`${isoDay}T00:00:00.000Z`);
+
+async function seed(prisma: PrismaClient, data: SeedData): Promise<void> {
+  const school = { schoolName: data.school.name, schoolType: data.school.type };
+  await prisma.schoolConfig.upsert({
+    where: { id: 'default' },
+    create: { id: 'default', systemName: DEFAULT_SYSTEM_NAME, ...school },
+    update: school,
+  });
+
+  const year = {
+    name: data.year.name,
+    startDate: date(data.year.start),
+    endDate: date(data.year.end),
+  };
+  await prisma.academicYear.upsert({
+    where: { id: data.year.id },
+    create: { id: data.year.id, ...year },
+    update: year,
+  });
+
+  const term = {
+    academicYearId: data.year.id,
+    name: data.term.name,
+    startDate: date(data.term.start),
+    endDate: date(data.term.end),
+    status: 'dang_hoc' as const,
+  };
+  await prisma.term.upsert({
+    where: { id: data.term.id },
+    create: { id: data.term.id, ...term },
+    update: term,
+  });
+
+  const subject = { code: data.subject.code, name: data.subject.name };
+  await prisma.subject.upsert({
+    where: { id: data.subject.id },
+    create: { id: data.subject.id, ...subject },
+    update: subject,
+  });
+}
+
+const data = process.argv.includes('--pho-thong') ? HIGH_SCHOOL : UNIVERSITY;
+const prisma = createPrismaClient(parseEnv(process.env).DATABASE_URL);
+
+try {
+  if (process.argv.includes('--if-empty') && (await prisma.schoolConfig.count()) > 0) {
+    console.log('Seed skipped: the database already has a school configuration.');
+  } else {
+    await seed(prisma, data);
+    console.log(
+      `Seeded: ${data.school.name} · ${data.year.name} · ${data.term.name} · ${data.subject.name}`,
+    );
+  }
+} finally {
+  await prisma.$disconnect();
+}

@@ -1,0 +1,33 @@
+import express, { Router, type Express } from 'express';
+import helmet from 'helmet';
+import { pinoHttp } from 'pino-http';
+import { createErrorHandler, notFoundHandler } from './common/error-middleware';
+import type { Container } from './container';
+import { createSystemRouter } from './system/system.routes';
+
+export function createApp(container: Container): Express {
+  const app = express();
+  app.disable('x-powered-by');
+  app.use(helmet());
+  app.use(
+    pinoHttp({
+      logger: container.logger,
+      // Health probes arrive every few seconds; logging them would drown everything else.
+      autoLogging: { ignore: (req) => req.url === '/api/health' },
+      // One short line per request: no headers, so cookies and tokens never reach the logs.
+      serializers: {
+        req: (req: { method: string; url: string }) => ({ method: req.method, url: req.url }),
+        res: (res: { statusCode: number }) => ({ statusCode: res.statusCode }),
+      },
+    }),
+  );
+  app.use(express.json({ limit: '1mb' }));
+
+  const api = Router();
+  api.use(createSystemRouter(container.system));
+  app.use('/api', api);
+
+  app.use(notFoundHandler);
+  app.use(createErrorHandler(container.logger));
+  return app;
+}

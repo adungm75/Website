@@ -1,0 +1,562 @@
+# Thiết kế hệ thống
+
+Tài liệu môn học: thiết kế kiến trúc, mô hình hóa (use case, hoạt động, tuần tự, lớp, trạng thái, ERD). Nguồn: `HUONG_DAN_XAY_DUNG.md` (viết tắt **HD**). Sơ đồ viết bằng Mermaid. Các quyết định riêng lẻ nằm trong `docs/decisions/`.
+
+## 1. Kiến trúc tổng thể
+
+Kiểu kiến trúc: **client–server phân tầng**, một tiến trình máy chủ, một CSDL. Trình duyệt luôn gọi cùng nguồn gốc (same origin): khi phát triển Vite chuyển tiếp `/api` và `/socket.io` sang máy chủ, khi triển khai Caddy làm việc đó. Nhờ vậy cookie phiên luôn same-site và không cần CORS.
+
+```mermaid
+flowchart LR
+  subgraph TrinhDuyet["Trình duyệt (máy tính, điện thoại)"]
+    SPA["React SPA<br/>(client/)"]
+    WK["Web Worker<br/>MediaPipe"]
+    SWK["Service worker<br/>(thông báo đẩy)"]
+  end
+
+  subgraph MayChu["Máy chủ Node.js (server/)"]
+    RT["Routes<br/>(Express, kiểm tra Zod, phân quyền)"]
+    SV["Services<br/>(nghiệp vụ, Clock)"]
+    RP["Repositories<br/>(Prisma)"]
+    IO["Socket.IO<br/>(phòng theo ca thi, bài thi)"]
+    SC["Scheduler<br/>(vòng lặp 30 giây)"]
+    RT --> SV --> RP
+    IO --> SV
+    SC --> SV
+  end
+
+  DB[("MySQL 8")]
+  UP[("uploads/<br/>ảnh vi phạm")]
+  EXT["Dịch vụ ngoài qua Adapter:<br/>Google, Microsoft, SMTP, SMS,<br/>Groq, OpenRouter, Ollama, Web Push"]
+
+  SPA -- "REST /api" --> RT
+  SPA <-- "Socket.IO" --> IO
+  WK -- "sự kiện 01–03" --> SPA
+  RP --> DB
+  SV --> UP
+  SV --> EXT
+  EXT -. "thông báo đẩy" .-> SWK
+```
+
+| Tầng | Trách nhiệm | Không được làm |
+|---|---|---|
+| Route (`*.routes.ts`) | Nhận yêu cầu, kiểm tra đầu vào bằng Zod, kiểm tra vai trò và quyền sở hữu, gọi service, trả JSON | Chứa nghiệp vụ; gọi Prisma |
+| Service (`*.service.ts`) | Nghiệp vụ; lấy giờ qua `Clock`; gọi service của module khác | Đọc thẳng bảng của module khác; dùng `Date.now()` |
+| Repository (`*.repository.ts`) | Truy vấn Prisma cho các bảng của chính module | Chứa quy tắc nghiệp vụ |
+| Hàm thuần | Chấm điểm, xáo trộn, máy trạng thái vi phạm, trạng thái ca thi, hạn nộp, bộ tách đề | Truy cập CSDL, mạng, đồng hồ |
+
+Dây nối repository → service nằm ở một chỗ duy nhất: `server/src/container.ts` (composition root). Test API dùng đúng container này với CSDL test và `FakeClock`.
+
+## 2. Phân rã module
+
+Nguyên tắc khối nguyên: mỗi module sở hữu bảng của mình và lộ ra một service; module khác chỉ gọi qua service đó.
+
+### 2.1 Máy chủ (`server/src/`)
+
+| Module | Bảng sở hữu | Trách nhiệm | Bản |
+|---|---|---|---|
+| `common` | — | Lỗi (`AppError`), middleware lỗi, biến môi trường, logger, `Clock`, kết nối Prisma, phân quyền | 0 |
+| `system` | — | `/api/health`, `/api/time` | 0 |
+| `realtime` | — | Khởi tạo Socket.IO, xác thực khi bắt tay, phòng | 0, 3, 4 |
+| `auth` | NGUOI_DUNG, TAI_KHOAN_LIEN_KET, PHIEN_DANG_NHAP, MA_XAC_MINH | Better Auth, vai trò, `/api/me`, `/api/config`, quản trị người dùng | 1 |
+| `academic` | CAU_HINH_TRUONG, NAM_HOC, HOC_KY, MON_HOC, LOP_HOC, THANH_VIEN_LOP | Cấu hình trường, học vụ, lớp, thành viên | 2 |
+| `questions` | CAU_HOI | Ngân hàng câu hỏi, kiểm tra theo schema chung | 2 |
+| `exams` | DE_THI, DE_THI_CAU_HOI, CA_THI | Đề thi, ca thi, `getSessionState`, lịch | 2, 3 |
+| `attempts` | BAI_THI, TRA_LOI | Vào thi, tự lưu, nộp, chấm (`grading/`), xáo trộn, kết quả | 3 |
+| `scheduler` | — | Vòng lặp 30 giây: thông báo giao/sắp mở, tự nộp, dọn ảnh | 3, 5 |
+| `notify` | THONG_BAO, DANG_KY_DAY | Thông báo trong web, email, SMS, Web Push (đều qua Adapter) | 3, 4 |
+| `proctoring` | VI_PHAM, CAU_HINH_GIAM_SAT, DONG_Y | Máy trạng thái vi phạm, bằng chứng, gỡ/mở lại/cộng phút, đồng ý | 4, 5 |
+| `import` | BAN_NHAP | Bộ đọc đề (dán, Word, Excel), bản nháp, tạo đề từ bản nháp | 6 |
+| `ai` | PHIEN_AI | Adapter nhà cung cấp AI, trò chuyện, sinh bộ đề, hạn mức | 6 |
+| `audit` (trong `common`) | NHAT_KY | Ghi và đọc nhật ký | 2 |
+
+### 2.2 Gói dùng chung (`packages/shared/`)
+
+Schema Zod, kiểu dữ liệu và hằng số dùng cho cả hai phía: hợp đồng API, loại trường, vai trò, `question.schema.ts` (một schema cho soạn tay, nhập đề và đầu ra AI). Gói xuất thẳng mã TypeScript, không có bước build riêng.
+
+### 2.3 Giao diện (`client/src/`)
+
+| Thư mục | Nội dung |
+|---|---|
+| `app/` | Bộ định tuyến sinh từ bảng màn hình `screens.ts`, layout (người dạy/quản trị, người học, chế độ thi, công khai), provider |
+| `components/ui/` | Thành phần shadcn/ui đã chỉnh theo token |
+| `features/` | `auth`, `academic`, `questions`, `import`, `ai`, `exams`, `attempt`, `proctoring`, `monitor`, `results`, `admin` |
+| `lib/` | API client, socket, thời gian, bảng tên gọi theo loại trường |
+| `workers/` | `proctoring.worker.ts` (MediaPipe) |
+
+## 3. Mẫu thiết kế
+
+| Mẫu | Dùng ở đâu | Lợi ích |
+|---|---|---|
+| Strategy | Chấm điểm theo từng loại câu (`server/src/attempts/grading/`) | Thêm loại câu không sửa mã chấm cũ |
+| Factory | Tạo component hiển thị theo loại câu (client) | Trang làm bài không cần biết chi tiết từng loại |
+| State | Vòng đời ca thi theo giờ, bài thi, 4 bước vi phạm | Chuyển trạng thái rõ, dễ test |
+| Observer (pub/sub) | Sự kiện vi phạm đẩy qua Socket.IO tới trang giám sát | Tách nơi phát hiện khỏi nơi hiển thị |
+| Adapter | Nhà cung cấp đăng nhập, AI, SMS, email, push, bộ đọc đề theo định dạng | Đổi dịch vụ ngoài không sửa nghiệp vụ |
+| Repository | Truy cập CSDL | Dễ thay bằng dữ liệu giả khi test |
+
+Thêm `Clock` tiêm vào service để test lịch ca thi bằng đồng hồ giả.
+
+```mermaid
+classDiagram
+  class Clock {
+    <<interface>>
+    +now() Date
+  }
+  class SystemClock
+  class FakeClock {
+    +set(instant)
+    +advance(ms)
+  }
+  Clock <|.. SystemClock
+  Clock <|.. FakeClock
+
+  class GradingStrategy {
+    <<interface>>
+    +grade(content, answerKey, response, points) number
+  }
+  class SingleChoiceGrader
+  class MultipleChoiceGrader
+  class DragDropGrader
+  class MatchingGrader
+  GradingStrategy <|.. SingleChoiceGrader
+  GradingStrategy <|.. MultipleChoiceGrader
+  GradingStrategy <|.. DragDropGrader
+  GradingStrategy <|.. MatchingGrader
+  class AttemptService {
+    +start(session, learner, device)
+    +saveAnswers(attemptId, answers)
+    +submit(attemptId, method)
+  }
+  AttemptService --> GradingStrategy : chọn theo loại câu
+  AttemptService --> Clock
+
+  class AiProvider {
+    <<interface>>
+    +chat(messages, options)
+    +generateQuestions(request, jsonSchema)
+  }
+  class GroqProvider
+  class OpenRouterProvider
+  class OllamaProvider
+  class MockProvider
+  AiProvider <|.. GroqProvider
+  AiProvider <|.. OpenRouterProvider
+  AiProvider <|.. OllamaProvider
+  AiProvider <|.. MockProvider
+
+  class QuestionReader {
+    <<interface>>
+    +read(input) DraftResult
+  }
+  class PastedTextReader
+  class WordReader
+  class ExcelReader
+  QuestionReader <|.. PastedTextReader
+  QuestionReader <|.. WordReader
+  QuestionReader <|.. ExcelReader
+  WordReader --> PastedTextReader : dùng lại bộ tách
+```
+
+## 4. Cơ sở dữ liệu
+
+CSDL lưu giờ theo **UTC**; giao diện hiển thị giờ Việt Nam. Nội dung riêng từng loại câu nằm trong cột JSON. Khóa chính là chuỗi `cuid`. Danh sách cột đầy đủ: HD mục 6.1 và `server/prisma/schema.prisma` (model và field đặt tên tiếng Anh, `@@map`/`@map` giữ tên bảng và cột tiếng Việt không dấu; tên bảng trong MySQL viết thường, xem ADR 0002).
+
+```mermaid
+erDiagram
+  NGUOI_DUNG ||--o{ TAI_KHOAN_LIEN_KET : "đăng nhập bằng"
+  NGUOI_DUNG ||--o{ PHIEN_DANG_NHAP : "có"
+  NGUOI_DUNG ||--o{ DONG_Y : "đồng ý giám sát"
+  NAM_HOC ||--o{ HOC_KY : "gồm"
+  HOC_KY ||--o{ LOP_HOC : "có"
+  MON_HOC ||--o{ LOP_HOC : "được dạy ở"
+  NGUOI_DUNG ||--o{ LOP_HOC : "dạy"
+  LOP_HOC ||--o{ THANH_VIEN_LOP : "có"
+  NGUOI_DUNG ||--o{ THANH_VIEN_LOP : "tham gia"
+  MON_HOC ||--o{ CAU_HOI : "ngân hàng"
+  MON_HOC ||--o{ DE_THI : "có"
+  DE_THI ||--o{ DE_THI_CAU_HOI : "gồm"
+  CAU_HOI ||--o{ DE_THI_CAU_HOI : "thuộc"
+  DE_THI ||--o{ CA_THI : "giao thành"
+  LOP_HOC ||--o{ CA_THI : "được giao"
+  CA_THI ||--o{ BAI_THI : "có"
+  NGUOI_DUNG ||--o{ BAI_THI : "làm"
+  BAI_THI ||--o{ TRA_LOI : "gồm"
+  CAU_HOI ||--o{ TRA_LOI : "cho câu"
+  BAI_THI ||--o{ VI_PHAM : "ghi nhận"
+  NGUOI_DUNG ||--o{ BAN_NHAP : "tạo"
+  BAN_NHAP }o--o| DE_THI : "thành"
+  NGUOI_DUNG ||--o{ PHIEN_AI : "trò chuyện"
+  NGUOI_DUNG ||--o{ THONG_BAO : "nhận"
+  NGUOI_DUNG ||--o{ DANG_KY_DAY : "đăng ký"
+  NGUOI_DUNG ||--o{ NHAT_KY : "thực hiện"
+
+  NGUOI_DUNG {
+    string id PK
+    string ho_ten
+    string email UK
+    string so_dien_thoai UK
+    enum vai_tro "nguoi_hoc, nguoi_day, quan_tri"
+    string ma_so UK
+    string lop_goc
+    date ngay_sinh
+  }
+  LOP_HOC {
+    string id PK
+    string hoc_ky_id FK
+    string mon_hoc_id FK
+    string nguoi_day_id FK
+    string ten_lop
+    string ma_tham_gia UK
+  }
+  CAU_HOI {
+    string id PK
+    string mon_hoc_id FK
+    enum loai "mot_dap_an, nhieu_dap_an, keo_tha, noi_cap"
+    json noi_dung
+    json dap_an
+    float diem_mac_dinh
+    datetime xoa_luc
+  }
+  CA_THI {
+    string id PK
+    string de_thi_id FK
+    string lop_id FK
+    datetime giao_luc
+    datetime mo_luc
+    datetime dong_luc
+    int thoi_luong_phut
+    bool vao_muon_du_gio
+    json cau_hinh
+    datetime huy_luc
+  }
+  BAI_THI {
+    string id PK
+    string ca_thi_id FK
+    string nguoi_hoc_id FK
+    int lan_thu
+    enum trang_thai "dang_lam, da_nop, bi_dung"
+    int so_vi_pham "0..3"
+    json hoan_vi
+    datetime han_nop_luc
+    enum cach_nop "nguoi_hoc, het_gio, may_chu, dung_bai"
+    float diem
+  }
+  VI_PHAM {
+    string id PK
+    string bai_thi_id FK
+    string loai "01..10"
+    bool duoc_tinh
+    int muc "1..4"
+    datetime thoi_diem
+    string anh_chup
+    enum xu_ly "chua, da_go"
+  }
+```
+
+Các bảng không có trong sơ đồ vì không có quan hệ khóa ngoại: `CAU_HINH_TRUONG` (một dòng), `CAU_HINH_GIAM_SAT` (khóa – giá trị), `MA_XAC_MINH` (Better Auth).
+
+Chỉ mục và ràng buộc quan trọng (HD mục 6.2): email, số điện thoại, mã số duy nhất khi có; `ma_tham_gia` duy nhất; `BAI_THI (ca_thi_id, nguoi_hoc_id, lan_thu)` duy nhất; chỉ mục `VI_PHAM (bai_thi_id, thoi_diem)`, `CA_THI (mo_luc, dong_luc)`, `BAI_THI (trang_thai, han_nop_luc)` cho vòng lặp nền. Ràng buộc nghiệp vụ kiểm tra trong service: `giao_luc ≤ mo_luc < dong_luc`, `thoi_luong_phut > 0`.
+
+## 5. Mô hình use case
+
+```mermaid
+flowchart LR
+  NH(["Người học"])
+  ND(["Người dạy"])
+  QT(["Quản trị viên"])
+  PH(["Phụ huynh"])
+  HT(["Hệ thống (vòng lặp nền)"])
+
+  subgraph UC["Website thi trắc nghiệm"]
+    U1(["Đăng nhập"])
+    U2(["Xem lịch thi, vào lớp bằng mã"])
+    U3(["Làm bài thi"])
+    U4(["Giám sát hành vi"])
+    U5(["Xem kết quả, ảnh bằng chứng của mình"])
+    U6(["Quản lý lớp và người học"])
+    U7(["Quản lý ngân hàng câu hỏi"])
+    U8(["Tạo đề thi"])
+    U9(["Nhập đề từ file"])
+    U10(["Tạo đề bằng AI"])
+    U11(["Lên lịch ca thi"])
+    U12(["Giám sát trực tiếp"])
+    U13(["Gỡ vi phạm, mở lại bài, cộng phút"])
+    U14(["Xem kết quả, thống kê, xuất Excel"])
+    U15(["Quản lý tài khoản, cấp quyền"])
+    U16(["Cấu hình trường, học vụ, hệ thống"])
+    U17(["Xác nhận đồng ý qua email"])
+    U18(["Thông báo, tự nộp bài quá hạn"])
+  end
+
+  NH --- U1 & U2 & U3 & U5
+  ND --- U1 & U6 & U7 & U8 & U11 & U12 & U14
+  QT --- U1 & U15 & U16
+  PH --- U17
+  HT --- U18
+  U3 -. "include" .-> U4
+  U9 -. "extend" .-> U8
+  U10 -. "extend" .-> U8
+  U12 -. "include" .-> U13
+```
+
+## 6. Sơ đồ hoạt động: làm bài thi có giám sát
+
+```mermaid
+flowchart TD
+  A([Mở H3 Chuẩn bị vào thi]) --> B{Đã tới giờ mở?}
+  B -- chưa --> B1[Đếm ngược tới giờ mở] --> B
+  B -- rồi --> C{Đã đồng ý giám sát?}
+  C -- chưa --> C1[Màn hình đồng ý]
+  C1 -- từ chối --> C2([Không vào thi; liên hệ người dạy])
+  C1 -- đồng ý --> D
+  C -- rồi --> D{Dưới 16 tuổi và chưa có<br/>đồng ý của phụ huynh?}
+  D -- đúng --> D1[Camera tắt, chỉ giám sát trình duyệt]
+  D -- không --> D2[Kiểm tra camera và mạng]
+  D1 --> E[Bấm Vào thi]
+  D2 --> E
+  E --> F[Máy chủ tạo bài thi: hoán vị, hạn nộp]
+  F --> G[Làm từng câu; tự lưu mỗi 10 giây]
+  G --> H{Có sự kiện giám sát?}
+  H -- có --> I[Máy chủ quyết định mức]
+  I --> J{Lần vi phạm thứ 4?}
+  J -- đúng --> K([Dừng bài, nộp phần đã làm])
+  J -- chưa --> G
+  H -- không --> L{Bấm nộp hoặc hết giờ?}
+  L -- chưa --> G
+  L -- rồi --> M[Nộp bài và chấm]
+  M --> N([H5 Kết quả theo chế độ xem lại])
+```
+
+## 7. Sơ đồ tuần tự
+
+### 7.1 Vào thi
+
+```mermaid
+sequenceDiagram
+  actor NH as Người học
+  participant C as Trình duyệt (H3, H4)
+  participant R as Route /api/sessions/:id/start
+  participant EX as exams (service)
+  participant AT as attempts (service)
+  participant DB as MySQL
+
+  NH->>C: Bấm "Vào thi"
+  C->>R: POST /api/sessions/:id/start (thiết bị)
+  R->>EX: lấy ca thi và cấu hình
+  EX-->>R: ca thi, trạng thái theo Clock
+  R->>AT: start(ca thi, người học, thiết bị)
+  AT->>AT: kiểm tra: dang_mo, thuộc lớp, còn lượt, thiết bị, đồng ý
+  alt đã có bài dang_lam
+    AT->>DB: đọc bài hiện có
+  else chưa có bài
+    AT->>AT: sinh seed và hoán vị, tính han_nop_luc
+    AT->>DB: INSERT BAI_THI
+  end
+  AT-->>R: bài thi
+  R-->>C: đề đã xáo (không đáp án), trả lời đã lưu, giờ máy chủ, hạn nộp
+  C->>C: tính độ lệch đồng hồ, bắt đầu đếm ngược
+  C->>R: socket attempt:join
+```
+
+### 7.2 Ghi nhận vi phạm
+
+```mermaid
+sequenceDiagram
+  participant C as Trang thi (bộ thu sự kiện)
+  participant IO as Socket.IO
+  participant P as proctoring (service)
+  participant F as applyViolation (hàm thuần)
+  participant AT as attempts (service)
+  participant DB as MySQL
+  participant G as Trang giám sát G8
+  participant N as notify (push)
+
+  C->>IO: proctor:event (attemptId, type, at)
+  IO->>P: handleEvent
+  P->>DB: đọc bài thi và vi phạm gần nhất
+  P->>F: applyViolation(state, event, config, now)
+  F-->>P: newState, counted, level, actions
+  P->>DB: lưu VI_PHAM (gộp nếu trong 3 giây), cập nhật so_vi_pham
+  opt level = 4
+    P->>AT: dừng bài, nộp phần đã làm (cach_nop = dung_bai), chấm
+  end
+  P-->>C: attempt:violation (level, count, reason)
+  P-->>G: monitor:event
+  opt level từ 3 trở lên
+    P->>N: thông báo đẩy cho người dạy của lớp
+  end
+  opt camera đang bật
+    C->>P: POST /api/attempts/:id/violations/:vid/evidence (ảnh JPEG)
+  end
+```
+
+### 7.3 Nộp bài
+
+```mermaid
+sequenceDiagram
+  actor NH as Người học
+  participant C as Trang thi
+  participant R as Route /api/attempts/:id
+  participant AT as attempts (service)
+  participant GR as grading (Strategy)
+  participant DB as MySQL
+  participant G as Trang giám sát G8
+
+  NH->>C: Bấm "Nộp bài" và xác nhận
+  C->>R: PUT /answers (đồng bộ lần cuối)
+  C->>R: POST /submit
+  R->>AT: submit(attemptId, nguoi_hoc)
+  AT->>DB: khóa bài: UPDATE ... WHERE trang_thai = dang_lam
+  loop từng câu
+    AT->>GR: grade(content, answerKey, response, points)
+    GR-->>AT: điểm
+  end
+  AT->>DB: lưu điểm từng câu và tổng điểm
+  AT-->>G: monitor:event (đã nộp)
+  R-->>C: kết quả theo chế độ xem lại
+  Note over C,AT: Hết giờ: trình duyệt tự gọi submit (het_gio).<br/>Trang đã đóng: vòng lặp nền nộp sau hạn + 60 giây (may_chu).
+```
+
+### 7.4 Nhập đề
+
+```mermaid
+sequenceDiagram
+  actor ND as Người dạy
+  participant C as G4 Nhập đề
+  participant R as Route /api/imports, /api/drafts
+  participant IM as import (service)
+  participant Q as questions (service)
+  participant EX as exams (service)
+  participant DB as MySQL
+
+  ND->>C: Dán văn bản hoặc tải file
+  C->>R: POST /imports/text hoặc /imports/file
+  R->>IM: đọc bằng Adapter theo định dạng (dán, Word, Excel)
+  IM->>Q: kiểm tra schema Zod, quy tắc 7.2, trùng câu
+  IM->>DB: INSERT BAN_NHAP (nội dung, lỗi theo dòng)
+  R-->>C: bản nháp và lỗi
+  loop tới khi hết lỗi
+    ND->>C: sửa thẻ câu hỏi
+    C->>R: PATCH /drafts/:id, POST /drafts/:id/validate
+  end
+  ND->>C: Bấm "Tạo đề"
+  C->>R: POST /drafts/:id/create-exam
+  R->>IM: createExam(draft)
+  IM->>Q: tạo CAU_HOI (nguồn nhap_file)
+  IM->>EX: tạo DE_THI và DE_THI_CAU_HOI
+  R-->>C: đề thi, gợi ý "Lên lịch ca thi"
+```
+
+## 8. Sơ đồ trạng thái
+
+### 8.1 Ca thi (suy ra từ giờ máy chủ, không lưu cột trạng thái)
+
+```mermaid
+stateDiagram-v2
+  [*] --> chua_giao
+  chua_giao --> da_giao: now ≥ giao_luc
+  da_giao --> dang_mo: now ≥ mo_luc
+  dang_mo --> dong_vao_thi: now ≥ dong_luc
+  dong_vao_thi --> da_ket_thuc: now ≥ ket_thuc hoặc không còn bài dang_lam
+  chua_giao --> da_huy: hủy
+  da_giao --> da_huy: hủy
+  dang_mo --> da_huy: hủy
+  da_ket_thuc --> [*]
+  da_huy --> [*]
+```
+
+`ket_thuc = dong_luc + thoi_luong` (hoặc `dong_luc` nếu cắt theo giờ đóng) cộng phút cộng thêm lớn nhất. Đáp án đúng chỉ công bố sau mốc này.
+
+### 8.2 Bài thi
+
+```mermaid
+stateDiagram-v2
+  [*] --> dang_lam: vào thi
+  dang_lam --> da_nop: người học nộp, hết giờ, hoặc máy chủ tự nộp
+  dang_lam --> bi_dung: vi phạm lần 4 (nộp phần đã làm)
+  bi_dung --> dang_lam: người dạy mở lại (bộ đếm giữ 3/3)
+  da_nop --> [*]
+  bi_dung --> [*]
+```
+
+### 8.3 Bộ đếm vi phạm của một bài
+
+```mermaid
+stateDiagram-v2
+  direction LR
+  [*] --> M0
+  M0 --> M1: vi phạm được tính (nhắc nhở)
+  M1 --> M2: vi phạm được tính (cảnh báo)
+  M2 --> M3: vi phạm được tính (báo đỏ)
+  M3 --> Dung: vi phạm được tính (dừng thi, tự nộp)
+  M1 --> M0: người dạy gỡ
+  M2 --> M1: người dạy gỡ
+  M3 --> M2: người dạy gỡ
+  Dung --> M3: người dạy mở lại
+```
+
+Quy tắc: sự kiện của cùng một bài trong 3 giây gộp thành một lần; loại 01, 03, 08 chỉ ghi nhận, 06 không tính (mặc định); chỉ máy chủ đếm.
+
+## 9. API và sự kiện thời gian thực
+
+> Chép nguyên văn từ HD mục 9. Đây là danh sách tối thiểu; endpoint thêm mới phải được ghi bổ sung ở đây.
+
+Tiền tố `/api`. Phản hồi lỗi thống nhất `{ error: { code, message, details? } }` (message tiếng Việt). Phân quyền bằng middleware theo vai trò và theo quyền sở hữu (người dạy chỉ thấy lớp của mình). Mọi đầu vào kiểm tra bằng Zod.
+
+### 9.1 REST (danh sách tối thiểu)
+
+| Nhóm | Endpoint |
+|---|---|
+| Auth | `/api/auth/*` (Better Auth), `GET /api/me`, `PATCH /api/me` (họ tên, ngày sinh, mã số), `GET /api/config` (loại trường, tên hệ thống, các cách đăng nhập đang bật) |
+| Quản trị | `GET/PATCH /api/admin/school`, CRUD `/api/admin/years`, `/api/admin/terms`, `/api/admin/subjects`, `GET /api/admin/users`, `PATCH /api/admin/users/:id/role`, `GET/PATCH /api/admin/proctoring-defaults`, `GET/PATCH /api/admin/ai-settings`, `GET /api/admin/audit-log` |
+| Lớp | `GET/POST /api/classes?termId=`, `GET/PATCH/DELETE /api/classes/:id`, `POST /api/classes/:id/members/import` (Excel), `POST /api/classes/:id/members/home-class`, `DELETE /api/classes/:id/members/:userId`, `POST /api/classes/join` (mã tham gia), `GET /api/me/classes` |
+| Câu hỏi | `GET/POST /api/questions?subjectId=&chapter=&difficulty=&type=&source=`, `GET/PATCH/DELETE /api/questions/:id` |
+| Nhập đề | `POST /api/imports/text`, `POST /api/imports/file` (multipart, docx/xlsx/csv), `GET /api/imports/template.xlsx`, `GET/PATCH /api/drafts/:id`, `POST /api/drafts/:id/validate`, `POST /api/drafts/:id/create-exam` |
+| AI | `GET/POST /api/ai/sessions`, `POST /api/ai/sessions/:id/chat` (SSE), `POST /api/ai/generate` → tạo `BAN_NHAP`, `POST /api/ai/normalize` (chuẩn hóa văn bản lỗi) |
+| Đề thi | `GET/POST /api/exams`, `GET/PATCH /api/exams/:id`, `POST /api/exams/:id/duplicate`, `POST /api/exams/:id/random-pick` |
+| Ca thi | `GET/POST /api/sessions` (nhiều lớp → nhiều ca), `GET/PATCH /api/sessions/:id`, `POST /api/sessions/:id/cancel`, `GET /api/sessions/:id/monitor` (ảnh chụp trạng thái cho trang giám sát), `GET /api/sessions/:id/results`, `GET /api/sessions/:id/results.xlsx`, `GET /api/sessions/:id/stats` |
+| Người học | `GET /api/me/schedule?termId=` (H1), `GET /api/sessions/:id/prepare` (H3), `POST /api/consents`, `POST /api/consents/parent-request`, `GET/POST /api/public/consent/:token` (trang phụ huynh), `DELETE /api/consents/:id` (rút) |
+| Làm bài | `POST /api/sessions/:id/start` → `BAI_THI`, `GET /api/attempts/:id` (đề đã xáo, không đáp án, trả lời đã lưu, giờ máy chủ, hạn nộp, số vi phạm), `PUT /api/attempts/:id/answers` (gói nhiều câu), `POST /api/attempts/:id/submit`, `GET /api/attempts/:id/result` (theo chế độ xem lại) |
+| Giám sát | `POST /api/attempts/:id/violations/:vid/evidence` (ảnh), `GET /api/evidence/:vid` (URL có chữ ký, cho người dạy của lớp và chính người học), `POST /api/violations/:id/dismiss`, `POST /api/attempts/:id/reopen`, `POST /api/attempts/:id/extra-time` |
+| Thông báo | `GET /api/notifications`, `POST /api/notifications/read`, `POST /api/push/subscribe`, `DELETE /api/push/subscribe` |
+| Hệ thống | `GET /api/health`, `GET /api/time` (giờ máy chủ) |
+
+### 9.2 Socket.IO
+
+Xác thực bằng phiên đăng nhập khi bắt tay.
+
+| Sự kiện | Hướng | Dữ liệu |
+|---|---|---|
+| `attempt:join` | người học → máy chủ | `{ attemptId }` (vào phòng `attempt:<id>`) |
+| `proctor:event` | người học → máy chủ | `{ attemptId, type: '01'…'10', at, durationMs?, details? }` |
+| `attempt:heartbeat` | người học → máy chủ | `{ attemptId, at, cameraOn, faces? }` mỗi 10 giây |
+| `attempt:violation` | máy chủ → người học | `{ violationId, type, level, count, counted, reason, at, evidenceUrl? }` |
+| `attempt:updated` | máy chủ → người học | `{ status, count, deadline }` (sau gỡ vi phạm, mở lại, cộng phút, bị dừng) |
+| `monitor:join` | người dạy → máy chủ | `{ sessionId }` (vào phòng `session:<id>`, kiểm tra quyền) |
+| `monitor:snapshot` | máy chủ → người dạy | danh sách người học với trạng thái, số câu đã làm, mức cảnh báo, thiết bị, camera |
+| `monitor:event` | máy chủ → người dạy | sự kiện mới (vi phạm, nộp bài, vào thi, mất kết nối) |
+| `notification:new` | máy chủ → người dùng | thông báo trong web |
+
+Độ trễ từ lúc phát hiện tới lúc hiện ở trang người dạy phải **dưới 2 giây**; ghi thời điểm phát hiện và hiển thị theo giờ máy chủ để đo.
+
+## 10. Triển khai
+
+| Môi trường | Thành phần |
+|---|---|
+| Phát triển (Docker) | `docker-compose.yml`: `db` (MySQL 8.4), `mailpit`, `server`, `client` chạy dev. **Chưa kiểm thử** |
+| Phát triển (Windows không Docker) | `dev.cmd`: MySQL, Mailpit, Node.js portable trong `.tools/`; đã kiểm thử |
+| Sản xuất (Bản 7) | `docker-compose.prod.yml`: `db`, `server` (chạy `prisma migrate deploy` khi khởi động), `client` build tĩnh, `caddy` (HTTPS tự động, chuyển tiếp `/api` và `/socket.io`, bật WebSocket); volume cho `uploads/` và dữ liệu MySQL |
+
+```mermaid
+flowchart LR
+  U["Trình duyệt"] -- "HTTPS" --> CD["Caddy<br/>(chứng chỉ tự động)"]
+  CD -- "file tĩnh" --> ST["client/dist"]
+  CD -- "/api, /socket.io" --> SV["server (Node.js)"]
+  SV --> DB[("MySQL 8<br/>volume")]
+  SV --> UP[("uploads/<br/>volume")]
+```
+
+## 11. Quyết định thiết kế
+
+Xem `docs/decisions/`. Mỗi chỗ đặc tả chưa nói rõ được ghi thành một ADR ngắn.

@@ -1,0 +1,14 @@
+# Keep LF everywhere so shell scripts and Docker builds work when the repo is cloned on Windows.
+* text=auto eol=lf
+# cmd.exe needs CRLF in batch files.
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.png binary
+*.jpg binary
+*.ico binary
+*.woff2 binary
+*.xlsx binary
+*.docx binary
+*.task binary
+*.tflite binary
+*.wasm binary
