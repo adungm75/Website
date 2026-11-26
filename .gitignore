@@ -23,7 +23,15 @@ e2e/blob-report/
 
 # Machine-local portable tools (Node.js, MySQL) and editor/OS files
 .tools/
+.claude/settings.local.json
 .vscode/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Dành cho Claude Code
+.claude/
+CLAUDE.md
+PROGRESS.md
+HUONG_DAN_XAY_DUNG.md
+docs/adr/
