@@ -117,6 +117,6 @@ Rà theo OWASP Top 10, mỗi mục có ít nhất một test API:
 
 ## 10. Tiêu chí kết thúc
 
-**Mỗi user story:** đạt mọi tiêu chí chấp nhận; có test cho phần logic; test và lint qua; đã review bằng subagent `reviewer`; chạy được trên Chrome máy tính và giả lập điện thoại nếu có giao diện.
+**Mỗi user story:** đạt mọi tiêu chí chấp nhận; có test cho phần logic; test và lint qua; đã review mã; chạy được trên Chrome máy tính và giả lập điện thoại nếu có giao diện.
 
 **Toàn dự án (HD mục 18):** `docker compose up` trên máy sạch chạy được với dữ liệu mẫu; lint, typecheck, test qua với độ phủ logic chính ≥ 80%; 14 kịch bản E2E qua trên Desktop Chrome và giả lập iPhone/Android; k6 100 người đạt chỉ tiêu; mọi màn hình đủ 4 trạng thái, dùng được ở 360 px, axe không còn lỗi nghiêm trọng; cả hai chế độ trường chạy đúng tên gọi và luồng đồng ý.

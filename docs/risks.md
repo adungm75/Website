@@ -10,7 +10,7 @@ Mức: C = cao, T = trung bình, Th = thấp.
 | 2 | Lộ đề qua ảnh chụp | T | T | Tính chụp màn hình khi bắt được; xáo trộn từng người; rút câu ngẫu nhiên | Theo dõi (Bản 2, 4) |
 | 3 | Quyền riêng tư, nhất là học sinh dưới 16 tuổi, và nội dung gửi AI | T | C | Đồng ý trước khi thi (có phụ huynh); chỉ lưu ảnh vi phạm; không gửi dữ liệu người học cho AI | Theo dõi (Bản 5, 6) |
 | 4 | Khối lượng lớn khi làm một mình | C | C | Ưu tiên Bản 0–4; thu gọn 6–7 nếu thiếu thời gian | Đang xảy ra: theo dõi velocity ở `retro.md` |
-| 5 | Mã AI viết thiếu trường hợp biên | T | T | Test trước; review bằng subagent; E2E | Áp dụng từ Bản 0 |
+| 5 | Mã thiếu trường hợp biên | T | T | Test trước; review mã; E2E | Áp dụng từ Bản 0 |
 | 6 | Trường chặn đăng nhập Microsoft | T | T | Hỏi phòng CNTT sớm; dự phòng email trường | Chờ người dùng hỏi phòng CNTT |
 | 7 | Nhà cung cấp AI đổi mô hình, hết hạn mức, viết tiếng Việt kém | T | T | Adapter, nhà dự phòng, Mock, thử 2–3 mô hình cùng bộ prompt | Theo dõi (Bản 6) |
 | 8 | Cuộc gọi, thông báo làm trang bị ẩn trên điện thoại | C | T | Gộp sự kiện; dặn bật Không làm phiền ở H3; người dạy xem lại trước khi xử lý | Theo dõi (Bản 4) |
