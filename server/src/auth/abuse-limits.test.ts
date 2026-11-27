@@ -33,6 +33,27 @@ describe('guessing passwords in parallel', () => {
   });
 });
 
+describe('guessing the e-mail code in parallel', () => {
+  it('lets only five wrong codes reach the check, however many arrive at once', async () => {
+    await browser(app)
+      .post('/api/auth/sign-up/email')
+      .send({ name: 'Nguyễn Văn An', email: 'an@example.com', password: TEST_PASSWORD })
+      .expect(200);
+    const wrong = lastCode(ctx.mail) === '000000' ? '111111' : '000000';
+
+    const answers = await Promise.all(
+      Array.from({ length: 12 }, () =>
+        browser(app)
+          .post('/api/auth/email-otp/verify-email')
+          .send({ email: 'an@example.com', otp: wrong }),
+      ),
+    );
+
+    const statuses = answers.map((answer) => answer.status);
+    expect(statuses.filter((status) => status === 429)).toHaveLength(7);
+  });
+});
+
 describe('asking for codes', () => {
   const askForResetCode = (email: string) =>
     browser(app).post('/api/auth/email-otp/request-password-reset').send({ email });
