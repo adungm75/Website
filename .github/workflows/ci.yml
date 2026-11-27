@@ -69,9 +69,11 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium webkit
-      - run: npm run db:deploy
-      - run: npm run seed
+      # The tests use their own database (created, migrated and seeded by Playwright's server
+      # command) and the CI MySQL only has the root account.
       - run: npm run test:e2e
+        env:
+          E2E_DATABASE_URL: mysql://root:root@127.0.0.1:3306/thi_trac_nghiem_e2e
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
