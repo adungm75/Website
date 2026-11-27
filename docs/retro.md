@@ -40,7 +40,7 @@ Scrum rút gọn cho một người: cuối mỗi bản ghi việc đã xong, đ
 
 **Điểm:** kế hoạch 23, xong 23 (US-05 đến US-11).
 
-**Demo:** đăng ký bằng email và xác minh bằng mã trong Mailpit, đăng nhập bằng số điện thoại (OTP ghi ra log), quản trị viên cấp quyền người dạy, trang tài khoản, chặn theo vai trò. 299 test đơn vị/API và 48 test E2E đều qua.
+**Demo:** đăng ký bằng email và xác minh bằng mã trong Mailpit, đăng nhập bằng số điện thoại (OTP ghi ra log), quản trị viên cấp quyền người dạy, trang tài khoản, chặn theo vai trò. 306 test đơn vị/API và 48 test E2E đều qua.
 
 ### Làm tốt
 
@@ -54,7 +54,7 @@ Scrum rút gọn cho một người: cuối mỗi bản ghi việc đã xong, đ
 - Google và Microsoft chưa thử với khóa thật; rủi ro chuyển sang cuối dự án.
 - `PROGRESS.md` bị lạc hậu so với git (ghi giao diện "chưa commit" khi đã commit); phát hiện khi kiểm tra trước lúc gộp.
 - Bộ đếm lần sai nằm trong bộ nhớ, chỉ phù hợp một máy chủ.
-- Test máy chủ chạy chậm (155 test mất khoảng 75 giây vì dùng MySQL thật).
+- Test máy chủ chạy chậm (162 test mất khoảng 75 giây vì dùng MySQL thật).
 
 ### Đổi ở bản sau
 

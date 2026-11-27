@@ -182,6 +182,7 @@ export function createAuthService(deps: {
       const key = attemptKey('code', phoneNumber);
       const state = limiter.check(key);
       if (state.blocked) throw lockedError(state.retryAfterMs);
+      const release = limiter.hold(key);
 
       const existing = await repository.findUserByPhone(phoneNumber);
       const registered =
@@ -199,6 +200,8 @@ export function createAuthService(deps: {
       } catch (error) {
         if (isWrongCode((error as { body?: unknown }).body)) limiter.recordFailure(key);
         throw toAppError(error);
+      } finally {
+        release();
       }
       limiter.reset(key);
 
@@ -210,9 +213,16 @@ export function createAuthService(deps: {
           'Số điện thoại này đã có tài khoản. Hãy đăng nhập, hoặc dùng "Quên mật khẩu".',
         );
       }
-      const context = await auth.$context;
-      await repository.setCredentialPassword(userId, await context.password.hash(password));
-      await repository.updateProfile(userId, { name });
+      try {
+        const context = await auth.$context;
+        await repository.setCredentialPassword(userId, await context.password.hash(password));
+        await repository.updateProfile(userId, { name });
+      } catch (error) {
+        // The number was verified, which created the user and a session; without a password
+        // they are an account nobody can sign in to. Drop what this request made.
+        if (!existing) await repository.deleteUser(userId).catch(() => undefined);
+        throw error;
+      }
       return verified.headers.getSetCookie();
     },
 
@@ -234,13 +244,20 @@ export function createAuthService(deps: {
       }
       if (target.role === role) return toAdminUser(target);
 
-      const updated = await repository.setRole(userId, role);
-      await audit.record({
-        actorId: actor.id,
-        action: 'user.role.change',
-        entity: 'user',
-        entityId: userId,
-        details: { from: target.role, to: role },
+      // The role and its audit entry stand or fall together.
+      const updated = await repository.transaction(async (db) => {
+        const user = await repository.setRole(userId, role, db);
+        await audit.record(
+          {
+            actorId: actor.id,
+            action: 'user.role.change',
+            entity: 'user',
+            entityId: userId,
+            details: { from: target.role, to: role },
+          },
+          db,
+        );
+        return user;
       });
       return toAdminUser(updated);
     },

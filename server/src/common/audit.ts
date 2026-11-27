@@ -1,4 +1,5 @@
 import type { Clock } from './clock';
+import type { Prisma } from '../generated/prisma/client';
 import type { PrismaClient } from './prisma';
 
 export interface AuditEntry {
@@ -15,13 +16,14 @@ export interface AuditEntry {
 
 /** NHAT_KY (section 8.14): an append-only trail of sensitive actions. */
 export interface AuditLog {
-  record(entry: AuditEntry): Promise<void>;
+  /** Pass `db` to write the entry inside the caller's transaction. */
+  record(entry: AuditEntry, db?: Pick<Prisma.TransactionClient, 'auditLog'>): Promise<void>;
 }
 
 export function createAuditLog(deps: { prisma: PrismaClient; clock: Clock }): AuditLog {
   return {
-    async record(entry) {
-      await deps.prisma.auditLog.create({
+    async record(entry, db = deps.prisma) {
+      await db.auditLog.create({
         data: {
           actorId: entry.actorId,
           action: entry.action,

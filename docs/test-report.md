@@ -71,13 +71,13 @@ Môi trường như Bản 0 (Windows 11, Node.js 22.23.5, MySQL 8.4.13 portable,
 |---|---|
 | `npm run lint` | Đạt |
 | `npm run typecheck` | Đạt (gốc và 4 workspace) |
-| `npm test` | Đạt: 28 file, **299 test** |
+| `npm test` | Đạt: 29 file, **306 test** |
 | `npm run test:e2e` (`E2E_WEBKIT=off`) | Đạt: **48 test** (16 kịch bản × 3 thiết bị), 1,6 phút |
 
 | Gói | File | Test |
 |---|---:|---:|
 | `packages/shared` | 3 | 16 |
-| `server` | 17 | 155 |
+| `server` | 18 | 162 |
 | `client` | 8 | 128 |
 
 Test máy chủ của Bản 1 theo user story: email và mã xác minh (US-05), số điện thoại và OTP giả (US-06), OAuth với máy chủ nhà cung cấp giả lập (US-07), quên mật khẩu và bộ đếm lần sai dùng `FakeClock` (US-08), phân quyền và quản trị người dùng có ghi `NHAT_KY` (US-09), hồ sơ, đổi mật khẩu, `/api/config`, ngày sinh ở trường phổ thông (US-10, US-11). Test giao diện: chặn theo vai trò ở bộ định tuyến, các trang đăng nhập, đăng ký, quên mật khẩu, tài khoản, quản trị người dùng.
@@ -93,7 +93,7 @@ Kịch bản đầu cuối của Bản 1 (`e2e/tests/accounts.spec.ts`), mỗi k
 7. Đăng nhập nhanh bằng tài khoản mẫu khi phát triển.
 8. Các trang tài khoản dùng được ở 360 px và không có lỗi truy cập nghiêm trọng (axe).
 
-Sau khi review: ở production, thư và SMS giả không ghi nội dung (mã) ra log, và `npm run seed` từ chối chạy (2 test mới ở `server/src/notify/adapters.test.ts`).
+Sau khi review: ở production, thư và SMS giả không ghi nội dung (mã) ra log, và `npm run seed` từ chối chạy (2 test mới ở `server/src/notify/adapters.test.ts`). Sau đó xử lý rủi ro 18 và 19 (7 test mới ở `server/src/auth/abuse-limits.test.ts`): đăng nhập sai song song vẫn chỉ cho 5 lần, tối đa 5 mã gửi mỗi địa chỉ hoặc số điện thoại trong 15 phút, vai trò và nhật ký cùng một transaction, đăng ký số điện thoại lỗi không để lại tài khoản dở dang.
 
 Kịch bản 5 đọc mã từ Mailpit nên bị bỏ qua nếu Mailpit không chạy.
 
@@ -104,6 +104,7 @@ Kịch bản 5 đọc mã từ Mailpit nên bị bỏ qua nếu Mailpit không c
 - Profile iPhone 13 chạy bằng Chromium (Smart App Control chặn WebKit không ký số); WebKit thật chỉ chạy được trên CI.
 - Docker Compose và CI trên GitHub vẫn chưa chạy lần nào.
 - Bộ đếm lần sai nằm trong bộ nhớ máy chủ (ADR 0006).
+- Giới hạn theo IP chưa có (Bản 7).
 
 ### Số đo theo mục 11
 

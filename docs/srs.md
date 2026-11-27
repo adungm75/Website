@@ -423,4 +423,6 @@ Là người dạy, tôi muốn thấy ngay ai đang vi phạm để xử lý k�
 | 16/11/2026 | HD mục 6.1 đặt `mat_khau_hash` ở `NGUOI_DUNG`, nhưng Better Auth lưu mật khẩu băm ở bảng tài khoản liên kết. Cột `mat_khau_hash` nằm ở `TAI_KHOAN_LIEN_KET` (ADR 0003) |
 | 27/11/2026 | Bản 1: đăng ký lại trên tài khoản chưa xác minh thì thay mật khẩu và họ tên (chống chiếm trước email); quản trị viên là chủ `ADMIN_EMAIL` đã xác minh; email của tenant Microsoft của trường coi là đã xác minh; mọi `/api/auth/*` qua một cổng để đếm lần sai và dịch lỗi (ADR 0006) |
 | 27/11/2026 | US-06: tài khoản đăng ký bằng số điện thoại lưu `email` rỗng; thêm endpoint `POST /api/phone/sign-up` ngoài `/api/auth/*` (xem `docs/design.md` mục 9.1) |
+| 27/11/2026 | Mô hình Groq mặc định chốt `openai/gpt-oss-120b` (người dùng xác nhận); OpenRouter dự phòng giữ `openai/gpt-oss-20b` |
+| 27/11/2026 | US-08: ngoài giới hạn lần sai, mỗi địa chỉ hoặc số điện thoại chỉ được gửi tối đa 5 mã trong 15 phút |
 | 27/11/2026 | US-07 tiêu chí 5: trường phổ thông ẩn nút Microsoft, chưa có công tắc bật lại. Đăng nhập Google, Microsoft mới kiểm thử với máy chủ nhà cung cấp giả lập, chưa thử với khóa thật |

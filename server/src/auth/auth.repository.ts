@@ -34,7 +34,11 @@ export interface AuthRepository {
     userId: string,
     data: { name?: string; birthDate?: Date; code?: string | null },
   ): Promise<User>;
-  setRole(userId: string, role: Role): Promise<User>;
+  setRole(userId: string, role: Role, db?: Pick<Prisma.TransactionClient, 'user'>): Promise<User>;
+  /** Removes a user with its sessions and linked accounts. */
+  deleteUser(userId: string): Promise<void>;
+  /** Runs `work` in one database transaction; everything it writes is kept or dropped together. */
+  transaction<T>(work: (db: Prisma.TransactionClient) => Promise<T>): Promise<T>;
   /** Makes the verified owner of `adminEmail` an administrator; a no-op for anyone else. */
   promoteAdministrator(userId: string, adminEmail: string): Promise<void>;
   listUsers(filter: UserFilter): Promise<{ items: User[]; total: number }>;
@@ -69,7 +73,14 @@ export function createAuthRepository(prisma: PrismaClient): AuthRepository {
 
     updateProfile: (userId, data) => prisma.user.update({ where: { id: userId }, data }),
 
-    setRole: (userId, role) => prisma.user.update({ where: { id: userId }, data: { role } }),
+    setRole: (userId, role, db = prisma) =>
+      db.user.update({ where: { id: userId }, data: { role } }),
+
+    async deleteUser(userId) {
+      await prisma.user.delete({ where: { id: userId } });
+    },
+
+    transaction: (work) => prisma.$transaction(work),
 
     async promoteAdministrator(userId, adminEmail) {
       await prisma.user.updateMany({

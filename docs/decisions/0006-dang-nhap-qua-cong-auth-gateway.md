@@ -21,6 +21,7 @@
 ## Hệ quả
 
 - Thêm cách đăng nhập mới chỉ cần thêm luật vào bảng `RULES` của cổng, không sửa nơi khác.
+- Cổng đếm cả những lần thử chưa có kết quả (`hold`), nên hàng loạt yêu cầu song song không vượt quá 5 lần thử; và giới hạn mỗi địa chỉ hoặc số điện thoại tối đa 5 mã được gửi trong 15 phút (đăng ký, gửi mã xác minh, quên mật khẩu, OTP SMS). Giới hạn này áp dụng như nhau cho địa chỉ đã hoặc chưa đăng ký.
 - Bộ đếm số lần sai nằm trong bộ nhớ máy chủ (`attempt-limiter.ts`): khởi động lại máy chủ thì bộ đếm về 0 và chạy nhiều máy chủ song song thì không chia sẻ. Chấp nhận được với một máy chủ; phải đổi sang lưu CSDL nếu mở rộng.
 - Đăng nhập Google và Microsoft mới được kiểm thử với máy chủ nhà cung cấp giả lập; chưa thử với khóa thật.
 - Khi có giới hạn tần suất theo IP phải thêm `trust proxy` (ghi ở `PROGRESS.md`, Bản 7).

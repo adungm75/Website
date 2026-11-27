@@ -2,7 +2,7 @@ import type { Clock } from '../common/clock';
 import { AppError } from '../common/errors';
 
 /** Key under which the failed attempts of one account (e-mail or phone number) are counted. */
-export const attemptKey = (kind: 'password' | 'code', identifier: string) =>
+export const attemptKey = (kind: 'password' | 'code' | 'send', identifier: string) =>
   `${kind}:${identifier}`;
 
 /** The 429 answered while an account is locked. */
@@ -12,6 +12,17 @@ export function lockedError(retryAfterMs: number): AppError {
     429,
     'RATE_LIMITED',
     `Bạn đã nhập sai quá nhiều lần. Vui lòng thử lại sau ${minutes} phút.`,
+    { retryAfterSeconds: Math.ceil(retryAfterMs / 1000) },
+  );
+}
+
+/** The 429 answered when too many codes were asked for one address or number. */
+export function tooManySendsError(retryAfterMs: number): AppError {
+  const minutes = Math.ceil(retryAfterMs / 60_000);
+  return new AppError(
+    429,
+    'RATE_LIMITED',
+    `Bạn đã yêu cầu mã quá nhiều lần. Vui lòng thử lại sau ${minutes} phút.`,
     { retryAfterSeconds: Math.ceil(retryAfterMs / 1000) },
   );
 }
@@ -28,7 +39,13 @@ export type AttemptCheck = { blocked: false } | { blocked: true; retryAfterMs: n
  * the counters on a restart only gives an attacker a handful of extra guesses.
  */
 export interface AttemptLimiter {
+  /** Blocked when the failures plus the attempts still being decided reach the limit. */
   check(key: string): AttemptCheck;
+  /**
+   * Marks an attempt as undecided until the returned function is called. Without it, a burst of
+   * parallel guesses would all pass `check` before the first failure was recorded.
+   */
+  hold(key: string): () => void;
   recordFailure(key: string): void;
   /** Call after a success: earlier typos must not count against the next sign-in. */
   reset(key: string): void;
@@ -43,6 +60,7 @@ export function createAttemptLimiter(options: {
 }): AttemptLimiter {
   const { clock, maxFailures, windowMs } = options;
   const failures = new Map<string, number[]>();
+  const undecided = new Map<string, number>();
 
   const recent = (key: string, now: number): number[] =>
     (failures.get(key) ?? []).filter((at) => now - at < windowMs);
@@ -50,10 +68,25 @@ export function createAttemptLimiter(options: {
   return {
     check(key) {
       const times = recent(key, clock.now().getTime());
-      if (times.length < maxFailures) return { blocked: false };
+      const pending = undecided.get(key) ?? 0;
+      if (times.length + pending < maxFailures) return { blocked: false };
+      // Only undecided attempts stand in the way: they are settled within moments.
+      if (times.length < maxFailures) return { blocked: true, retryAfterMs: 1_000 };
       // The key frees up when enough old failures have left the window.
       const decisive = times[times.length - maxFailures]!;
       return { blocked: true, retryAfterMs: decisive + windowMs - clock.now().getTime() };
+    },
+
+    hold(key) {
+      undecided.set(key, (undecided.get(key) ?? 0) + 1);
+      let released = false;
+      return () => {
+        if (released) return;
+        released = true;
+        const left = (undecided.get(key) ?? 1) - 1;
+        if (left > 0) undecided.set(key, left);
+        else undecided.delete(key);
+      };
     },
 
     recordFailure(key) {

@@ -1,7 +1,7 @@
 import { emailSignUpSchema, normalizePhoneNumber } from '@app/shared';
 import type { Env } from '../common/env';
 import { AppError } from '../common/errors';
-import { attemptKey, lockedError, type AttemptLimiter } from './attempt-limiter';
+import { attemptKey, lockedError, tooManySendsError, type AttemptLimiter } from './attempt-limiter';
 import { isWrongCode, translateAuthError } from './auth-errors';
 import type { AuthRepository } from './auth.repository';
 import type { Auth } from './better-auth';
@@ -32,20 +32,23 @@ const BASE_PATH = '/api/auth';
 
 interface PathRule {
   identifier: 'email' | 'phoneNumber';
-  /** Which kind of failure counts against the identifier. */
-  guard?: 'password' | 'code';
+  /**
+   * `password` and `code` count failures; `send` counts every request that mails or texts a
+   * code, so nobody can use the system to flood an address or a number.
+   */
+  guard?: 'password' | 'code' | 'send';
 }
 
 const RULES: Record<string, PathRule> = {
-  '/sign-up/email': { identifier: 'email' },
+  '/sign-up/email': { identifier: 'email', guard: 'send' },
   '/sign-in/email': { identifier: 'email', guard: 'password' },
-  '/email-otp/send-verification-otp': { identifier: 'email' },
+  '/email-otp/send-verification-otp': { identifier: 'email', guard: 'send' },
   '/email-otp/verify-email': { identifier: 'email', guard: 'code' },
-  '/email-otp/request-password-reset': { identifier: 'email' },
+  '/email-otp/request-password-reset': { identifier: 'email', guard: 'send' },
   '/email-otp/reset-password': { identifier: 'email', guard: 'code' },
   '/sign-in/phone-number': { identifier: 'phoneNumber', guard: 'password' },
-  '/phone-number/send-otp': { identifier: 'phoneNumber' },
-  '/phone-number/request-password-reset': { identifier: 'phoneNumber' },
+  '/phone-number/send-otp': { identifier: 'phoneNumber', guard: 'send' },
+  '/phone-number/request-password-reset': { identifier: 'phoneNumber', guard: 'send' },
   '/phone-number/reset-password': { identifier: 'phoneNumber', guard: 'code' },
 };
 
@@ -87,6 +90,14 @@ export function createAuthGateway(deps: {
     return response;
   }
 
+  /** Counts one more code asked for `identifier`; throws once the limit is reached. */
+  function countSend(identifier: string): void {
+    const key = attemptKey('send', identifier);
+    const state = limiter.check(key);
+    if (state.blocked) throw tooManySendsError(state.retryAfterMs);
+    limiter.recordFailure(key);
+  }
+
   /** Throws the translated error of a failed library answer; passes everything else on. */
   async function unwrap(response: Response): Promise<Response> {
     if (response.status < 400) return response;
@@ -101,6 +112,7 @@ export function createAuthGateway(deps: {
    */
   async function signUpWithEmail(request: AuthGatewayRequest): Promise<Response> {
     const input = emailSignUpSchema.parse(request.body);
+    countSend(input.email);
     const existing = await repository.findUserByEmail(input.email);
     if (existing && !existing.emailVerified) {
       const { password } = await auth.$context;
@@ -115,6 +127,24 @@ export function createAuthGateway(deps: {
     return json({ status: true });
   }
 
+  /** Resets the count after a success and adds a failure when the answer was a wrong secret. */
+  async function settle(rule: PathRule, key: string, response: Response): Promise<void> {
+    if (response.ok) {
+      limiter.reset(key);
+      return;
+    }
+    const failed =
+      rule.guard === 'password'
+        ? response.status === 401
+        : isWrongCode(
+            await response
+              .clone()
+              .json()
+              .catch(() => null),
+          );
+    if (failed) limiter.recordFailure(key);
+  }
+
   return {
     async handle(request) {
       const path = new URL(request.url, deps.env.APP_URL).pathname.slice(BASE_PATH.length);
@@ -125,28 +155,23 @@ export function createAuthGateway(deps: {
 
       const body = { ...(request.body as Record<string, unknown> | null) };
       const identifier = normalise(rule, body);
+      if (rule.guard === 'send') {
+        if (identifier) countSend(identifier);
+        return unwrap(await forward(request, body));
+      }
       const key = rule.guard && identifier ? attemptKey(rule.guard, identifier) : undefined;
       if (key) {
         const state = limiter.check(key);
         if (state.blocked) throw lockedError(state.retryAfterMs);
       }
+      const release = key ? limiter.hold(key) : undefined;
 
-      const response = await forward(request, body);
-      if (key) {
-        if (response.ok) {
-          limiter.reset(key);
-        } else {
-          const failed =
-            rule.guard === 'password'
-              ? response.status === 401
-              : isWrongCode(
-                  await response
-                    .clone()
-                    .json()
-                    .catch(() => null),
-                );
-          if (failed) limiter.recordFailure(key);
-        }
+      let response: Response;
+      try {
+        response = await forward(request, body);
+        if (key) await settle(rule, key, response);
+      } finally {
+        release?.();
       }
       return unwrap(response);
     },
