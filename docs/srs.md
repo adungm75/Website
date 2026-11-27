@@ -172,7 +172,7 @@ Là người dạy, tôi muốn soạn và quản lý câu hỏi 4 loại theo m
 #### US-22 · Lên lịch ca thi (8)
 Là người dạy, tôi muốn giao một đề cho một hay nhiều lớp với lịch và cấu hình riêng.
 1. *Cho* người dạy ở G7 chọn 2 lớp, *khi* lưu, *thì* có 2 ca thi, mỗi ca gắn một lớp.
-2. *Cho* biểu mẫu G7, *khi* mở, *thì* các mặc định đã điền sẵn: vào muộn vẫn đủ thời lượng, 1 lần làm, xáo trộn câu và đáp án, xem lại `chi_diem`, cả hai thiết bị, giám sát bật với loại được tính 02, 04, 05, 07, 09, 10.
+2. *Cho* biểu mẫu G7, *khi* mở, *thì* các mặc định đã điền sẵn: vào muộn vẫn đủ thời lượng, 1 lần làm, xáo trộn câu và đáp án, xem lại `chi_diem` kèm "mở bài làm và đáp án sau K giờ hoặc ngày kể từ khi ca kết thúc" (K do người dạy đặt; mặc định 1 ngày), cả hai thiết bị, giám sát bật với mọi loại vi phạm phát hiện được trên thiết bị đó (01 đến 05, 07 đến 10; loại 06 chỉ ghi nhận).
 3. *Cho* các giờ đang nhập, *khi* thay đổi, *thì* dải thời gian xem trước hiện giờ giao, giờ mở, giờ đóng và lúc bài cuối cùng phải nộp; lỗi ràng buộc giờ hiện ngay.
 4. *Cho* ca thi chưa tới giờ mở, *khi* sửa lịch, *thì* sửa tự do; sau giờ mở chỉ được lùi giờ đóng. Mọi thay đổi ghi `NHAT_KY`.
 5. *Cho* một ca thi, *khi* hủy, *thì* người học không còn thấy nút Vào thi và thao tác ghi `NHAT_KY`.
@@ -223,7 +223,8 @@ Là người dạy, tôi muốn giao một đề cho một hay nhiều lớp v�
 #### US-30 · Kết quả và xem lại (2)
 1. *Cho* chế độ xem lại `khong`, `chi_diem`, `bai_lam`, `bai_lam_va_dap_an`, *khi* người học mở H5, *thì* thấy đúng mức thông tin của chế độ đó.
 2. *Cho* chế độ `bai_lam_va_dap_an` nhưng ca thi chưa kết thúc, *khi* mở H5, *thì* chưa thấy đáp án đúng; sau khi ca kết thúc mới thấy.
-3. *Cho* người học A, *khi* gọi kết quả bài của người học B, *thì* nhận 403.
+3. *Cho* ca thi đặt "mở bài làm và đáp án sau K" (giờ hoặc ngày, tính từ giờ ca kết thúc theo `Clock` của máy chủ, không dùng bộ đếm giờ), *khi* người học mở H5 trước thời điểm đó, *thì* chỉ thấy điểm; từ thời điểm đó thấy cả bài làm và đáp án đúng. Không đặt K thì giữ mức xem lại của ca thi.
+4. *Cho* người học A, *khi* gọi kết quả bài của người học B, *thì* nhận 403.
 
 ### Bản 4 – Giám sát trình duyệt (32 điểm)
 
@@ -236,7 +237,7 @@ Là người dạy, tôi muốn giao một đề cho một hay nhiều lớp v�
 #### US-32 · Máy trạng thái vi phạm bốn bước (5)
 1. *Cho* bài có 0 vi phạm, *khi* có lần lượt 4 sự kiện được tính cách nhau hơn 3 giây, *thì* mức lần lượt là 1 (nhắc nhở), 2 (cảnh báo), 3 (báo đỏ), 4 (dừng thi và tự nộp phần đã làm).
 2. *Cho* nhiều sự kiện của cùng một bài trong 3 giây, *khi* xử lý, *thì* chỉ tính 1 lần nhưng lưu đủ sự kiện thô trong `chi_tiet`.
-3. *Cho* sự kiện loại 01, 03, 08, *khi* xử lý với cấu hình mặc định, *thì* chỉ ghi nhận, không tăng bộ đếm; loại 06 không bao giờ tính.
+3. *Cho* sự kiện loại 01 đến 05 và 07 đến 10, *khi* xử lý với cấu hình mặc định, *thì* được tính vào bộ đếm (người dạy tắt được từng loại ở G7); loại 06 (mất mạng) chỉ ghi nhận, không bao giờ tính. Loại không phát hiện được trên thiết bị (08 và 09 trên điện thoại, 10 trên iPhone) thì không có sự kiện nào.
 4. *Cho* trình duyệt gửi kèm số đếm tự bịa, *khi* máy chủ xử lý, *thì* bộ đếm chỉ theo máy chủ.
 5. *Cho* bài ở mức 3, *khi* người học nộp hoặc hết giờ, *thì* bài kết thúc bình thường.
 
@@ -426,3 +427,5 @@ Là người dạy, tôi muốn thấy ngay ai đang vi phạm để xử lý k�
 | 27/11/2026 | Mô hình Groq mặc định chốt `openai/gpt-oss-120b` (người dùng xác nhận); OpenRouter dự phòng giữ `openai/gpt-oss-20b` |
 | 27/11/2026 | US-08: ngoài giới hạn lần sai, mỗi địa chỉ hoặc số điện thoại chỉ được gửi tối đa 5 mã trong 15 phút |
 | 27/11/2026 | US-07 tiêu chí 5: trường phổ thông ẩn nút Microsoft, chưa có công tắc bật lại. Đăng nhập Google, Microsoft mới kiểm thử với máy chủ nhà cung cấp giả lập, chưa thử với khóa thật |
+| 27/11/2026 | Chốt mức xem lại mặc định là chỉ điểm; người dạy đặt K (giờ hoặc ngày) sau khi ca kết thúc để người học xem được bài làm và đáp án đúng (US-22, US-30). K mặc định 1 ngày là giả định, cần xác nhận. Cần thêm một trường ở bảng ca thi khi làm Bản 3 |
+| 27/11/2026 | Chốt tính cả 10 loại vi phạm nếu thực hiện được và khả thi (US-22, US-32). Loại 06 (mất mạng) vẫn chỉ ghi nhận vì US-28 yêu cầu mất mạng không bị tính vi phạm; loại không phát hiện được trên thiết bị thì bỏ qua. Mặc định tính thêm 01, 03, 08 làm tăng nguy cơ dừng oan (rủi ro 1) |
