@@ -53,56 +53,59 @@ export interface AttemptLimiter {
   size(): number;
 }
 
-export function createAttemptLimiter(options: {
-  clock: Clock;
-  maxFailures: number;
-  windowMs: number;
-}): AttemptLimiter {
-  const { clock, maxFailures, windowMs } = options;
-  const failures = new Map<string, number[]>();
-  const undecided = new Map<string, number>();
+export class InMemoryAttemptLimiter implements AttemptLimiter {
+  private readonly failures = new Map<string, number[]>();
+  private readonly undecided = new Map<string, number>();
 
-  const recent = (key: string, now: number): number[] =>
-    (failures.get(key) ?? []).filter((at) => now - at < windowMs);
+  constructor(
+    private readonly clock: Clock,
+    private readonly maxFailures: number,
+    private readonly windowMs: number,
+  ) {}
 
-  return {
-    check(key) {
-      const times = recent(key, clock.now().getTime());
-      const pending = undecided.get(key) ?? 0;
-      if (times.length + pending < maxFailures) return { blocked: false };
-      // Only undecided attempts stand in the way: they are settled within moments.
-      if (times.length < maxFailures) return { blocked: true, retryAfterMs: 1_000 };
-      // The key frees up when enough old failures have left the window.
-      const decisive = times[times.length - maxFailures]!;
-      return { blocked: true, retryAfterMs: decisive + windowMs - clock.now().getTime() };
-    },
+  check(key: string): AttemptCheck {
+    const times = this.recent(key, this.clock.now().getTime());
+    const pending = this.undecided.get(key) ?? 0;
+    if (times.length + pending < this.maxFailures) return { blocked: false };
+    // Only undecided attempts stand in the way: they are settled within moments.
+    if (times.length < this.maxFailures) return { blocked: true, retryAfterMs: 1_000 };
+    // The key frees up when enough old failures have left the window.
+    const decisive = times[times.length - this.maxFailures]!;
+    return {
+      blocked: true,
+      retryAfterMs: decisive + this.windowMs - this.clock.now().getTime(),
+    };
+  }
 
-    hold(key) {
-      undecided.set(key, (undecided.get(key) ?? 0) + 1);
-      let released = false;
-      return () => {
-        if (released) return;
-        released = true;
-        const left = (undecided.get(key) ?? 1) - 1;
-        if (left > 0) undecided.set(key, left);
-        else undecided.delete(key);
-      };
-    },
+  hold(key: string): () => void {
+    this.undecided.set(key, (this.undecided.get(key) ?? 0) + 1);
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      const left = (this.undecided.get(key) ?? 1) - 1;
+      if (left > 0) this.undecided.set(key, left);
+      else this.undecided.delete(key);
+    };
+  }
 
-    recordFailure(key) {
-      const now = clock.now().getTime();
-      for (const tracked of failures.keys()) {
-        if (recent(tracked, now).length === 0) failures.delete(tracked);
-      }
-      failures.set(key, [...recent(key, now), now]);
-    },
+  recordFailure(key: string): void {
+    const now = this.clock.now().getTime();
+    for (const tracked of this.failures.keys()) {
+      if (this.recent(tracked, now).length === 0) this.failures.delete(tracked);
+    }
+    this.failures.set(key, [...this.recent(key, now), now]);
+  }
 
-    reset(key) {
-      failures.delete(key);
-    },
+  reset(key: string): void {
+    this.failures.delete(key);
+  }
 
-    size() {
-      return failures.size;
-    },
-  };
+  size(): number {
+    return this.failures.size;
+  }
+
+  private recent(key: string, now: number): number[] {
+    return (this.failures.get(key) ?? []).filter((at) => now - at < this.windowMs);
+  }
 }

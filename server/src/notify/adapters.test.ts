@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { parseEnv } from '../common/env';
 import type { Logger } from '../common/logger';
-import { createMailer } from './mailer';
-import { createSmsSender } from './sms';
+import { createMailer, LogMailer, SmtpMailer } from './mailer';
+import { createSmsSender, LogSmsSender } from './sms';
 
 function fakeLogger() {
   const info = vi.fn();
@@ -15,6 +15,20 @@ const PRODUCTION = {
   APP_URL: 'https://thi.example.com',
   BETTER_AUTH_SECRET: 'a-long-random-secret-of-at-least-32-characters',
 };
+
+describe('adapter factories', () => {
+  it('pick the class that fits the configuration', () => {
+    const { logger } = fakeLogger();
+    expect(createMailer(parseEnv({ NODE_ENV: 'test' }), logger)).toBeInstanceOf(LogMailer);
+    expect(
+      createMailer(
+        parseEnv({ NODE_ENV: 'test', SMTP_HOST: '127.0.0.1', SMTP_PORT: '1025' }),
+        logger,
+      ),
+    ).toBeInstanceOf(SmtpMailer);
+    expect(createSmsSender(parseEnv({ NODE_ENV: 'test' }), logger)).toBeInstanceOf(LogSmsSender);
+  });
+});
 
 describe('mailer', () => {
   it('writes the whole message to the server log when no SMTP server is configured', async () => {

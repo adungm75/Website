@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FakeClock, systemClock } from './clock';
+import { FakeClock, SystemClock } from './clock';
 
 describe('FakeClock', () => {
   it('stays at the instant it was created with', () => {
@@ -33,10 +33,10 @@ describe('FakeClock', () => {
   });
 });
 
-describe('systemClock', () => {
+describe('SystemClock', () => {
   it('follows the real time', () => {
     const before = Date.now();
-    const now = systemClock.now().getTime();
+    const now = new SystemClock().now().getTime();
     expect(now).toBeGreaterThanOrEqual(before);
     expect(now).toBeLessThanOrEqual(Date.now());
   });

@@ -2,28 +2,24 @@ import type { HealthResponse, ServerTimeResponse } from '@app/shared';
 import type { Clock } from '../common/clock';
 import type { SystemRepository } from './system.repository';
 
-export interface SystemService {
-  health(): Promise<HealthResponse>;
-  time(): ServerTimeResponse;
-}
+/** Health of the installation and the server clock (`/api/health`, `/api/time`). */
+export class SystemService {
+  constructor(
+    private readonly repository: SystemRepository,
+    private readonly clock: Clock,
+  ) {}
 
-export function createSystemService(deps: {
-  repository: SystemRepository;
-  clock: Clock;
-}): SystemService {
-  return {
-    async health() {
-      try {
-        await deps.repository.ping();
-        return { status: 'ok', database: 'ok' };
-      } catch {
-        return { status: 'degraded', database: 'down' };
-      }
-    },
+  async health(): Promise<HealthResponse> {
+    try {
+      await this.repository.ping();
+      return { status: 'ok', database: 'ok' };
+    } catch {
+      return { status: 'degraded', database: 'down' };
+    }
+  }
 
-    time() {
-      const now = deps.clock.now();
-      return { now: now.toISOString(), epochMs: now.getTime() };
-    },
-  };
+  time(): ServerTimeResponse {
+    const now = this.clock.now();
+    return { now: now.toISOString(), epochMs: now.getTime() };
+  }
 }

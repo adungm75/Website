@@ -20,43 +20,53 @@ export interface SignUpClaims {
   clear(): void;
 }
 
+/** Addresses kept at most; past it the oldest goes, so a flood of sign-ups cannot fill memory. */
+const MAX_ADDRESSES = 10_000;
+
 /**
  * Claims live in memory, like the failed-attempt counters: the system runs as one server
  * process (section 8.5). A restart drops them, which only means the next confirmed code keeps
  * no password: the person is signed in by the code and sets one again.
  */
-/** Addresses kept at most; past it the oldest goes, so a flood of sign-ups cannot fill memory. */
-const MAX_ADDRESSES = 10_000;
-
-export function createSignUpClaims(options: { clock: Clock; ttlMs: number }): SignUpClaims {
+export class InMemorySignUpClaims implements SignUpClaims {
   // A Map keeps insertion order, so its first key is the address waiting longest.
-  const claims = new Map<string, { claim: SignUpClaim; expiresAt: number }[]>();
+  private readonly claims = new Map<string, { claim: SignUpClaim; expiresAt: number }[]>();
 
-  function purge(now: number) {
-    for (const [email, list] of claims) {
-      const alive = list.filter((item) => item.expiresAt > now);
-      if (alive.length === 0) claims.delete(email);
-      else claims.set(email, alive);
-    }
+  constructor(
+    private readonly clock: Clock,
+    private readonly ttlMs: number,
+  ) {}
+
+  save(email: string, claim: SignUpClaim): void {
+    const now = this.clock.now().getTime();
+    this.purge(now);
+    const list = this.claims.get(email) ?? [];
+    list.push({ claim, expiresAt: now + this.ttlMs });
+    this.claims.delete(email);
+    this.claims.set(email, list);
+    if (this.claims.size > MAX_ADDRESSES) this.claims.delete(this.claims.keys().next().value!);
   }
 
-  return {
-    save(email, claim) {
-      const now = options.clock.now().getTime();
-      purge(now);
-      const list = claims.get(email) ?? [];
-      list.push({ claim, expiresAt: now + options.ttlMs });
-      claims.delete(email);
-      claims.set(email, list);
-      if (claims.size > MAX_ADDRESSES) claims.delete(claims.keys().next().value!);
-    },
-    take(email) {
-      const now = options.clock.now().getTime();
-      const list = claims.get(email) ?? [];
-      claims.delete(email);
-      return list.filter((item) => item.expiresAt > now).map((item) => item.claim);
-    },
-    size: () => claims.size,
-    clear: () => claims.clear(),
-  };
+  take(email: string): SignUpClaim[] {
+    const now = this.clock.now().getTime();
+    const list = this.claims.get(email) ?? [];
+    this.claims.delete(email);
+    return list.filter((item) => item.expiresAt > now).map((item) => item.claim);
+  }
+
+  size(): number {
+    return this.claims.size;
+  }
+
+  clear(): void {
+    this.claims.clear();
+  }
+
+  private purge(now: number): void {
+    for (const [email, list] of this.claims) {
+      const alive = list.filter((item) => item.expiresAt > now);
+      if (alive.length === 0) this.claims.delete(email);
+      else this.claims.set(email, alive);
+    }
+  }
 }

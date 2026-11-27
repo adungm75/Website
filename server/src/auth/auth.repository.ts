@@ -63,105 +63,135 @@ export interface AuthRepository {
   listUsers(filter: UserFilter): Promise<{ items: User[]; total: number }>;
 }
 
-export function createAuthRepository(prisma: PrismaClient): AuthRepository {
-  return {
-    findUserById: (id) => prisma.user.findUnique({ where: { id } }),
-    findUserByEmail: (email) => prisma.user.findUnique({ where: { email } }),
-    findUserByPhone: (phoneNumber) => prisma.user.findUnique({ where: { phoneNumber } }),
-    findUserByCode: (code) => prisma.user.findUnique({ where: { code } }),
+type PendingLearnerData = Parameters<AuthRepository['createPendingLearner']>[0];
+type ProfileData = Parameters<AuthRepository['updateProfile']>[1];
 
-    async listAccounts(userId) {
-      const accounts = await prisma.account.findMany({
-        where: { userId },
-        select: { providerId: true, password: true },
-      });
-      return accounts.map((account) => ({
-        providerId: account.providerId,
-        hasPassword: Boolean(account.password),
-      }));
-    },
+export class PrismaAuthRepository implements AuthRepository {
+  constructor(private readonly prisma: PrismaClient) {}
 
-    async setCredentialPassword(userId, passwordHash) {
-      // Better Auth identifies the password sign-in of a user by the user's own id.
-      await prisma.account.upsert({
-        where: { providerId_accountId: { providerId: 'credential', accountId: userId } },
-        create: { userId, providerId: 'credential', accountId: userId, password: passwordHash },
-        update: { password: passwordHash },
-      });
-    },
+  findUserById(id: string): Promise<User | null> {
+    return this.prisma.user.findUnique({ where: { id } });
+  }
 
-    updateProfile: (userId, data) => prisma.user.update({ where: { id: userId }, data }),
+  findUserByEmail(email: string): Promise<User | null> {
+    return this.prisma.user.findUnique({ where: { email } });
+  }
 
-    createPendingLearner: (data) => prisma.user.create({ data: { ...data, role: 'nguoi_hoc' } }),
+  findUserByPhone(phoneNumber: string): Promise<User | null> {
+    return this.prisma.user.findUnique({ where: { phoneNumber } });
+  }
 
-    async deleteCredential(userId) {
-      await prisma.account.deleteMany({ where: { userId, providerId: 'credential' } });
-    },
+  findUserByCode(code: string): Promise<User | null> {
+    return this.prisma.user.findUnique({ where: { code } });
+  }
 
-    async resetToPending(userId, name) {
-      await prisma.$transaction([
-        prisma.account.deleteMany({ where: { userId } }),
-        prisma.session.deleteMany({ where: { userId } }),
-        prisma.user.update({ where: { id: userId }, data: { name, emailVerified: true } }),
-      ]);
-    },
+  async listAccounts(userId: string): Promise<LinkedAccount[]> {
+    const accounts = await this.prisma.account.findMany({
+      where: { userId },
+      select: { providerId: true, password: true },
+    });
+    return accounts.map((account) => ({
+      providerId: account.providerId,
+      hasPassword: Boolean(account.password),
+    }));
+  }
 
-    async learnerIdsInHomeClass(homeClass) {
-      const users = await prisma.user.findMany({
-        where: { role: 'nguoi_hoc', homeClass },
-        select: { id: true },
-      });
-      return users.map((user) => user.id);
-    },
+  async setCredentialPassword(userId: string, passwordHash: string): Promise<void> {
+    // Better Auth identifies the password sign-in of a user by the user's own id.
+    await this.prisma.account.upsert({
+      where: { providerId_accountId: { providerId: 'credential', accountId: userId } },
+      create: { userId, providerId: 'credential', accountId: userId, password: passwordHash },
+      update: { password: passwordHash },
+    });
+  }
 
-    async listHomeClasses() {
-      const rows = await prisma.user.findMany({
-        where: { role: 'nguoi_hoc', homeClass: { not: null } },
-        distinct: ['homeClass'],
-        select: { homeClass: true },
-        orderBy: { homeClass: 'asc' },
-      });
-      return rows.map((row) => row.homeClass!);
-    },
+  updateProfile(userId: string, data: ProfileData): Promise<User> {
+    return this.prisma.user.update({ where: { id: userId }, data });
+  }
 
-    setRole: (userId, role, db = prisma) =>
-      db.user.update({ where: { id: userId }, data: { role } }),
+  createPendingLearner(data: PendingLearnerData): Promise<User> {
+    return this.prisma.user.create({ data: { ...data, role: 'nguoi_hoc' } });
+  }
 
-    async deleteUser(userId) {
-      await prisma.user.delete({ where: { id: userId } });
-    },
+  async deleteCredential(userId: string): Promise<void> {
+    await this.prisma.account.deleteMany({ where: { userId, providerId: 'credential' } });
+  }
 
-    transaction: (work) => prisma.$transaction(work),
+  async resetToPending(userId: string, name: string): Promise<void> {
+    await this.prisma.$transaction([
+      this.prisma.account.deleteMany({ where: { userId } }),
+      this.prisma.session.deleteMany({ where: { userId } }),
+      this.prisma.user.update({ where: { id: userId }, data: { name, emailVerified: true } }),
+    ]);
+  }
 
-    async promoteAdministrator(userId, adminEmail) {
-      await prisma.user.updateMany({
-        where: { id: userId, email: adminEmail, emailVerified: true, role: { not: 'quan_tri' } },
-        data: { role: 'quan_tri' },
-      });
-    },
+  async learnerIdsInHomeClass(homeClass: string): Promise<string[]> {
+    const users = await this.prisma.user.findMany({
+      where: { role: 'nguoi_hoc', homeClass },
+      select: { id: true },
+    });
+    return users.map((user) => user.id);
+  }
 
-    async listUsers({ q, role, page, pageSize }) {
-      const where: Prisma.UserWhereInput = {
-        ...(role && { role }),
-        ...(q && {
-          OR: [
-            { name: { contains: q } },
-            { email: { contains: q } },
-            { phoneNumber: { contains: q } },
-            { code: { contains: q } },
-          ],
-        }),
-      };
-      const [items, total] = await prisma.$transaction([
-        prisma.user.findMany({
-          where,
-          orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
-          skip: (page - 1) * pageSize,
-          take: pageSize,
-        }),
-        prisma.user.count({ where }),
-      ]);
-      return { items, total };
-    },
-  };
+  async listHomeClasses(): Promise<string[]> {
+    const rows = await this.prisma.user.findMany({
+      where: { role: 'nguoi_hoc', homeClass: { not: null } },
+      distinct: ['homeClass'],
+      select: { homeClass: true },
+      orderBy: { homeClass: 'asc' },
+    });
+    return rows.map((row) => row.homeClass!);
+  }
+
+  setRole(
+    userId: string,
+    role: Role,
+    db: Pick<Prisma.TransactionClient, 'user'> = this.prisma,
+  ): Promise<User> {
+    return db.user.update({ where: { id: userId }, data: { role } });
+  }
+
+  async deleteUser(userId: string): Promise<void> {
+    await this.prisma.user.delete({ where: { id: userId } });
+  }
+
+  transaction<T>(work: (db: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+    return this.prisma.$transaction(work);
+  }
+
+  async promoteAdministrator(userId: string, adminEmail: string): Promise<void> {
+    await this.prisma.user.updateMany({
+      where: { id: userId, email: adminEmail, emailVerified: true, role: { not: 'quan_tri' } },
+      data: { role: 'quan_tri' },
+    });
+  }
+
+  async listUsers({
+    q,
+    role,
+    page,
+    pageSize,
+  }: UserFilter): Promise<{ items: User[]; total: number }> {
+    const where: Prisma.UserWhereInput = {
+      ...(role && { role }),
+      ...(q && {
+        OR: [
+          { name: { contains: q } },
+          { email: { contains: q } },
+          { phoneNumber: { contains: q } },
+          { code: { contains: q } },
+        ],
+      }),
+    };
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.user.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+      this.prisma.user.count({ where }),
+    ]);
+    return { items, total };
+  }
 }

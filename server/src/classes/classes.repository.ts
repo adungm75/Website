@@ -63,69 +63,92 @@ export interface ClassesRepository {
   listForLearner(learnerId: string): Promise<ClassWithTerm[]>;
 }
 
-export function createClassesRepository(prisma: PrismaClient): ClassesRepository {
-  return {
-    listInTerm: (termId, teacherId) =>
-      prisma.classroom.findMany({
-        where: { termId, ...(teacherId && { teacherId }) },
-        include: withRefs,
-        orderBy: [{ name: 'asc' }, { id: 'asc' }],
-      }),
-    findById: (id) => prisma.classroom.findUnique({ where: { id }, include: withRefs }),
-    findByJoinCode: (joinCode) =>
-      prisma.classroom.findUnique({ where: { joinCode }, include: withTerm }),
-    listMembers: (classroomId) =>
-      prisma.classroomMember.findMany({
-        where: { classroomId },
-        select: {
-          addedAt: true,
-          learner: {
-            select: {
-              id: true,
-              name: true,
-              email: true,
-              code: true,
-              homeClass: true,
-              // No account to sign in with: a row from a class list nobody has claimed yet.
-              _count: { select: { accounts: true } },
-            },
+type NewClass = Parameters<ClassesRepository['create']>[0];
+
+/** LOP_HOC and THANH_VIEN_LOP in MySQL through Prisma. */
+export class PrismaClassesRepository implements ClassesRepository {
+  constructor(private readonly prisma: PrismaClient) {}
+
+  listInTerm(termId: string, teacherId: string | null): Promise<ClassWithRefs[]> {
+    return this.prisma.classroom.findMany({
+      where: { termId, ...(teacherId && { teacherId }) },
+      include: withRefs,
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+    });
+  }
+
+  findById(id: string): Promise<ClassWithRefs | null> {
+    return this.prisma.classroom.findUnique({ where: { id }, include: withRefs });
+  }
+
+  findByJoinCode(joinCode: string): Promise<ClassWithTerm | null> {
+    return this.prisma.classroom.findUnique({ where: { joinCode }, include: withTerm });
+  }
+
+  listMembers(classroomId: string): Promise<MemberRow[]> {
+    return this.prisma.classroomMember.findMany({
+      where: { classroomId },
+      select: {
+        addedAt: true,
+        learner: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            code: true,
+            homeClass: true,
+            // No account to sign in with: a row from a class list nobody has claimed yet.
+            _count: { select: { accounts: true } },
           },
         },
-        orderBy: [{ learner: { name: 'asc' } }, { learnerId: 'asc' }],
-      }),
-    create: (data) => prisma.classroom.create({ data, include: withRefs }),
-    update: (id, data) => prisma.classroom.update({ where: { id }, data, include: withRefs }),
-    async delete(id) {
-      await prisma.classroom.delete({ where: { id } });
-    },
-    async isMember(classroomId, learnerId) {
-      const row = await prisma.classroomMember.findUnique({
-        where: { classroomId_learnerId: { classroomId, learnerId } },
-        select: { learnerId: true },
-      });
-      return row !== null;
-    },
-    async addMember(classroomId, learnerId, addedAt) {
-      try {
-        await prisma.classroomMember.create({ data: { classroomId, learnerId, addedAt } });
-        return true;
-      } catch (error) {
-        // Already a member, possibly added a moment ago by a request running at the same time.
-        if (prismaErrorCode(error) !== 'P2002') throw error;
-        return false;
-      }
-    },
-    async removeMember(classroomId, learnerId) {
-      const { count } = await prisma.classroomMember.deleteMany({
-        where: { classroomId, learnerId },
-      });
-      return count > 0;
-    },
-    listForLearner: (learnerId) =>
-      prisma.classroom.findMany({
-        where: { members: { some: { learnerId } } },
-        include: withTerm,
-        orderBy: [{ term: { startDate: 'desc' } }, { name: 'asc' }],
-      }),
-  };
+      },
+      orderBy: [{ learner: { name: 'asc' } }, { learnerId: 'asc' }],
+    });
+  }
+
+  create(data: NewClass): Promise<ClassWithRefs> {
+    return this.prisma.classroom.create({ data, include: withRefs });
+  }
+
+  update(id: string, data: { name?: string; subjectId?: string }): Promise<ClassWithRefs> {
+    return this.prisma.classroom.update({ where: { id }, data, include: withRefs });
+  }
+
+  async delete(id: string): Promise<void> {
+    await this.prisma.classroom.delete({ where: { id } });
+  }
+
+  async isMember(classroomId: string, learnerId: string): Promise<boolean> {
+    const row = await this.prisma.classroomMember.findUnique({
+      where: { classroomId_learnerId: { classroomId, learnerId } },
+      select: { learnerId: true },
+    });
+    return row !== null;
+  }
+
+  async addMember(classroomId: string, learnerId: string, addedAt: Date): Promise<boolean> {
+    try {
+      await this.prisma.classroomMember.create({ data: { classroomId, learnerId, addedAt } });
+      return true;
+    } catch (error) {
+      // Already a member, possibly added a moment ago by a request running at the same time.
+      if (prismaErrorCode(error) !== 'P2002') throw error;
+      return false;
+    }
+  }
+
+  async removeMember(classroomId: string, learnerId: string): Promise<boolean> {
+    const { count } = await this.prisma.classroomMember.deleteMany({
+      where: { classroomId, learnerId },
+    });
+    return count > 0;
+  }
+
+  listForLearner(learnerId: string): Promise<ClassWithTerm[]> {
+    return this.prisma.classroom.findMany({
+      where: { members: { some: { learnerId } } },
+      include: withTerm,
+      orderBy: [{ term: { startDate: 'desc' } }, { name: 'asc' }],
+    });
+  }
 }

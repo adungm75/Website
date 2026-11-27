@@ -20,19 +20,25 @@ export interface AuditLog {
   record(entry: AuditEntry, db?: Pick<Prisma.TransactionClient, 'auditLog'>): Promise<void>;
 }
 
-export function createAuditLog(deps: { prisma: PrismaClient; clock: Clock }): AuditLog {
-  return {
-    async record(entry, db = deps.prisma) {
-      await db.auditLog.create({
-        data: {
-          actorId: entry.actorId,
-          action: entry.action,
-          entity: entry.entity,
-          entityId: entry.entityId,
-          details: entry.details as object | undefined,
-          at: deps.clock.now(),
-        },
-      });
-    },
-  };
+export class PrismaAuditLog implements AuditLog {
+  constructor(
+    private readonly prisma: PrismaClient,
+    private readonly clock: Clock,
+  ) {}
+
+  async record(
+    entry: AuditEntry,
+    db: Pick<Prisma.TransactionClient, 'auditLog'> = this.prisma,
+  ): Promise<void> {
+    await db.auditLog.create({
+      data: {
+        actorId: entry.actorId,
+        action: entry.action,
+        entity: entry.entity,
+        entityId: entry.entityId,
+        details: entry.details as object | undefined,
+        at: this.clock.now(),
+      },
+    });
+  }
 }

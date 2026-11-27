@@ -8,10 +8,12 @@ import {
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { createTestContext } from '../../test/context';
+import { InMemoryAttemptLimiter } from '../auth/attempt-limiter';
 import { browser, signUpVerified, type Browser } from '../../test/http';
 import { createApp } from '../app';
-import { createClassesRepository } from './classes.repository';
-import { createClassesService } from './classes.service';
+import { PrismaClassesRepository } from './classes.repository';
+import { ClassesService } from './classes.service';
+import { XlsxSheetReader } from './workbook';
 
 const ctx = createTestContext();
 const app = createApp(ctx.container);
@@ -90,20 +92,15 @@ describe('US-14 · creating a class', () => {
   it('draws another code when the first one is taken', async () => {
     const taken = (await createClass()).joinCode;
     const codes = [taken, taken, 'ZZZZZZZZ'];
-    const service = createClassesService({
-      repository: createClassesRepository(ctx.prisma),
-      academic: ctx.container.academic,
-      clock: ctx.clock,
-      accounts: ctx.container.auth,
-      limiter: {
-        check: () => ({ blocked: false }),
-        hold: () => () => {},
-        recordFailure() {},
-        reset() {},
-        size: () => 0,
-      },
-      newJoinCode: () => codes.shift()!,
-    });
+    const service = new ClassesService(
+      new PrismaClassesRepository(ctx.prisma),
+      ctx.container.academic,
+      ctx.container.auth,
+      new InMemoryAttemptLimiter(ctx.clock, 10, 60_000),
+      ctx.clock,
+      new XlsxSheetReader(),
+      { next: () => codes.shift()! },
+    );
     const teacherId = (
       await ctx.prisma.user.findUniqueOrThrow({ where: { email: 'tuan@example.com' } })
     ).id;

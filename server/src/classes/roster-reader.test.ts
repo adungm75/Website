@@ -1,13 +1,13 @@
 import { MAX_ROSTER_ROWS } from '@app/shared';
 import { describe, expect, it } from 'vitest';
-import { readRoster, type Cell } from './roster-reader';
+import { RosterReader, type Cell } from './roster-reader';
 
 const TODAY = '2026-11-28';
-const read = (sheet: Cell[][]) => readRoster(sheet, { today: TODAY });
+const read = (sheet: Cell[][]) => new RosterReader(TODAY).read(sheet);
 
 const HEADER: Cell[] = ['Mã sinh viên', 'Họ và tên', 'Ngày sinh', 'Email', 'Lớp sinh hoạt'];
 
-describe('readRoster · columns', () => {
+describe('RosterReader · columns', () => {
   it('reads the usual columns, whatever their accents, case or order', () => {
     const result = read([
       ['  EMAIL ', 'ho ten', 'MA SO', 'ngay sinh', 'Lop goc'],
@@ -68,7 +68,7 @@ describe('readRoster · columns', () => {
   });
 });
 
-describe('readRoster · values', () => {
+describe('RosterReader · values', () => {
   it('accepts the date forms a spreadsheet produces', () => {
     const result = read([
       HEADER,
@@ -99,7 +99,7 @@ describe('readRoster · values', () => {
   });
 });
 
-describe('readRoster · rows with mistakes', () => {
+describe('RosterReader · rows with mistakes', () => {
   it('reports each wrong row by its Excel row number and keeps the good ones', () => {
     const result = read([
       HEADER,

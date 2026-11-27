@@ -78,22 +78,30 @@ function plain(value: unknown): Cell {
   return null;
 }
 
-/** The cells of the first sheet of an `.xlsx` file, row by row (index 0 is Excel row 1). */
-export async function readFirstSheet(file: Buffer): Promise<Cell[][]> {
-  await checkArchive(file);
-  const workbook = new ExcelJS.Workbook();
-  try {
-    await workbook.xlsx.load(file as unknown as ArrayBuffer);
-  } catch {
-    throw unreadable();
+/** Adapter for spreadsheet files (section 3.3): the roster reader never sees the format. */
+export interface SheetReader {
+  /** The cells of the first sheet, row by row (index 0 is row 1). */
+  readFirstSheet(file: Buffer): Promise<Cell[][]>;
+}
+
+/** `.xlsx` through ExcelJS, after checking the archive cannot exhaust the server. */
+export class XlsxSheetReader implements SheetReader {
+  async readFirstSheet(file: Buffer): Promise<Cell[][]> {
+    await checkArchive(file);
+    const workbook = new ExcelJS.Workbook();
+    try {
+      await workbook.xlsx.load(file as unknown as ArrayBuffer);
+    } catch {
+      throw unreadable();
+    }
+    const sheet = workbook.worksheets[0];
+    if (!sheet) return [];
+    const rows: Cell[][] = [];
+    for (let number = 1; number <= Math.min(sheet.rowCount, MAX_READ_ROWS); number++) {
+      const values = sheet.getRow(number).values;
+      // `values` is 1-based: index 0 is always empty.
+      rows.push(Array.isArray(values) ? values.slice(1).map(plain) : []);
+    }
+    return rows;
   }
-  const sheet = workbook.worksheets[0];
-  if (!sheet) return [];
-  const rows: Cell[][] = [];
-  for (let number = 1; number <= Math.min(sheet.rowCount, MAX_READ_ROWS); number++) {
-    const values = sheet.getRow(number).values;
-    // `values` is 1-based: index 0 is always empty.
-    rows.push(Array.isArray(values) ? values.slice(1).map(plain) : []);
-  }
-  return rows;
 }

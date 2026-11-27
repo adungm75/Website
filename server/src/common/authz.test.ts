@@ -1,7 +1,7 @@
 import express from 'express';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
-import { createAuthz, currentUser, type SessionUser } from './authz';
+import { Authz, currentUser, type SessionUser } from './authz';
 import { createErrorHandler } from './error-middleware';
 import { createLogger } from './logger';
 
@@ -19,7 +19,7 @@ const user = (role: SessionUser['role']): SessionUser => ({
 
 /** A tiny app whose "session" is whatever role the `x-test-role` header names. */
 function createTestApp() {
-  const authz = createAuthz(async (headers) => {
+  const authz = new Authz(async (headers) => {
     const role = headers.get('x-test-role') as SessionUser['role'] | null;
     return role ? user(role) : null;
   });

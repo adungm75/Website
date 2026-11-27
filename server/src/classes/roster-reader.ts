@@ -98,97 +98,102 @@ const CODE_PATTERN = /^[A-Za-z0-9._-]+$/;
 /**
  * Reads a class list (US-15): the first non-empty row names the columns, every later row is a
  * person. Rows with mistakes are reported by their Excel row number and left out; the others
- * are returned for import. `today` (`YYYY-MM-DD`, from the server clock) bounds birth dates.
+ * are returned for import.
  */
-export function readRoster(sheet: Cell[][], options: { today: string }): RosterReadResult {
-  const headerIndex = sheet.findIndex((row) => row.some((cell) => !isBlank(cell)));
-  if (headerIndex < 0) return { ok: false, message: 'File không có dữ liệu.' };
+export class RosterReader {
+  /** @param today `YYYY-MM-DD` at the school (from the server clock); bounds birth dates. */
+  constructor(private readonly today: string) {}
 
-  const columns = new Map<Column, number>();
-  sheet[headerIndex]!.forEach((cell, index) => {
-    const column = HEADERS[headerKey(cell)];
-    if (column && !columns.has(column)) columns.set(column, index);
-  });
-  if (!columns.has('name')) return { ok: false, message: 'File cần có cột "Họ tên".' };
-  if (!columns.has('code') && !columns.has('email')) {
-    return { ok: false, message: 'File cần có cột "Mã" hoặc cột "Email".' };
-  }
+  read(sheet: Cell[][]): RosterReadResult {
+    const headerIndex = sheet.findIndex((row) => row.some((cell) => !isBlank(cell)));
+    if (headerIndex < 0) return { ok: false, message: 'File không có dữ liệu.' };
 
-  const body = sheet
-    .slice(headerIndex + 1)
-    .map((cells, index) => ({ cells, row: headerIndex + index + 2 }))
-    .filter(({ cells }) => cells.some((cell) => !isBlank(cell)));
-  if (body.length === 0) return { ok: false, message: 'File không có dữ liệu.' };
-  if (body.length > MAX_ROSTER_ROWS) {
-    return {
-      ok: false,
-      message: `File có quá ${MAX_ROSTER_ROWS} dòng. Hãy chia thành nhiều file.`,
+    const columns = new Map<Column, number>();
+    sheet[headerIndex]!.forEach((cell, index) => {
+      const column = HEADERS[headerKey(cell)];
+      if (column && !columns.has(column)) columns.set(column, index);
+    });
+    if (!columns.has('name')) return { ok: false, message: 'File cần có cột "Họ tên".' };
+    if (!columns.has('code') && !columns.has('email')) {
+      return { ok: false, message: 'File cần có cột "Mã" hoặc cột "Email".' };
+    }
+
+    const body = sheet
+      .slice(headerIndex + 1)
+      .map((cells, index) => ({ cells, row: headerIndex + index + 2 }))
+      .filter(({ cells }) => cells.some((cell) => !isBlank(cell)));
+    if (body.length === 0) return { ok: false, message: 'File không có dữ liệu.' };
+    if (body.length > MAX_ROSTER_ROWS) {
+      return {
+        ok: false,
+        message: `File có quá ${MAX_ROSTER_ROWS} dòng. Hãy chia thành nhiều file.`,
+      };
+    }
+
+    const at = (cells: Cell[], column: Column): Cell => {
+      const index = columns.get(column);
+      return index === undefined ? null : cells[index];
     };
+    const rows: RosterRow[] = [];
+    const errors: RosterRowError[] = [];
+    const seenEmail = new Map<string, number>();
+    const seenCode = new Map<string, number>();
+
+    for (const { cells, row } of body) {
+      const problems: string[] = [];
+
+      const name = text(at(cells, 'name'));
+      if (!name) problems.push('Thiếu họ tên.');
+      else if (name.length > 100) problems.push('Họ tên dài tối đa 100 ký tự.');
+
+      const rawDate = at(cells, 'birthDate');
+      const birthDate = readDate(rawDate);
+      if (birthDate === undefined) {
+        problems.push(`Ngày sinh không hợp lệ: "${text(rawDate)}". Dùng dạng ngày/tháng/năm.`);
+      }
+
+      const rawEmail = text(at(cells, 'email'));
+      const rawCode = text(at(cells, 'code'));
+      if (!rawEmail && !rawCode) problems.push('Cần có mã hoặc email để tìm tài khoản.');
+
+      let email: string | null = null;
+      if (rawEmail) {
+        const parsed = emailSchema.safeParse(rawEmail);
+        if (parsed.success) email = parsed.data;
+        else problems.push(`Email không hợp lệ: "${rawEmail}".`);
+      }
+
+      let code: string | null = null;
+      if (rawCode) {
+        if (rawCode.length > 20) problems.push('Mã dài tối đa 20 ký tự.');
+        else if (!CODE_PATTERN.test(rawCode)) {
+          problems.push(
+            `Mã chỉ gồm chữ không dấu, số, dấu chấm, gạch ngang, gạch dưới: "${rawCode}".`,
+          );
+        } else code = rawCode;
+      }
+
+      if (birthDate && birthDate > this.today) problems.push('Ngày sinh không được sau hôm nay.');
+
+      const homeClass = text(at(cells, 'homeClass')) || null;
+      if (homeClass && homeClass.length > 50) problems.push('Lớp gốc dài tối đa 50 ký tự.');
+
+      if (problems.length === 0) {
+        const sameEmail = email ? seenEmail.get(email) : undefined;
+        const sameCode = code ? seenCode.get(code.toUpperCase()) : undefined;
+        if (sameEmail) problems.push(`Trùng email với hàng ${sameEmail}.`);
+        else if (sameCode) problems.push(`Trùng mã với hàng ${sameCode}.`);
+      }
+
+      if (problems.length > 0) {
+        errors.push({ row, message: problems.join(' ') });
+        continue;
+      }
+      if (email) seenEmail.set(email, row);
+      if (code) seenCode.set(code.toUpperCase(), row);
+      rows.push({ row, name, email, code, birthDate: birthDate ?? null, homeClass });
+    }
+
+    return { ok: true, rows, errors };
   }
-
-  const at = (cells: Cell[], column: Column): Cell => {
-    const index = columns.get(column);
-    return index === undefined ? null : cells[index];
-  };
-  const rows: RosterRow[] = [];
-  const errors: RosterRowError[] = [];
-  const seenEmail = new Map<string, number>();
-  const seenCode = new Map<string, number>();
-
-  for (const { cells, row } of body) {
-    const problems: string[] = [];
-
-    const name = text(at(cells, 'name'));
-    if (!name) problems.push('Thiếu họ tên.');
-    else if (name.length > 100) problems.push('Họ tên dài tối đa 100 ký tự.');
-
-    const rawDate = at(cells, 'birthDate');
-    const birthDate = readDate(rawDate);
-    if (birthDate === undefined) {
-      problems.push(`Ngày sinh không hợp lệ: "${text(rawDate)}". Dùng dạng ngày/tháng/năm.`);
-    }
-
-    const rawEmail = text(at(cells, 'email'));
-    const rawCode = text(at(cells, 'code'));
-    if (!rawEmail && !rawCode) problems.push('Cần có mã hoặc email để tìm tài khoản.');
-
-    let email: string | null = null;
-    if (rawEmail) {
-      const parsed = emailSchema.safeParse(rawEmail);
-      if (parsed.success) email = parsed.data;
-      else problems.push(`Email không hợp lệ: "${rawEmail}".`);
-    }
-
-    let code: string | null = null;
-    if (rawCode) {
-      if (rawCode.length > 20) problems.push('Mã dài tối đa 20 ký tự.');
-      else if (!CODE_PATTERN.test(rawCode)) {
-        problems.push(
-          `Mã chỉ gồm chữ không dấu, số, dấu chấm, gạch ngang, gạch dưới: "${rawCode}".`,
-        );
-      } else code = rawCode;
-    }
-
-    if (birthDate && birthDate > options.today) problems.push('Ngày sinh không được sau hôm nay.');
-
-    const homeClass = text(at(cells, 'homeClass')) || null;
-    if (homeClass && homeClass.length > 50) problems.push('Lớp gốc dài tối đa 50 ký tự.');
-
-    if (problems.length === 0) {
-      const sameEmail = email ? seenEmail.get(email) : undefined;
-      const sameCode = code ? seenCode.get(code.toUpperCase()) : undefined;
-      if (sameEmail) problems.push(`Trùng email với hàng ${sameEmail}.`);
-      else if (sameCode) problems.push(`Trùng mã với hàng ${sameCode}.`);
-    }
-
-    if (problems.length > 0) {
-      errors.push({ row, message: problems.join(' ') });
-      continue;
-    }
-    if (email) seenEmail.set(email, row);
-    if (code) seenCode.set(code.toUpperCase(), row);
-    rows.push({ row, name, email, code, birthDate: birthDate ?? null, homeClass });
-  }
-
-  return { ok: true, rows, errors };
 }

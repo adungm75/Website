@@ -4,26 +4,28 @@ import {
   MAX_FAILED_ATTEMPTS,
   MAX_FAILED_JOINS,
 } from '@app/shared';
-import { createAcademicRepository } from './academic/academic.repository';
-import { createAcademicService, type AcademicService } from './academic/academic.service';
-import { createAttemptLimiter } from './auth/attempt-limiter';
-import { CLAIM_TTL_SECONDS, createAuthGateway, type AuthGateway } from './auth/auth.gateway';
-import { createAuthRepository } from './auth/auth.repository';
-import { createAuthService, type AuthService } from './auth/auth.service';
+import { PrismaAcademicRepository } from './academic/academic.repository';
+import { AcademicService } from './academic/academic.service';
+import { InMemoryAttemptLimiter } from './auth/attempt-limiter';
+import { AuthGateway, CLAIM_TTL_SECONDS } from './auth/auth.gateway';
+import { PrismaAuthRepository } from './auth/auth.repository';
+import { AuthService } from './auth/auth.service';
 import { createAuth } from './auth/better-auth';
-import { createSignUpClaims, type SignUpClaims } from './auth/sign-up-claims';
-import { createClassesRepository } from './classes/classes.repository';
-import { createClassesService, type ClassesService } from './classes/classes.service';
-import { createAuditLog, type AuditLog } from './common/audit';
-import { createAuthz, type Authz } from './common/authz';
+import { InMemorySignUpClaims, type SignUpClaims } from './auth/sign-up-claims';
+import { PrismaClassesRepository } from './classes/classes.repository';
+import { ClassesService } from './classes/classes.service';
+import { RandomJoinCodeGenerator } from './classes/join-code';
+import { XlsxSheetReader } from './classes/workbook';
+import { PrismaAuditLog, type AuditLog } from './common/audit';
+import { Authz } from './common/authz';
 import type { Clock } from './common/clock';
 import type { Env } from './common/env';
 import type { Logger } from './common/logger';
 import type { PrismaClient } from './common/prisma';
 import { createMailer, type Mailer } from './notify/mailer';
 import { createSmsSender, type SmsSender } from './notify/sms';
-import { createSystemRepository } from './system/system.repository';
-import { createSystemService, type SystemService } from './system/system.service';
+import { PrismaSystemRepository } from './system/system.repository';
+import { SystemService } from './system/system.service';
 
 export interface BaseDeps {
   env: Env;
@@ -53,11 +55,11 @@ export function buildContainer(base: BaseDeps): Container {
   const mailer = base.mailer ?? createMailer(env, logger);
   const sms = base.sms ?? createSmsSender(env, logger);
 
-  const system = createSystemService({ repository: createSystemRepository(prisma), clock });
-  const audit = createAuditLog({ prisma, clock });
-  const academic = createAcademicService({ repository: createAcademicRepository(prisma), audit });
+  const system = new SystemService(new PrismaSystemRepository(prisma), clock);
+  const audit = new PrismaAuditLog(prisma, clock);
+  const academic = new AcademicService(new PrismaAcademicRepository(prisma), audit);
 
-  const authRepository = createAuthRepository(prisma);
+  const authRepository = new PrismaAuthRepository(prisma);
   const betterAuth = createAuth({
     env,
     logger,
@@ -67,41 +69,25 @@ export function buildContainer(base: BaseDeps): Container {
     academic,
     repository: authRepository,
   });
-  const limiter = createAttemptLimiter({
+  const limiter = new InMemoryAttemptLimiter(
     clock,
-    maxFailures: MAX_FAILED_ATTEMPTS,
-    windowMs: FAILED_ATTEMPT_WINDOW_MINUTES * 60_000,
-  });
-  const auth = createAuthService({
-    auth: betterAuth,
-    env,
-    clock,
-    repository: authRepository,
-    academic,
-    audit,
-    limiter,
-  });
-  const signUpClaims = createSignUpClaims({ clock, ttlMs: CLAIM_TTL_SECONDS * 1000 });
-  const authGateway = createAuthGateway({
-    auth: betterAuth,
-    env,
-    claims: signUpClaims,
-    limiter,
-    repository: authRepository,
-  });
-  const authz = createAuthz(auth.authenticate);
+    MAX_FAILED_ATTEMPTS,
+    FAILED_ATTEMPT_WINDOW_MINUTES * 60_000,
+  );
+  const auth = new AuthService(betterAuth, env, clock, authRepository, academic, audit, limiter);
+  const signUpClaims = new InMemorySignUpClaims(clock, CLAIM_TTL_SECONDS * 1000);
+  const authGateway = new AuthGateway(betterAuth, env, limiter, signUpClaims, authRepository);
+  const authz = new Authz(auth.authenticate);
 
-  const classes = createClassesService({
-    repository: createClassesRepository(prisma),
+  const classes = new ClassesService(
+    new PrismaClassesRepository(prisma),
     academic,
-    accounts: auth,
+    auth,
+    new InMemoryAttemptLimiter(clock, MAX_FAILED_JOINS, FAILED_JOIN_WINDOW_MINUTES * 60_000),
     clock,
-    limiter: createAttemptLimiter({
-      clock,
-      maxFailures: MAX_FAILED_JOINS,
-      windowMs: FAILED_JOIN_WINDOW_MINUTES * 60_000,
-    }),
-  });
+    new XlsxSheetReader(),
+    new RandomJoinCodeGenerator(),
+  );
 
   return {
     ...base,

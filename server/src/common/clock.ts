@@ -6,9 +6,12 @@ export interface Clock {
   now(): Date;
 }
 
-export const systemClock: Clock = {
-  now: () => new Date(),
-};
+/** The real time of the server. */
+export class SystemClock implements Clock {
+  now(): Date {
+    return new Date();
+  }
+}
 
 /** A clock that only moves when told to; for tests. */
 export class FakeClock implements Clock {

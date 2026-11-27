@@ -5,10 +5,10 @@ export interface SystemRepository {
   ping(): Promise<void>;
 }
 
-export function createSystemRepository(prisma: PrismaClient): SystemRepository {
-  return {
-    async ping() {
-      await prisma.$queryRaw`SELECT 1`;
-    },
-  };
+export class PrismaSystemRepository implements SystemRepository {
+  constructor(private readonly prisma: PrismaClient) {}
+
+  async ping(): Promise<void> {
+    await this.prisma.$queryRaw`SELECT 1`;
+  }
 }

@@ -1,7 +1,7 @@
 import './common/load-env';
 import { createServer } from 'node:http';
 import { createApp } from './app';
-import { systemClock } from './common/clock';
+import { SystemClock } from './common/clock';
 import { parseEnv } from './common/env';
 import { createLogger } from './common/logger';
 import { createPrismaClient } from './common/prisma';
@@ -11,7 +11,7 @@ import { createSocketServer } from './realtime/socket';
 const env = parseEnv(process.env);
 const logger = createLogger(env);
 const prisma = createPrismaClient(env.DATABASE_URL);
-const container = buildContainer({ env, logger, clock: systemClock, prisma });
+const container = buildContainer({ env, logger, clock: new SystemClock(), prisma });
 
 const httpServer = createServer(createApp(container));
 const io = createSocketServer(httpServer, container);

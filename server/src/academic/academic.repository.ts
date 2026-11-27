@@ -52,61 +52,114 @@ export interface AcademicRepository {
 
 const withYear = { academicYear: true } as const;
 
-export function createAcademicRepository(prisma: PrismaClient): AcademicRepository {
-  return {
-    findSchoolConfig() {
-      return prisma.schoolConfig.findUnique({ where: { id: 'default' } });
-    },
-    async lockSchoolConfig(db) {
-      const rows = await db.$queryRaw<{ schoolName: string; schoolType: SchoolType }[]>`
-        SELECT ten_truong AS schoolName, loai_truong AS schoolType
-        FROM cau_hinh_truong WHERE id = 'default' FOR UPDATE`;
-      return rows[0] ?? null;
-    },
-    saveSchoolConfig(data, db = prisma) {
-      return db.schoolConfig.upsert({
-        where: { id: 'default' },
-        create: { id: 'default', ...data },
-        update: data,
-      });
-    },
-    transaction: (work) => prisma.$transaction(work),
+/** CAU_HINH_TRUONG, NAM_HOC, HOC_KY and MON_HOC in MySQL through Prisma. */
+export class PrismaAcademicRepository implements AcademicRepository {
+  constructor(private readonly prisma: PrismaClient) {}
 
-    listYears: () =>
-      prisma.academicYear.findMany({ orderBy: [{ startDate: 'desc' }, { id: 'asc' }] }),
-    findYear: (id) => prisma.academicYear.findUnique({ where: { id } }),
-    createYear: (data) => prisma.academicYear.create({ data }),
-    updateYear: (id, data) => prisma.academicYear.update({ where: { id }, data }),
-    async deleteYear(id) {
-      await prisma.academicYear.delete({ where: { id } });
-    },
+  findSchoolConfig(): Promise<SchoolConfig | null> {
+    return this.prisma.schoolConfig.findUnique({ where: { id: 'default' } });
+  }
 
-    async termSpan(academicYearId) {
-      const span = await prisma.term.aggregate({
-        where: { academicYearId },
-        _min: { startDate: true },
-        _max: { endDate: true },
-      });
-      return { startDate: span._min.startDate, endDate: span._max.endDate };
-    },
-    listTerms: () =>
-      prisma.term.findMany({
-        include: withYear,
-        orderBy: [{ startDate: 'desc' }, { id: 'asc' }],
-      }),
-    findTerm: (id) => prisma.term.findUnique({ where: { id }, include: withYear }),
-    createTerm: (data) => prisma.term.create({ data, include: withYear }),
-    updateTerm: (id, data) => prisma.term.update({ where: { id }, data, include: withYear }),
-    async deleteTerm(id) {
-      await prisma.term.delete({ where: { id } });
-    },
+  async lockSchoolConfig(
+    db: Prisma.TransactionClient,
+  ): Promise<{ schoolName: string; schoolType: SchoolType } | null> {
+    const rows = await db.$queryRaw<{ schoolName: string; schoolType: SchoolType }[]>`
+      SELECT ten_truong AS schoolName, loai_truong AS schoolType
+      FROM cau_hinh_truong WHERE id = 'default' FOR UPDATE`;
+    return rows[0] ?? null;
+  }
 
-    listSubjects: () => prisma.subject.findMany({ orderBy: { code: 'asc' } }),
-    findSubject: (id) => prisma.subject.findUnique({ where: { id } }),
-    createSubject: (data) => prisma.subject.create({ data }),
-    updateSubject: (id, data) => prisma.subject.update({ where: { id }, data }),
-    async deleteSubject(id) {
-      await prisma.subject.delete({ where: { id } });
-    },
-  };
+  saveSchoolConfig(
+    data: { schoolName: string; schoolType: SchoolType },
+    db: Pick<Prisma.TransactionClient, 'schoolConfig'> = this.prisma,
+  ): Promise<SchoolConfig> {
+    return db.schoolConfig.upsert({
+      where: { id: 'default' },
+      create: { id: 'default', ...data },
+      update: data,
+    });
+  }
+
+  transaction<T>(work: (db: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+    return this.prisma.$transaction(work);
+  }
+
+  listYears(): Promise<AcademicYear[]> {
+    return this.prisma.academicYear.findMany({ orderBy: [{ startDate: 'desc' }, { id: 'asc' }] });
+  }
+
+  findYear(id: string): Promise<AcademicYear | null> {
+    return this.prisma.academicYear.findUnique({ where: { id } });
+  }
+
+  createYear(data: PeriodData): Promise<AcademicYear> {
+    return this.prisma.academicYear.create({ data });
+  }
+
+  updateYear(id: string, data: Partial<PeriodData>): Promise<AcademicYear> {
+    return this.prisma.academicYear.update({ where: { id }, data });
+  }
+
+  async deleteYear(id: string): Promise<void> {
+    await this.prisma.academicYear.delete({ where: { id } });
+  }
+
+  async termSpan(
+    academicYearId: string,
+  ): Promise<{ startDate: Date | null; endDate: Date | null }> {
+    const span = await this.prisma.term.aggregate({
+      where: { academicYearId },
+      _min: { startDate: true },
+      _max: { endDate: true },
+    });
+    return { startDate: span._min.startDate, endDate: span._max.endDate };
+  }
+
+  listTerms(): Promise<TermWithYear[]> {
+    return this.prisma.term.findMany({
+      include: withYear,
+      orderBy: [{ startDate: 'desc' }, { id: 'asc' }],
+    });
+  }
+
+  findTerm(id: string): Promise<TermWithYear | null> {
+    return this.prisma.term.findUnique({ where: { id }, include: withYear });
+  }
+
+  createTerm(
+    data: PeriodData & { academicYearId: string; status: TermStatus },
+  ): Promise<TermWithYear> {
+    return this.prisma.term.create({ data, include: withYear });
+  }
+
+  updateTerm(
+    id: string,
+    data: Partial<PeriodData & { status: TermStatus }>,
+  ): Promise<TermWithYear> {
+    return this.prisma.term.update({ where: { id }, data, include: withYear });
+  }
+
+  async deleteTerm(id: string): Promise<void> {
+    await this.prisma.term.delete({ where: { id } });
+  }
+
+  listSubjects(): Promise<Subject[]> {
+    return this.prisma.subject.findMany({ orderBy: { code: 'asc' } });
+  }
+
+  findSubject(id: string): Promise<Subject | null> {
+    return this.prisma.subject.findUnique({ where: { id } });
+  }
+
+  createSubject(data: { code: string; name: string }): Promise<Subject> {
+    return this.prisma.subject.create({ data });
+  }
+
+  updateSubject(id: string, data: Partial<{ code: string; name: string }>): Promise<Subject> {
+    return this.prisma.subject.update({ where: { id }, data });
+  }
+
+  async deleteSubject(id: string): Promise<void> {
+    await this.prisma.subject.delete({ where: { id } });
+  }
 }

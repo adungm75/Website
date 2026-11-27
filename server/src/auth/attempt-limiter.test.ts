@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { FakeClock } from '../common/clock';
-import { createAttemptLimiter } from './attempt-limiter';
+import { InMemoryAttemptLimiter } from './attempt-limiter';
 
 const MINUTE = 60_000;
 
 function setup() {
   const clock = new FakeClock('2026-11-16T03:00:00.000Z');
-  const limiter = createAttemptLimiter({ clock, maxFailures: 5, windowMs: 15 * MINUTE });
+  const limiter = new InMemoryAttemptLimiter(clock, 5, 15 * MINUTE);
   return { clock, limiter };
 }
 
