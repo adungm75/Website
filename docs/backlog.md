@@ -14,13 +14,13 @@ Trạng thái: ☐ chưa làm · ◐ đang làm · ☑ xong.
 |---|---|---:|---:|---|
 | 0 | Nền tảng | 8 | 8 | `v0.0` |
 | 1 | Tài khoản | 23 | 23 | `v0.1` |
-| 2 | Học vụ và câu hỏi | 37 | 0 | |
+| 2 | Học vụ và câu hỏi | 37 | 5 | |
 | 3 | Ca thi và làm bài | 45 | 0 | |
 | 4 | Giám sát trình duyệt | 32 | 0 | |
 | 5 | AI camera và đồng ý | 18 | 0 | |
 | 6 | Nhập đề và trợ lý AI | 37 | 0 | |
 | 7 | Hoàn thiện | 13 | 0 | |
-| | **Tổng** | **213** | **31** | |
+| | **Tổng** | **213** | **36** | |
 
 Velocity: ghi sau mỗi bản ở `docs/retro.md`.
 
@@ -53,7 +53,7 @@ Demo: đăng nhập được bằng email, số điện thoại (OTP giả), và
 
 | Mã | User story | Điểm | Trạng thái |
 |---|---|---:|:---:|
-| US-12 | Cấu hình trường, năm học, kì học, môn học (Q2) | 5 | ☐ |
+| US-12 | Cấu hình trường, năm học, kì học, môn học (Q2) | 5 | ☑ |
 | US-13 | Bộ chọn kì học chung; kì đã kết thúc chỉ xem | 1 | ☐ |
 | US-14 | Lớp học và mã tham gia (G2, H2) | 5 | ☐ |
 | US-15 | Nhập danh sách người học bằng Excel; thêm theo lớp gốc | 5 | ☐ |

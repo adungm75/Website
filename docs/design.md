@@ -533,6 +533,15 @@ Endpoint thêm ở Bản 1 (ngoài danh sách tối thiểu):
 | `GET /api/admin/users`, `PATCH /api/admin/users/:id/role` | Danh sách người dùng; cấp hoặc thu quyền người dạy, có ghi `NHAT_KY` (US-09) | Quản trị viên |
 | `POST /api/auth/change-password` (Better Auth, qua cổng) | Đổi mật khẩu ở C2; hủy các phiên khác | Đã đăng nhập |
 
+Endpoint thêm ở Bản 2:
+
+| Endpoint | Việc | Quyền |
+|---|---|---|
+| `GET /api/terms` | Mọi kì học (mới nhất trước), kèm tên năm học, cho bộ chọn kì học (US-12, US-13) | Đã đăng nhập |
+| `GET /api/subjects` | Mọi môn học (theo mã), cho bộ chọn môn của người dạy (US-12) | Người dạy, quản trị viên |
+
+Quy tắc chung của CRUD học vụ (US-12): ngày kết thúc trước ngày bắt đầu thì trả 400, `details` chỉ vào `endDate`. Khi sửa một phần, máy chủ so với ngày đang lưu. Trùng tên năm học, tên kì học trong cùng năm hoặc mã môn thì trả 409, `details` chỉ vào trường trùng. Xóa mục đang được dùng (năm học còn kì, kì có lớp, môn có lớp, câu hỏi hoặc đề) thì trả 409. Đổi loại trường hoặc tên trường thì ghi `NHAT_KY` (`school.update`, giá trị trước và sau) trong cùng transaction; lưu mà không đổi gì thì không ghi.
+
 Mọi `/api/auth/*` đi qua `server/src/auth/auth.gateway.ts` (chuẩn hóa định danh, đếm lần sai theo tài khoản, lỗi tiếng Việt); xem ADR 0006.
 
 ### 9.2 Socket.IO

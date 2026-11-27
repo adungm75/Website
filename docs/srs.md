@@ -427,5 +427,5 @@ Là người dạy, tôi muốn thấy ngay ai đang vi phạm để xử lý k�
 | 27/11/2026 | Mô hình Groq mặc định chốt `openai/gpt-oss-120b` (người dùng xác nhận); OpenRouter dự phòng giữ `openai/gpt-oss-20b` |
 | 27/11/2026 | US-08: ngoài giới hạn lần sai, mỗi địa chỉ hoặc số điện thoại chỉ được gửi tối đa 5 mã trong 15 phút |
 | 27/11/2026 | US-07 tiêu chí 5: trường phổ thông ẩn nút Microsoft, chưa có công tắc bật lại. Đăng nhập Google, Microsoft mới kiểm thử với máy chủ nhà cung cấp giả lập, chưa thử với khóa thật |
-| 27/11/2026 | Chốt mức xem lại mặc định là chỉ điểm; người dạy đặt K (giờ hoặc ngày) sau khi ca kết thúc để người học xem được bài làm và đáp án đúng (US-22, US-30). K mặc định 1 ngày là giả định, cần xác nhận. Cần thêm một trường ở bảng ca thi khi làm Bản 3 |
+| 27/11/2026 | Chốt mức xem lại mặc định là chỉ điểm; người dạy đặt K (giờ hoặc ngày) sau khi ca kết thúc để người học xem được bài làm và đáp án đúng (US-22, US-30). K mặc định 1 ngày (đã xác nhận). Cần thêm một trường ở bảng ca thi khi làm Bản 3 |
 | 27/11/2026 | Chốt tính cả 10 loại vi phạm nếu thực hiện được và khả thi (US-22, US-32). Loại 06 (mất mạng) vẫn chỉ ghi nhận vì US-28 yêu cầu mất mạng không bị tính vi phạm; loại không phát hiện được trên thiết bị thì bỏ qua. Mặc định tính thêm 01, 03, 08 làm tăng nguy cơ dừng oan (rủi ro 1) |
