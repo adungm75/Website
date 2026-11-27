@@ -44,8 +44,8 @@ export function buildContainer(base: BaseDeps): Container {
   const sms = base.sms ?? createSmsSender(env, logger);
 
   const system = createSystemService({ repository: createSystemRepository(prisma), clock });
-  const academic = createAcademicService({ repository: createAcademicRepository(prisma) });
   const audit = createAuditLog({ prisma, clock });
+  const academic = createAcademicService({ repository: createAcademicRepository(prisma), audit });
 
   const authRepository = createAuthRepository(prisma);
   const betterAuth = createAuth({

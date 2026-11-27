@@ -1,5 +1,6 @@
 import './zod-locale';
 
+export * from './academic';
 export * from './api';
 export * from './auth';
 export * from './constants';

@@ -1,7 +1,15 @@
 import { PrismaMariaDb } from '@prisma/adapter-mariadb';
-import { PrismaClient } from '../generated/prisma/client';
+import { Prisma, PrismaClient } from '../generated/prisma/client';
 
 export type { PrismaClient };
+
+/**
+ * The code of a database error Prisma knows, such as `P2002` (a unique index would be broken)
+ * or `P2003` (a foreign key would be broken); undefined for anything else.
+ */
+export function prismaErrorCode(error: unknown): string | undefined {
+  return error instanceof Prisma.PrismaClientKnownRequestError ? error.code : undefined;
+}
 
 /** Builds the Prisma client from a `mysql://user:password@host:port/database` URL. */
 export function createPrismaClient(databaseUrl: string): PrismaClient {

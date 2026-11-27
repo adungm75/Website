@@ -1,5 +1,6 @@
 import type { ReactElement } from 'react';
 import type { RouteObject } from 'react-router';
+import { AcademicPage } from '@/features/admin/AcademicPage';
 import { UsersPage } from '@/features/admin/UsersPage';
 import { AccountPage } from '@/features/auth/AccountPage';
 import { CompleteProfilePage } from '@/features/auth/CompleteProfilePage';
@@ -31,6 +32,7 @@ const PAGES: Record<string, ReactElement> = {
   '/hoan-tat-ho-so': <CompleteProfilePage />,
   '/tai-khoan': <AccountPage />,
   '/qt/nguoi-dung': <UsersPage />,
+  '/qt/hoc-vu': <AcademicPage />,
 };
 
 function screenRoutes(area: ScreenArea): RouteObject[] {

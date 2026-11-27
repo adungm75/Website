@@ -1,6 +1,7 @@
 import express, { Router, type Express } from 'express';
 import helmet from 'helmet';
 import { pinoHttp } from 'pino-http';
+import { createAcademicRouter } from './academic/academic.routes';
 import { createAuthRouter } from './auth/auth.routes';
 import { createErrorHandler, notFoundHandler } from './common/error-middleware';
 import type { Container } from './container';
@@ -33,6 +34,7 @@ export function createApp(container: Container): Express {
       authz: container.authz,
     }),
   );
+  api.use(createAcademicRouter({ service: container.academic, authz: container.authz }));
   app.use('/api', api);
 
   app.use(notFoundHandler);
