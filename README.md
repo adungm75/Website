@@ -4,7 +4,7 @@ Website quản lý thi trắc nghiệm tích hợp AI giám sát, dùng cho mộ
 
 Người dạy tạo đề (soạn tay, dán văn bản, tải Word/Excel, hoặc nhờ trợ lý AI) và lên lịch ca thi. Người học làm bài trên máy tính hoặc điện thoại. Hệ thống giám sát bằng sự kiện trình duyệt và webcam, cảnh báo 3 lần, dừng bài ở lần vi phạm thứ 4, chấm điểm tự động.
 
-> **Trạng thái:** đã xong Bản 0 (nền tảng). Tiến độ chi tiết và các phần chưa kiểm thử: [PROGRESS.md](PROGRESS.md).
+> **Trạng thái:** đã xong Bản 0 (nền tảng) và Bản 1 (tài khoản: email, số điện thoại, Google, Microsoft, vai trò, trang tài khoản). Đăng nhập Google và Microsoft chưa thử với khóa thật. Tiến độ chi tiết và các phần chưa kiểm thử: [PROGRESS.md](PROGRESS.md).
 
 ## Yêu cầu
 
@@ -52,7 +52,7 @@ Không cần quyền quản trị và không sửa PATH của hệ thống. Thư
 | API | http://localhost:3000/api/health |
 | Hộp thư thử (Mailpit) | http://localhost:8025 |
 
-Tài khoản mẫu (mật khẩu chung `Demo@1234`) sẽ có từ Bản 1.
+Tài khoản mẫu (mật khẩu chung `Demo@1234`) do `npm run seed` tạo; quản trị viên là `admin@demo.local` (khớp `ADMIN_EMAIL`). Khi chạy dev, trang `/dev/dang-nhap-nhanh` liệt kê và đăng nhập nhanh bằng các tài khoản này; bản production không có trang đó. Thư xác minh và đặt lại mật khẩu xem ở Mailpit; mã OTP số điện thoại được ghi ra log của máy chủ.
 
 ## Cấu hình
 
@@ -68,7 +68,7 @@ Không có file `.env` thì hệ thống vẫn chạy ở chế độ phát tri�
 | `npm test` | Test đơn vị và test API (cần MySQL đang chạy) |
 | `npx vitest run <đường dẫn>` | Chạy một file test |
 | `npm run test:coverage` | Test kèm độ phủ |
-| `npm run test:e2e` | Test đầu cuối bằng Playwright (Desktop Chrome, iPhone 13, Pixel 7) |
+| `npm run test:e2e` | Test đầu cuối bằng Playwright (Desktop Chrome, iPhone 13, Pixel 7), dùng CSDL riêng `thi_trac_nghiem_e2e` (cổng API 3100, web 5174), cần MySQL (và Mailpit cho kịch bản đọc mã trong thư) |
 | `npm run build` | Build web và máy chủ |
 | `npm run db:migrate` | Tạo migration mới sau khi sửa `server/prisma/schema.prisma` |
 | `npm run db:deploy` | Áp migration vào CSDL |

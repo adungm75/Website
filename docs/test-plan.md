@@ -30,7 +30,7 @@ Nguồn: `HUONG_DAN_XAY_DUNG.md` (viết tắt **HD**) mục 11, 12 và 18. Kế
 
 | # | Kịch bản | Bản | Trạng thái |
 |---|---|---|---|
-| 1 | Quản trị viên đăng nhập, cấp quyền người dạy cho một tài khoản | 1 | ☐ |
+| 1 | Quản trị viên đăng nhập, cấp quyền người dạy cho một tài khoản | 1 | ☑ |
 | 2 | Người dạy tạo lớp trong kì hiện tại, nhập danh sách bằng Excel, sinh mã tham gia; người học vào lớp bằng mã | 2 | ☐ |
 | 3 | Người dạy dán đề có đáp án (có 1 câu sai định dạng) → thấy lỗi đúng dòng → sửa → Tạo đề → lên lịch ca thi giao sau 1 phút | 6 | ☐ |
 | 4 | Tới giờ giao, ca thi hiện trong Lịch thi của người học; tới giờ mở, nút Vào thi bật | 3 | ☐ |

@@ -35,3 +35,36 @@ Scrum rút gọn cho một người: cuối mỗi bản ghi việc đã xong, đ
 | Bản | Điểm kế hoạch | Điểm xong | Ghi chú |
 |---|---:|---:|---|
 | 0 | 8 | 8 | Gồm cả thời gian dựng môi trường portable |
+
+## Bản 1 – Tài khoản (27/11/2026)
+
+**Điểm:** kế hoạch 23, xong 23 (US-05 đến US-11).
+
+**Demo:** đăng ký bằng email và xác minh bằng mã trong Mailpit, đăng nhập bằng số điện thoại (OTP ghi ra log), quản trị viên cấp quyền người dạy, trang tài khoản, chặn theo vai trò. 299 test đơn vị/API và 48 test E2E đều qua.
+
+### Làm tốt
+
+- Viết test trước cho từng nhóm tiêu chí; bộ đếm lần sai dùng `FakeClock` nên kiểm tra khóa 15 phút trong vài mili giây.
+- Một cổng duy nhất cho `/api/auth/*` (ADR 0006): chuẩn hóa định danh, đếm lần sai và dịch lỗi ở một chỗ, thay vì vá từng endpoint của thư viện.
+- Giả lập máy chủ nhà cung cấp OAuth để kiểm `state`, PKCE, `tid` và liên kết tài khoản mà không cần khóa thật.
+- E2E có CSDL và cổng riêng, không đụng dữ liệu phát triển.
+
+### Chưa tốt
+
+- Google và Microsoft chưa thử với khóa thật; rủi ro chuyển sang cuối dự án.
+- `PROGRESS.md` bị lạc hậu so với git (ghi giao diện "chưa commit" khi đã commit); phát hiện khi kiểm tra trước lúc gộp.
+- Bộ đếm lần sai nằm trong bộ nhớ, chỉ phù hợp một máy chủ.
+- Test máy chủ chạy chậm (155 test mất khoảng 75 giây vì dùng MySQL thật).
+
+### Đổi ở bản sau
+
+- Cập nhật `PROGRESS.md` ngay sau mỗi commit, không dồn lại.
+- Kiểm tra `git log` và trạng thái cây làm việc trước khi báo tiến độ.
+- Xin khóa Google, Microsoft sớm để thử một lần trước khi kết thúc dự án.
+- Bản 2 bắt đầu module `audit` (NHAT_KY) và bộ chọn kì học ở thanh đầu trang người dạy.
+
+### Velocity
+
+| Bản | Điểm kế hoạch | Điểm xong | Ghi chú |
+|---|---:|---:|---|
+| 1 | 23 | 23 | OAuth chưa thử với khóa thật |

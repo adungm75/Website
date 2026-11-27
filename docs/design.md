@@ -522,6 +522,19 @@ Tiền tố `/api`. Phản hồi lỗi thống nhất `{ error: { code, message,
 | Thông báo | `GET /api/notifications`, `POST /api/notifications/read`, `POST /api/push/subscribe`, `DELETE /api/push/subscribe` |
 | Hệ thống | `GET /api/health`, `GET /api/time` (giờ máy chủ) |
 
+Endpoint thêm ở Bản 1 (ngoài danh sách tối thiểu):
+
+| Endpoint | Việc | Quyền |
+|---|---|---|
+| `POST /api/auth/phone-number/send-otp` (Better Auth, qua cổng) | Gửi OTP tới số điện thoại (giả: ghi ra log máy chủ) | Khách |
+| `POST /api/phone/sign-up` | Kiểm OTP đã gửi, tạo tài khoản với họ tên và mật khẩu, trả cookie phiên | Khách |
+| `GET /api/config` | Cấu hình công khai: loại trường, tên hệ thống, cách đăng nhập đang bật (US-11) | Khách |
+| `GET /api/me`, `PATCH /api/me` | Xem và sửa hồ sơ (họ tên, ngày sinh, mã số) (US-10) | Đã đăng nhập |
+| `GET /api/admin/users`, `PATCH /api/admin/users/:id/role` | Danh sách người dùng; cấp hoặc thu quyền người dạy, có ghi `NHAT_KY` (US-09) | Quản trị viên |
+| `POST /api/auth/change-password` (Better Auth, qua cổng) | Đổi mật khẩu ở C2; hủy các phiên khác | Đã đăng nhập |
+
+Mọi `/api/auth/*` đi qua `server/src/auth/auth.gateway.ts` (chuẩn hóa định danh, đếm lần sai theo tài khoản, lỗi tiếng Việt); xem ADR 0006.
+
 ### 9.2 Socket.IO
 
 Xác thực bằng phiên đăng nhập khi bắt tay.

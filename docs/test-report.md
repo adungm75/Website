@@ -60,3 +60,51 @@ Kịch bản đầu cuối của Bản 0 (`e2e/tests/smoke.spec.ts`), chạy tr�
 | 100 người thi cùng lúc | không lỗi | chưa đo | 7 |
 | AI camera: báo động giả / bỏ sót | < 10% / < 20% | chưa đo | 5 |
 | Độ phủ logic chính | ≥ 80% dòng lệnh | 83,49% (toàn bộ mã Bản 0) | 0 |
+
+## Bản 1 – Tài khoản (27/11/2026)
+
+Môi trường như Bản 0 (Windows 11, Node.js 22.23.5, MySQL 8.4.13 portable, Chromium của Playwright, không Docker). E2E chạy trên CSDL riêng `thi_trac_nghiem_e2e` (API cổng 3100, web cổng 5174), được xóa và nạp lại mỗi lần chạy.
+
+### Kết quả tự động
+
+| Lệnh | Kết quả |
+|---|---|
+| `npm run lint` | Đạt |
+| `npm run typecheck` | Đạt (gốc và 4 workspace) |
+| `npm test` | Đạt: 28 file, **299 test** |
+| `npm run test:e2e` (`E2E_WEBKIT=off`) | Đạt: **48 test** (16 kịch bản × 3 thiết bị), 1,6 phút |
+
+| Gói | File | Test |
+|---|---:|---:|
+| `packages/shared` | 3 | 16 |
+| `server` | 17 | 155 |
+| `client` | 8 | 128 |
+
+Test máy chủ của Bản 1 theo user story: email và mã xác minh (US-05), số điện thoại và OTP giả (US-06), OAuth với máy chủ nhà cung cấp giả lập (US-07), quên mật khẩu và bộ đếm lần sai dùng `FakeClock` (US-08), phân quyền và quản trị người dùng có ghi `NHAT_KY` (US-09), hồ sơ, đổi mật khẩu, `/api/config`, ngày sinh ở trường phổ thông (US-10, US-11). Test giao diện: chặn theo vai trò ở bộ định tuyến, các trang đăng nhập, đăng ký, quên mật khẩu, tài khoản, quản trị người dùng.
+
+Kịch bản đầu cuối của Bản 1 (`e2e/tests/accounts.spec.ts`), mỗi kịch bản chạy trên Desktop Chrome, iPhone 13 và Pixel 7:
+
+1. **Kịch bản 1 (HD 12.1):** quản trị viên đăng nhập và cấp quyền người dạy cho một tài khoản.
+2. Người học không vào được trang và API của người dạy, quản trị.
+3. Khách bị đưa tới trang đăng nhập rồi quay lại đúng trang đã hỏi.
+4. Đăng nhập sai báo lỗi tiếng Việt và ở lại trang đăng nhập.
+5. Đăng ký bằng email, xác minh bằng mã trong thư (Mailpit), đăng xuất.
+6. Trang tài khoản: sửa hồ sơ, tải lại vẫn thấy.
+7. Đăng nhập nhanh bằng tài khoản mẫu khi phát triển.
+8. Các trang tài khoản dùng được ở 360 px và không có lỗi truy cập nghiêm trọng (axe).
+
+Sau khi review: ở production, thư và SMS giả không ghi nội dung (mã) ra log, và `npm run seed` từ chối chạy (2 test mới ở `server/src/notify/adapters.test.ts`).
+
+Kịch bản 5 đọc mã từ Mailpit nên bị bỏ qua nếu Mailpit không chạy.
+
+### Giới hạn của lần kiểm thử này
+
+- **Google và Microsoft chưa thử với khóa thật.** Test chỉ dùng máy chủ nhà cung cấp giả lập (kiểm `state`, PKCE, `tid`, liên kết theo email đã xác minh).
+- **SMS chưa thử với nhà cung cấp thật:** OTP chỉ ghi ra log.
+- Profile iPhone 13 chạy bằng Chromium (Smart App Control chặn WebKit không ký số); WebKit thật chỉ chạy được trên CI.
+- Docker Compose và CI trên GitHub vẫn chưa chạy lần nào.
+- Bộ đếm lần sai nằm trong bộ nhớ máy chủ (ADR 0006).
+
+### Số đo theo mục 11
+
+Không đo thêm chỉ tiêu nào ở Bản 1. Độ phủ chưa chạy lại cho Bản 1 (`npm run test:coverage`).

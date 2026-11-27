@@ -13,14 +13,14 @@ Trạng thái: ☐ chưa làm · ◐ đang làm · ☑ xong.
 | Bản | Nội dung | Điểm | Xong | Tag |
 |---|---|---:|---:|---|
 | 0 | Nền tảng | 8 | 8 | `v0.0` |
-| 1 | Tài khoản | 23 | 0 | |
+| 1 | Tài khoản | 23 | 23 | `v0.1` |
 | 2 | Học vụ và câu hỏi | 37 | 0 | |
 | 3 | Ca thi và làm bài | 45 | 0 | |
 | 4 | Giám sát trình duyệt | 32 | 0 | |
 | 5 | AI camera và đồng ý | 18 | 0 | |
 | 6 | Nhập đề và trợ lý AI | 37 | 0 | |
 | 7 | Hoàn thiện | 13 | 0 | |
-| | **Tổng** | **213** | **8** | |
+| | **Tổng** | **213** | **31** | |
 
 Velocity: ghi sau mỗi bản ở `docs/retro.md`.
 
@@ -39,15 +39,15 @@ Demo: trang chủ chạy; `dev.cmd` (Windows không Docker) lên được cả h
 
 | Mã | User story | Điểm | Trạng thái |
 |---|---|---:|:---:|
-| US-05 | Đăng ký và đăng nhập bằng email, mật khẩu; xác minh email bằng mã | 5 | ☐ |
-| US-06 | Đăng nhập bằng số điện thoại, OTP giả ghi ra log | 3 | ☐ |
-| US-07 | Đăng nhập bằng Google, Microsoft (kiểm tra tenant); liên kết tài khoản theo email đã xác minh | 5 | ☐ |
-| US-08 | Quên mật khẩu; giới hạn tần suất đăng nhập và OTP | 2 | ☐ |
-| US-09 | Vai trò và phân quyền; quản trị cấp quyền người dạy (Q1) | 3 | ☐ |
-| US-10 | Trang tài khoản (C2) | 3 | ☐ |
-| US-11 | `/api/config`; nhập ngày sinh lần đầu ở trường phổ thông; đăng nhập nhanh khi dev | 2 | ☐ |
+| US-05 | Đăng ký và đăng nhập bằng email, mật khẩu; xác minh email bằng mã | 5 | ☑ |
+| US-06 | Đăng nhập bằng số điện thoại, OTP giả ghi ra log | 3 | ☑ |
+| US-07 | Đăng nhập bằng Google, Microsoft (kiểm tra tenant); liên kết tài khoản theo email đã xác minh | 5 | ☑ |
+| US-08 | Quên mật khẩu; giới hạn tần suất đăng nhập và OTP | 2 | ☑ |
+| US-09 | Vai trò và phân quyền; quản trị cấp quyền người dạy (Q1) | 3 | ☑ |
+| US-10 | Trang tài khoản (C2) | 3 | ☑ |
+| US-11 | `/api/config`; nhập ngày sinh lần đầu ở trường phổ thông; đăng nhập nhanh khi dev | 2 | ☑ |
 
-Demo: đăng nhập được bằng email, số điện thoại (OTP giả), và Google/Microsoft khi có khóa.
+Demo: đăng nhập được bằng email, số điện thoại (OTP giả), và Google/Microsoft khi có khóa. Google và Microsoft mới thử với máy chủ nhà cung cấp giả lập, chưa thử với khóa thật.
 
 ## Bản 2 – Học vụ và câu hỏi (37)
 

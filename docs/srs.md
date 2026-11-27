@@ -421,3 +421,6 @@ Là người dạy, tôi muốn thấy ngay ai đang vi phạm để xử lý k�
 | 16/11/2026 | Bản đầu, sinh từ `HUONG_DAN_XAY_DUNG.md` |
 | 16/11/2026 | HD mục 2 ghi mô hình Groq mặc định là `openai/gpt-oss-120b`, HD mục 13 ghi `openai/gpt-oss-20b`. Theo mục 2 (đã chốt): `GROQ_MODEL=openai/gpt-oss-120b`; OpenRouter (dự phòng) giữ `openai/gpt-oss-20b`. Cần người dùng xác nhận |
 | 16/11/2026 | HD mục 6.1 đặt `mat_khau_hash` ở `NGUOI_DUNG`, nhưng Better Auth lưu mật khẩu băm ở bảng tài khoản liên kết. Cột `mat_khau_hash` nằm ở `TAI_KHOAN_LIEN_KET` (ADR 0003) |
+| 27/11/2026 | Bản 1: đăng ký lại trên tài khoản chưa xác minh thì thay mật khẩu và họ tên (chống chiếm trước email); quản trị viên là chủ `ADMIN_EMAIL` đã xác minh; email của tenant Microsoft của trường coi là đã xác minh; mọi `/api/auth/*` qua một cổng để đếm lần sai và dịch lỗi (ADR 0006) |
+| 27/11/2026 | US-06: tài khoản đăng ký bằng số điện thoại lưu `email` rỗng; thêm endpoint `POST /api/phone/sign-up` ngoài `/api/auth/*` (xem `docs/design.md` mục 9.1) |
+| 27/11/2026 | US-07 tiêu chí 5: trường phổ thông ẩn nút Microsoft, chưa có công tắc bật lại. Đăng nhập Google, Microsoft mới kiểm thử với máy chủ nhà cung cấp giả lập, chưa thử với khóa thật |
