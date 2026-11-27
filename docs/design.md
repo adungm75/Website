@@ -316,11 +316,47 @@ classDiagram
   ClassesService ..> RosterReader : tạo mỗi lần nhập
 ```
 
+Gói dùng chung `packages/shared` (US-16, dùng cho cả máy chủ và giao diện):
+
+```mermaid
+classDiagram
+  class QuestionRules~Draft~ {
+    <<interface>>
+    +check(draft) RuleIssue[]
+  }
+  class SingleChoiceRules
+  class MultipleChoiceRules
+  class FillBlankRules
+  class OrderingRules
+  class MatchingRules
+  QuestionRules <|.. SingleChoiceRules
+  QuestionRules <|.. MultipleChoiceRules
+  QuestionRules <|.. FillBlankRules
+  QuestionRules <|.. OrderingRules
+  QuestionRules <|.. MatchingRules
+  class questionDraftSchema {
+    <<Zod schema>>
+  }
+  questionDraftSchema --> QuestionRules : superRefine theo loại câu
+  class QuestionValidator {
+    +validate(drafts, sources) ValidationResult
+    +findDuplicates(drafts, bank) DuplicateWarning[]
+    +describe(error)$ string
+  }
+  QuestionValidator --> questionDraftSchema
+```
+
+Ghi chú cho Bản 6 (AI xuất câu hỏi có cấu trúc):
+- `z.toJSONSchema(questionDraftSchema)` chạy được; phần `superRefine` bị bỏ qua.
+- Chế độ strict của Groq hay OpenAI đòi mọi trường bắt buộc và `additionalProperties: false`, nên sẽ vướng hai chỗ: `z.record` ở `correct` (của câu điền chỗ trống và nối cặp) và các trường tùy chọn.
+- Có hai cách làm: dùng chế độ không strict hoặc `json_object`; hoặc dùng một schema riêng cho đường truyền (record thành mảng `{key, value}`, trường tùy chọn thành nullable) rồi đổi về `QuestionDraft`.
+- Dù chọn cách nào, kết quả của AI luôn phải qua `QuestionValidator.validate`.
+
 Mẫu thiết kế trong sơ đồ:
 - **Repository:** mọi `…Repository` cùng lớp `Prisma…` cài đặt nó.
 - **Adapter:** `Mailer`, `SmsSender`, `SheetReader`.
 - **Factory:** `createMailer`, `createSmsSender` chọn lớp theo cấu hình.
-- **Strategy:** `JoinCodeGenerator`; test tiêm một bộ sinh mã cố định.
+- **Strategy:** `JoinCodeGenerator` (test tiêm một bộ sinh mã cố định) và `QuestionRules`, mỗi loại câu một lớp quy tắc.
 - **Tiêm phụ thuộc qua constructor:** mọi service.
 
 ## 4. Cơ sở dữ liệu
