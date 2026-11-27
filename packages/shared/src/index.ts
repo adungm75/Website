@@ -3,6 +3,7 @@ import './zod-locale';
 export * from './academic';
 export * from './api';
 export * from './auth';
+export * from './classes';
 export * from './constants';
 export * from './demo';
 export * from './phone';

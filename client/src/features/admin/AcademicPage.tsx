@@ -20,6 +20,7 @@ import {
 } from '@tanstack/react-query';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { useId, useState, type FormEvent, type ReactNode } from 'react';
+import { LoadError } from '@/components/load-error';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -156,25 +157,6 @@ function EditorForm({
   );
 }
 
-function LoadError({ what, query }: { what: string; query: UseQueryResult<unknown, ApiError> }) {
-  return (
-    <div
-      role="alert"
-      className="flex flex-col items-start gap-3 rounded-lg border border-border p-4"
-    >
-      <p className="font-medium">
-        {query.error?.isNetworkError
-          ? 'Không kết nối được tới máy chủ'
-          : `Không tải được danh sách ${what}`}
-      </p>
-      <p className="text-subtle">{query.error?.message}</p>
-      <Button variant="outline" onClick={() => void query.refetch()}>
-        Thử lại
-      </Button>
-    </div>
-  );
-}
-
 /** One block of Q2: a list with add, edit and remove. `T` is a year, a term or a subject. */
 function ListSection<T extends { id: string }>({
   title,
@@ -233,7 +215,7 @@ function ListSection<T extends { id: string }>({
           ))}
         </ul>
       ) : query.isError ? (
-        <LoadError what={what} query={query} />
+        <LoadError what={`danh sách ${what}`} query={query} />
       ) : query.data.length === 0 ? (
         <div className="rounded-lg border border-dashed border-border p-4 text-center">
           <p className="font-medium">{empty.title}</p>

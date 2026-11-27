@@ -1,4 +1,9 @@
-import { FAILED_ATTEMPT_WINDOW_MINUTES, MAX_FAILED_ATTEMPTS } from '@app/shared';
+import {
+  FAILED_ATTEMPT_WINDOW_MINUTES,
+  FAILED_JOIN_WINDOW_MINUTES,
+  MAX_FAILED_ATTEMPTS,
+  MAX_FAILED_JOINS,
+} from '@app/shared';
 import { createAcademicRepository } from './academic/academic.repository';
 import { createAcademicService, type AcademicService } from './academic/academic.service';
 import { createAttemptLimiter } from './auth/attempt-limiter';
@@ -6,6 +11,8 @@ import { createAuthGateway, type AuthGateway } from './auth/auth.gateway';
 import { createAuthRepository } from './auth/auth.repository';
 import { createAuthService, type AuthService } from './auth/auth.service';
 import { createAuth } from './auth/better-auth';
+import { createClassesRepository } from './classes/classes.repository';
+import { createClassesService, type ClassesService } from './classes/classes.service';
 import { createAuditLog, type AuditLog } from './common/audit';
 import { createAuthz, type Authz } from './common/authz';
 import type { Clock } from './common/clock';
@@ -35,6 +42,7 @@ export interface Container extends BaseDeps {
   auth: AuthService;
   authGateway: AuthGateway;
   authz: Authz;
+  classes: ClassesService;
 }
 
 /** Composition root: the only place where repositories and services are wired together. */
@@ -79,5 +87,16 @@ export function buildContainer(base: BaseDeps): Container {
   });
   const authz = createAuthz(auth.authenticate);
 
-  return { ...base, mailer, sms, system, academic, audit, auth, authGateway, authz };
+  const classes = createClassesService({
+    repository: createClassesRepository(prisma),
+    academic,
+    clock,
+    limiter: createAttemptLimiter({
+      clock,
+      maxFailures: MAX_FAILED_JOINS,
+      windowMs: FAILED_JOIN_WINDOW_MINUTES * 60_000,
+    }),
+  });
+
+  return { ...base, mailer, sms, system, academic, audit, auth, authGateway, authz, classes };
 }

@@ -443,8 +443,8 @@ describe('US-12 · a finished term stays finished', () => {
   });
 });
 
-// Calls the service directly until there is an endpoint that adds to a term; US-14 adds the
-// route-level test (creating a class in a finished term answers 409 TERM_CLOSED).
+// The guard itself; classes.routes.test.ts checks it at the route level (a class created in a
+// finished term answers 409 TERM_CLOSED).
 describe('US-13 · nothing new goes into a finished term', () => {
   it('lets other modules check that a term is still open', async () => {
     const term = await createTerm((await createYear()).id);

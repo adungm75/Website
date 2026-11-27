@@ -8,6 +8,9 @@ import { DevSignInPage } from '@/features/auth/DevSignInPage';
 import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage';
 import { SignInPage } from '@/features/auth/SignInPage';
 import { SignUpPage } from '@/features/auth/SignUpPage';
+import { ClassDetailPage } from '@/features/classes/ClassDetailPage';
+import { ClassesPage } from '@/features/classes/ClassesPage';
+import { MyClassesPage } from '@/features/classes/MyClassesPage';
 import { GuestOnly, RequireAuth, RoleShell } from './guards';
 import { ExamLayout } from './layouts/ExamLayout';
 import { LearnerLayout } from './layouts/LearnerLayout';
@@ -33,6 +36,9 @@ const PAGES: Record<string, ReactElement> = {
   '/tai-khoan': <AccountPage />,
   '/qt/nguoi-dung': <UsersPage />,
   '/qt/hoc-vu': <AcademicPage />,
+  '/gv/lop': <ClassesPage />,
+  '/gv/lop/:id': <ClassDetailPage />,
+  '/lop': <MyClassesPage />,
 };
 
 function screenRoutes(area: ScreenArea): RouteObject[] {

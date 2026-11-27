@@ -1,0 +1,81 @@
+import { z } from 'zod';
+
+/** Characters of a join code: no 0/O or 1/I, which people mix up when reading one aloud. */
+export const JOIN_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+export const JOIN_CODE_LENGTH = 8;
+
+/** Wrong join codes a learner may try before a pause (guessing a class must not pay off). */
+export const MAX_FAILED_JOINS = 10;
+export const FAILED_JOIN_WINDOW_MINUTES = 15;
+
+const className = z
+  .string()
+  .trim()
+  .min(1, 'Vui lòng nhập tên lớp.')
+  .max(150, 'Tên lớp dài tối đa 150 ký tự.');
+
+/** `POST /api/classes` */
+export const createClassSchema = z.object({
+  termId: z.string().min(1, 'Vui lòng chọn kì học.'),
+  subjectId: z.string().min(1, 'Vui lòng chọn môn học.'),
+  name: className,
+});
+export type CreateClassInput = z.input<typeof createClassSchema>;
+
+/** `PATCH /api/classes/:id`: a class stays in the term it was created in. */
+export const updateClassSchema = createClassSchema.omit({ termId: true }).partial();
+export type UpdateClassInput = z.input<typeof updateClassSchema>;
+
+/** `GET /api/classes?termId=` */
+export const classQuerySchema = z.object({ termId: z.string().min(1) });
+
+/** `POST /api/classes/join`: what people type, in any case and with stray spaces. */
+export const joinClassSchema = z.object({
+  code: z
+    .string()
+    .transform((value) => value.replace(/\s+/g, '').toUpperCase())
+    .pipe(z.string().min(1, 'Vui lòng nhập mã tham gia.').max(20, 'Mã tham gia không đúng.')),
+});
+export type JoinClassInput = z.input<typeof joinClassSchema>;
+
+const subjectRef = z.object({ id: z.string(), code: z.string(), name: z.string() });
+
+/** One class as its teacher sees it. */
+export const classSummarySchema = z.object({
+  id: z.string(),
+  termId: z.string(),
+  name: z.string(),
+  subject: subjectRef,
+  teacher: z.object({ id: z.string(), name: z.string() }),
+  joinCode: z.string(),
+  memberCount: z.number().int(),
+  createdAt: z.iso.datetime(),
+});
+export type ClassSummary = z.infer<typeof classSummarySchema>;
+
+export const classMemberSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  email: z.string().nullable(),
+  code: z.string().nullable(),
+  homeClass: z.string().nullable(),
+  addedAt: z.iso.datetime(),
+});
+export type ClassMember = z.infer<typeof classMemberSchema>;
+
+/** `GET /api/classes/:id` */
+export const classDetailSchema = classSummarySchema.extend({
+  members: z.array(classMemberSchema),
+});
+export type ClassDetail = z.infer<typeof classDetailSchema>;
+
+/** One row of `GET /api/me/classes`: no join code, no other members. */
+export const learnerClassSchema = z.object({
+  id: z.string(),
+  termId: z.string(),
+  termName: z.string(),
+  name: z.string(),
+  subject: subjectRef,
+  teacherName: z.string(),
+});
+export type LearnerClass = z.infer<typeof learnerClassSchema>;
