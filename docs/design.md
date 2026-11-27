@@ -496,7 +496,7 @@ stateDiagram-v2
   Dung --> M3: người dạy mở lại
 ```
 
-Quy tắc: sự kiện của cùng một bài trong 3 giây gộp thành một lần; loại 01, 03, 08 chỉ ghi nhận, 06 không tính (mặc định); chỉ máy chủ đếm.
+Quy tắc: sự kiện của cùng một bài trong 3 giây gộp thành một lần; mặc định tính mọi loại phát hiện được (01 đến 05, 07 đến 10; người dạy tắt được từng loại), riêng 06 chỉ ghi nhận, không bao giờ tính; chỉ máy chủ đếm.
 
 ## 9. API và sự kiện thời gian thực
 
