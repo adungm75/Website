@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "node --watch --import tsx src/server.ts",
+    "serve": "node --import tsx src/server.ts",
     "build": "esbuild src/server.ts --bundle --platform=node --target=node22 --format=esm --packages=external --alias:@app/shared=../packages/shared/src/index.ts --sourcemap --outfile=dist/server.js",
     "start": "node --enable-source-maps dist/server.js",
     "typecheck": "tsc --noEmit",

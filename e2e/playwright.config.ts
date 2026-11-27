@@ -35,7 +35,8 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: 'npm run db:e2e -w @app/server && npm run dev -w @app/server',
+      // No watch mode: a restart in the middle of a run looks like a crash and hides its cause.
+      command: 'npm run db:e2e -w @app/server && npm run serve -w @app/server',
       cwd: '..',
       url: `${API_URL}/api/health`,
       // Never an already running server: every run starts from a freshly seeded database.
