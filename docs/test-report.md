@@ -101,8 +101,8 @@ Kịch bản 5 đọc mã từ Mailpit nên bị bỏ qua nếu Mailpit không c
 
 - **Google và Microsoft chưa thử với khóa thật.** Test chỉ dùng máy chủ nhà cung cấp giả lập (kiểm `state`, PKCE, `tid`, liên kết theo email đã xác minh).
 - **SMS chưa thử với nhà cung cấp thật:** OTP chỉ ghi ra log.
-- Profile iPhone 13 chạy bằng Chromium (Smart App Control chặn WebKit không ký số); WebKit thật chỉ chạy được trên CI.
-- Docker Compose và CI trên GitHub vẫn chưa chạy lần nào.
+- Trên máy phát triển, profile iPhone 13 chạy bằng Chromium (Smart App Control chặn WebKit không ký số); trên CI đã chạy bằng WebKit thật.
+- Docker Compose vẫn chưa chạy lần nào. CI trên GitHub chạy lần đầu ngày 27/11/2026: job E2E đỏ vì thiếu `E2E_DATABASE_URL` (MySQL của CI chỉ có tài khoản root); sau khi sửa (commit `69a0ff0`) cả hai job đều xanh, E2E: 45 đạt, 3 bỏ qua (kịch bản đăng ký đọc mã từ Mailpit, CI không có Mailpit) trên Desktop Chrome, iPhone 13 (WebKit thật) và Pixel 7.
 - Bộ đếm lần sai nằm trong bộ nhớ máy chủ (ADR 0006).
 - Giới hạn theo IP chưa có (Bản 7).
 
