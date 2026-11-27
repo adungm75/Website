@@ -542,6 +542,14 @@ Endpoint thêm ở Bản 2:
 
 Quy tắc chung của CRUD học vụ (US-12): ngày kết thúc trước ngày bắt đầu thì trả 400, `details` chỉ vào `endDate`. Khi sửa một phần, máy chủ so với ngày đang lưu. Trùng tên năm học, tên kì học trong cùng năm hoặc mã môn thì trả 409, `details` chỉ vào trường trùng. Xóa mục đang được dùng (năm học còn kì, kì có lớp, môn có lớp, câu hỏi hoặc đề) thì trả 409. Kì học phải nằm trong khoảng ngày của năm học: kì lọt ra ngoài thì trả 400 chỉ vào `startDate` hoặc `endDate`; thu hẹp năm học làm một kì lọt ra ngoài cũng trả 400. Kì `da_ket_thuc` không mở lại được (400, `details` chỉ vào `status`). Đổi loại trường hoặc tên trường thì ghi `NHAT_KY` (`school.update`, giá trị trước và sau) trong cùng transaction; lưu mà không đổi gì thì không ghi.
 
+Lớp học (US-14, module `server/src/classes/`):
+
+- **Mã tham gia:** 8 ký tự lấy từ 32 ký tự (bỏ 0, O, 1, I cho khỏi đọc nhầm), sinh ngẫu nhiên bằng `crypto.randomInt`. Nếu trùng chỉ mục duy nhất thì sinh lại, tối đa 5 lần. Người học gõ chữ thường hay có khoảng trắng vẫn được.
+- **Quyền:** chỉ người dạy được tạo lớp và là chủ lớp đó. Chủ lớp và quản trị viên xem, sửa được lớp; người dạy khác nhận 403. Quản trị viên không tạo lớp (mục 8.2: lớp do người dạy tạo).
+- **Kì đã kết thúc:** mọi thao tác ghi (tạo, đổi tên, xóa lớp, xóa thành viên, vào lớp) gọi `academic.assertTermOpen` và trả 409 `TERM_CLOSED`. Xem thì vẫn được.
+- **Vào lớp:** `POST /api/classes/join` chỉ dành cho người học. Vào hai lần, kể cả hai yêu cầu cùng lúc, không tạo dòng trùng. Người đã là thành viên vào lại vẫn thành công, kể cả khi kì đã kết thúc. Người mới vào lớp của kì đã kết thúc nhận 409 với câu dành cho người học. Mã sai trả 404. Sai quá 10 lần trong 15 phút thì trả 429 (đếm theo từng người học).
+- **Xóa lớp:** lớp đã có ca thi thì không xóa được (409).
+
 Mọi `/api/auth/*` đi qua `server/src/auth/auth.gateway.ts` (chuẩn hóa định danh, đếm lần sai theo tài khoản, lỗi tiếng Việt); xem ADR 0006.
 
 ### 9.2 Socket.IO
