@@ -442,3 +442,27 @@ describe('US-12 · a finished term stays finished', () => {
       .expect(200);
   });
 });
+
+// Calls the service directly until there is an endpoint that adds to a term; US-14 adds the
+// route-level test (creating a class in a finished term answers 409 TERM_CLOSED).
+describe('US-13 · nothing new goes into a finished term', () => {
+  it('lets other modules check that a term is still open', async () => {
+    const term = await createTerm((await createYear()).id);
+    await expect(ctx.container.academic.assertTermOpen(term.id)).resolves.toBeUndefined();
+
+    await admin.patch(`/api/admin/terms/${term.id}`).send({ status: 'da_ket_thuc' }).expect(200);
+    await expect(ctx.container.academic.assertTermOpen(term.id)).rejects.toMatchObject({
+      status: 409,
+      code: 'TERM_CLOSED',
+      message: 'Kì học này đã kết thúc: chỉ xem được, không tạo lớp hay giao bài mới.',
+    });
+    // Reading stays possible.
+    expect((await teacher.get('/api/terms').expect(200)).body[0].status).toBe('da_ket_thuc');
+  });
+
+  it('answers 404 for a term that does not exist', async () => {
+    await expect(ctx.container.academic.assertTermOpen('khong-co')).rejects.toMatchObject({
+      status: 404,
+    });
+  });
+});

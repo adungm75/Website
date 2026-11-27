@@ -14,7 +14,9 @@ test.describe('Bản 2: học vụ', () => {
     await page.goto('/qt/hoc-vu');
     await expect(page.getByRole('heading', { level: 1, name: 'Học vụ' })).toBeVisible();
     // The seeded term is listed.
-    await expect(page.getByText(/Học kì 1 · 2026–2027/)).toBeVisible();
+    await expect(
+      page.getByRole('region', { name: 'Kì học' }).getByText(/Học kì 1 · 2026–2027/),
+    ).toBeVisible();
 
     const subjects = page.getByRole('region', { name: 'Môn học' });
     await subjects.getByRole('button', { name: 'Thêm môn học' }).click();
@@ -49,7 +51,9 @@ test.describe('Bản 2: học vụ', () => {
     await signInAs(page, ADMIN);
     await page.goto('/qt/hoc-vu');
     await expect(page.getByLabel('Tên trường')).not.toHaveValue('');
-    await expect(page.getByText(/Học kì 1 · 2026–2027/)).toBeVisible();
+    await expect(
+      page.getByRole('region', { name: 'Kì học' }).getByText(/Học kì 1 · 2026–2027/),
+    ).toBeVisible();
     await expectNoHorizontalOverflow(page, '/qt/hoc-vu');
 
     const results = await new AxeBuilder({ page }).analyze();
@@ -59,5 +63,19 @@ test.describe('Bản 2: học vụ', () => {
     expect(serious, 'axe ở /qt/hoc-vu').toEqual([]);
     const edit = page.getByRole('button', { name: /^Sửa / }).first();
     expect((await edit.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  });
+  test('người dạy thấy bộ chọn kì học ở thanh đầu trang, kể cả ở 360 px', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await signInAs(page, TEACHER);
+    await page.goto('/gv');
+    const picker = page.getByRole('combobox', { name: 'Kì học' });
+    await expect(picker).toHaveValue(/.+/);
+    await expect(picker.locator('option:checked')).toHaveText('Học kì 1 · 2026–2027');
+    await expectNoHorizontalOverflow(page, '/gv');
+
+    // The choice stays when the teacher moves on.
+    await page.goto('/gv/lop');
+    await expect(picker.locator('option:checked')).toHaveText('Học kì 1 · 2026–2027');
+    expect((await picker.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   });
 });

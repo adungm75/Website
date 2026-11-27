@@ -59,6 +59,11 @@ export interface AcademicService {
   createTerm(input: PeriodInput & { academicYearId: string; status: TermStatus }): Promise<TermDto>;
   updateTerm(id: string, input: Partial<PeriodInput & { status: TermStatus }>): Promise<TermDto>;
   deleteTerm(id: string): Promise<void>;
+  /**
+   * For modules that add to a term (classes, exam sessions): 404 when the term does not exist,
+   * 409 `TERM_CLOSED` when it has ended. A finished term stays readable (US-13).
+   */
+  assertTermOpen(termId: string): Promise<void>;
 
   listSubjects(): Promise<SubjectDto[]>;
   createSubject(input: Required<CreateSubjectInput>): Promise<SubjectDto>;
@@ -285,6 +290,15 @@ export function createAcademicService(deps: {
           missing: 'kì học',
         }),
       );
+    },
+    async assertTermOpen(termId) {
+      if ((await existingTerm(termId)).status === 'da_ket_thuc') {
+        throw new AppError(
+          409,
+          'TERM_CLOSED',
+          'Kì học này đã kết thúc: chỉ xem được, không tạo lớp hay giao bài mới.',
+        );
+      }
     },
     async deleteTerm(id) {
       await existingTerm(id);

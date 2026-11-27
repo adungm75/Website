@@ -25,9 +25,11 @@ import {
   SheetTrigger,
 } from '@/components/ui/sheet';
 import { useSchoolConfig } from '@/lib/school-config';
+import { SelectedTermProvider } from '@/lib/SelectedTermProvider';
 import { useMe } from '@/lib/session';
 import { Breadcrumbs } from './Breadcrumbs';
 import { SystemName } from './SystemName';
+import { ClosedTermNotice, TermPicker } from './TermPicker';
 
 interface NavItem {
   to: string;
@@ -86,51 +88,57 @@ export function StaffLayout() {
   const { systemName } = useSchoolConfig();
 
   return (
-    <div className="min-h-dvh md:grid md:grid-cols-[220px_minmax(0,1fr)]">
-      <aside className="hidden border-r border-border bg-surface md:block">
-        <div className="sticky top-0 flex max-h-dvh flex-col gap-2 overflow-y-auto p-3">
-          <SystemName to="/gv" className="px-3 py-2" />
-          <StaffNav role={role} />
+    <SelectedTermProvider>
+      <div className="min-h-dvh md:grid md:grid-cols-[220px_minmax(0,1fr)]">
+        <aside className="hidden border-r border-border bg-surface md:block">
+          <div className="sticky top-0 flex max-h-dvh flex-col gap-2 overflow-y-auto p-3">
+            <SystemName to="/gv" className="px-3 py-2" />
+            <StaffNav role={role} />
+          </div>
+        </aside>
+
+        <div className="flex min-h-dvh min-w-0 flex-col">
+          <header className="sticky top-0 z-10 flex h-14 items-center gap-2 border-b border-border bg-surface px-2 md:px-6">
+            <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
+              <SheetTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="md:hidden"
+                  aria-label="Mở menu điều hướng"
+                >
+                  <Menu aria-hidden="true" className="size-5" />
+                </Button>
+              </SheetTrigger>
+              <SheetContent side="left" className="w-64 gap-0">
+                <SheetHeader>
+                  <SheetTitle className="text-base font-bold text-primary">{systemName}</SheetTitle>
+                  <SheetDescription className="sr-only">Menu điều hướng</SheetDescription>
+                </SheetHeader>
+                <div className="px-3">
+                  <StaffNav role={role} onNavigate={() => setMenuOpen(false)} />
+                </div>
+              </SheetContent>
+            </Sheet>
+
+            <Breadcrumbs />
+
+            <div className="ml-auto shrink-0">
+              <TermPicker />
+            </div>
+            <Button asChild variant="ghost" size="icon" className="shrink-0">
+              <Link to="/tai-khoan" aria-label="Tài khoản">
+                <CircleUser aria-hidden="true" className="size-5" />
+              </Link>
+            </Button>
+          </header>
+
+          <main className="flex-1 p-4 md:p-6">
+            <ClosedTermNotice />
+            <Outlet />
+          </main>
         </div>
-      </aside>
-
-      <div className="flex min-h-dvh min-w-0 flex-col">
-        <header className="sticky top-0 z-10 flex h-14 items-center gap-2 border-b border-border bg-surface px-2 md:px-6">
-          <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
-            <SheetTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="md:hidden"
-                aria-label="Mở menu điều hướng"
-              >
-                <Menu aria-hidden="true" className="size-5" />
-              </Button>
-            </SheetTrigger>
-            <SheetContent side="left" className="w-64 gap-0">
-              <SheetHeader>
-                <SheetTitle className="text-base font-bold text-primary">{systemName}</SheetTitle>
-                <SheetDescription className="sr-only">Menu điều hướng</SheetDescription>
-              </SheetHeader>
-              <div className="px-3">
-                <StaffNav role={role} onNavigate={() => setMenuOpen(false)} />
-              </div>
-            </SheetContent>
-          </Sheet>
-
-          <Breadcrumbs />
-
-          <Button asChild variant="ghost" size="icon" className="ml-auto">
-            <Link to="/tai-khoan" aria-label="Tài khoản">
-              <CircleUser aria-hidden="true" className="size-5" />
-            </Link>
-          </Button>
-        </header>
-
-        <main className="flex-1 p-4 md:p-6">
-          <Outlet />
-        </main>
       </div>
-    </div>
+    </SelectedTermProvider>
   );
 }
