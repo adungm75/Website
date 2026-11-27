@@ -51,6 +51,11 @@ Dây nối repository → service nằm ở một chỗ duy nhất: `server/src/
 
 Nguyên tắc khối nguyên: mỗi module sở hữu bảng của mình và lộ ra một service; module khác chỉ gọi qua service đó.
 
+Mã phía máy chủ viết theo hướng đối tượng (ADR 0009):
+- Mỗi service, repository, adapter là một lớp.
+- Repository và adapter `implements` một interface; service nhận phụ thuộc qua constructor.
+- Mọi đối tượng được tạo và nối với nhau ở `server/src/container.ts`.
+
 ### 2.1 Máy chủ (`server/src/`)
 
 | Module | Bảng sở hữu | Trách nhiệm | Bản |
@@ -59,7 +64,8 @@ Nguyên tắc khối nguyên: mỗi module sở hữu bảng của mình và l�
 | `system` | — | `/api/health`, `/api/time` | 0 |
 | `realtime` | — | Khởi tạo Socket.IO, xác thực khi bắt tay, phòng | 0, 3, 4 |
 | `auth` | NGUOI_DUNG, TAI_KHOAN_LIEN_KET, PHIEN_DANG_NHAP, MA_XAC_MINH | Better Auth, vai trò, `/api/me`, `/api/config`, quản trị người dùng | 1 |
-| `academic` | CAU_HINH_TRUONG, NAM_HOC, HOC_KY, MON_HOC, LOP_HOC, THANH_VIEN_LOP | Cấu hình trường, học vụ, lớp, thành viên | 2 |
+| `academic` | CAU_HINH_TRUONG, NAM_HOC, HOC_KY, MON_HOC | Cấu hình trường, năm học, kì học, môn học | 2 |
+| `classes` | LOP_HOC, THANH_VIEN_LOP | Lớp, mã tham gia, thành viên, nhập danh sách Excel, thêm theo lớp gốc | 2 |
 | `questions` | CAU_HOI | Ngân hàng câu hỏi, kiểm tra theo schema chung | 2 |
 | `exams` | DE_THI, DE_THI_CAU_HOI, CA_THI | Đề thi, ca thi, `getSessionState`, lịch | 2, 3 |
 | `attempts` | BAI_THI, TRA_LOI | Vào thi, tự lưu, nộp, chấm (`grading/`), xáo trộn, kết quả | 3 |
@@ -157,6 +163,165 @@ classDiagram
   QuestionReader <|.. ExcelReader
   WordReader --> PastedTextReader : dùng lại bộ tách
 ```
+
+### 3.1 Sơ đồ lớp phía máy chủ (đã cài đặt, Bản 0 đến Bản 2)
+
+Sơ đồ ở trên gồm cả các lớp sẽ làm ở Bản 3 đến Bản 6. Sơ đồ dưới đây chỉ gồm các lớp đã có trong mã. Để sơ đồ dễ đọc, mỗi repository chỉ ghi vài phương thức tiêu biểu.
+
+```mermaid
+classDiagram
+  direction LR
+
+  class Clock {
+    <<interface>>
+    +now() Date
+  }
+  class SystemClock
+  class FakeClock
+  Clock <|.. SystemClock
+  Clock <|.. FakeClock
+
+  class SystemRepository {
+    <<interface>>
+    +ping()
+  }
+  class PrismaSystemRepository
+  SystemRepository <|.. PrismaSystemRepository
+  class SystemService {
+    +health() HealthResponse
+    +time() ServerTimeResponse
+  }
+  SystemService --> SystemRepository
+  SystemService --> Clock
+
+  class AuditLog {
+    <<interface>>
+    +record(entry, db)
+  }
+  class PrismaAuditLog
+  AuditLog <|.. PrismaAuditLog
+
+  class AcademicRepository {
+    <<interface>>
+    +findSchoolConfig()
+    +listTerms()
+    +createTerm(data)
+  }
+  class PrismaAcademicRepository
+  AcademicRepository <|.. PrismaAcademicRepository
+  class AcademicService {
+    +getSchoolSettings()
+    +updateSchool(actor, input)
+    +createTerm(input)
+    +assertTermOpen(termId)
+  }
+  AcademicService --> AcademicRepository
+  AcademicService --> AuditLog
+
+  class AuthRepository {
+    <<interface>>
+    +findUserByEmail(email)
+    +setCredentialPassword(userId, hash)
+    +createPendingLearner(data)
+  }
+  class PrismaAuthRepository
+  AuthRepository <|.. PrismaAuthRepository
+  class AttemptLimiter {
+    <<interface>>
+    +check(key) AttemptCheck
+    +hold(key)
+    +recordFailure(key)
+    +reset(key)
+  }
+  class InMemoryAttemptLimiter
+  AttemptLimiter <|.. InMemoryAttemptLimiter
+  class SignUpClaims {
+    <<interface>>
+    +save(email, claim)
+    +take(email) SignUpClaim[]
+  }
+  class InMemorySignUpClaims
+  SignUpClaims <|.. InMemorySignUpClaims
+  class AuthService {
+    +authenticate(headers) SessionUser
+    +getMe(user) Me
+    +changeRole(actor, userId, role)
+    +createPendingLearner(person)
+  }
+  AuthService --> AuthRepository
+  AuthService --> AttemptLimiter
+  AuthService --> AcademicService
+  AuthService --> AuditLog
+  class AuthGateway {
+    +handle(request) Response
+  }
+  AuthGateway --> AuthRepository
+  AuthGateway --> AttemptLimiter
+  AuthGateway --> SignUpClaims
+  class Authz {
+    +requireAuth
+    +requireRole(roles)
+  }
+  Authz ..> AuthService : authenticate
+
+  class Mailer {
+    <<interface>>
+    +send(message)
+  }
+  class SmtpMailer
+  class LogMailer
+  Mailer <|.. SmtpMailer
+  Mailer <|.. LogMailer
+  class SmsSender {
+    <<interface>>
+    +send(message)
+  }
+  class LogSmsSender
+  SmsSender <|.. LogSmsSender
+
+  class ClassesRepository {
+    <<interface>>
+    +findById(id)
+    +addMember(classId, learnerId, at) boolean
+  }
+  class PrismaClassesRepository
+  ClassesRepository <|.. PrismaClassesRepository
+  class JoinCodeGenerator {
+    <<interface>>
+    +next() string
+  }
+  class RandomJoinCodeGenerator
+  JoinCodeGenerator <|.. RandomJoinCodeGenerator
+  class SheetReader {
+    <<interface>>
+    +readFirstSheet(file) Cell[][]
+  }
+  class XlsxSheetReader
+  SheetReader <|.. XlsxSheetReader
+  class RosterReader {
+    +read(sheet) RosterReadResult
+  }
+  class ClassesService {
+    +createClass(actor, input)
+    +join(actor, code)
+    +importMembers(actor, id, file)
+    +addHomeClass(actor, id, homeClass)
+  }
+  ClassesService --> ClassesRepository
+  ClassesService --> AcademicService
+  ClassesService --> AuthService : tài khoản của danh sách lớp
+  ClassesService --> AttemptLimiter
+  ClassesService --> SheetReader
+  ClassesService --> JoinCodeGenerator
+  ClassesService ..> RosterReader : tạo mỗi lần nhập
+```
+
+Mẫu thiết kế trong sơ đồ:
+- **Repository:** mọi `…Repository` cùng lớp `Prisma…` cài đặt nó.
+- **Adapter:** `Mailer`, `SmsSender`, `SheetReader`.
+- **Factory:** `createMailer`, `createSmsSender` chọn lớp theo cấu hình.
+- **Strategy:** `JoinCodeGenerator`; test tiêm một bộ sinh mã cố định.
+- **Tiêm phụ thuộc qua constructor:** mọi service.
 
 ## 4. Cơ sở dữ liệu
 
