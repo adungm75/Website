@@ -549,6 +549,7 @@ Lớp học (US-14, module `server/src/classes/`):
 - **Kì đã kết thúc:** mọi thao tác ghi (tạo, đổi tên, xóa lớp, xóa thành viên, vào lớp) gọi `academic.assertTermOpen` và trả 409 `TERM_CLOSED`. Xem thì vẫn được.
 - **Vào lớp:** `POST /api/classes/join` chỉ dành cho người học. Vào hai lần, kể cả hai yêu cầu cùng lúc, không tạo dòng trùng. Người đã là thành viên vào lại vẫn thành công, kể cả khi kì đã kết thúc. Người mới vào lớp của kì đã kết thúc nhận 409 với câu dành cho người học. Mã sai trả 404. Sai quá 10 lần trong 15 phút thì trả 429 (đếm theo từng người học).
 - **Xóa lớp:** lớp đã có ca thi thì không xóa được (409).
+- **Nhập danh sách (US-15):** `POST /api/classes/:id/members/import` nhận nguyên file `.xlsx` (tối đa 2 MB, 1000 dòng). Trả số người đã thêm, số tài khoản chờ kích hoạt mới tạo, số người đã có trong lớp, và các hàng lỗi kèm số hàng. `POST /api/classes/:id/members/home-class` thêm cả lớp gốc. `GET /api/home-classes` cho người dạy và quản trị viên. Tài khoản chờ kích hoạt: xem ADR 0008.
 
 Mọi `/api/auth/*` đi qua `server/src/auth/auth.gateway.ts` (chuẩn hóa định danh, đếm lần sai theo tài khoản, lỗi tiếng Việt); xem ADR 0006.
 

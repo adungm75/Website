@@ -11,7 +11,7 @@
 
 1. **Mọi `/api/auth/*` đi qua `auth.gateway.ts`** trước khi tới Better Auth. Cổng này chuẩn hóa email (chữ thường) và số điện thoại (E.164), đếm lần sai mật khẩu hoặc mã theo từng tài khoản bằng `Clock` (khóa 15 phút sau 5 lần sai), dịch lỗi sang `{ error: { code, message } }` tiếng Việt, và trả cùng một phản hồi cho email đã hoặc chưa đăng ký. Test dùng `FakeClock`, không phải chờ 15 phút thật.
 2. **Tài khoản đăng ký bằng số điện thoại lưu `email = NULL`.** Cột `email` đã cho phép rỗng và duy nhất khi có (ADR 0003). OTP SMS ở chế độ `SMS_PROVIDER=fake` chỉ ghi ra log.
-3. **Đăng ký lại trên tài khoản chưa xác minh** thì thay mật khẩu và họ tên bằng lần đăng ký mới, để người lạ không chiếm trước một email chưa xác minh. Tài khoản đã xác minh thì không bị đụng tới.
+3. **Đăng ký lại trên tài khoản chưa xác minh** thì thay mật khẩu và họ tên bằng lần đăng ký mới, để người lạ không chiếm trước một email chưa xác minh. Tài khoản đã xác minh thì không bị đụng tới. *Sửa ngày 28/11/2026 (ADR 0008):* mật khẩu và họ tên chỉ được áp sau khi trình duyệt đã đăng ký nhập đúng mã, không áp ngay lúc đăng ký.
 4. **Quản trị viên là chủ email `ADMIN_EMAIL` đã xác minh**; vai trò được nâng lúc tạo phiên. Email chưa xác minh không đủ để thành quản trị viên.
 5. **Email của tenant Microsoft do trường cấp (khớp `MICROSOFT_TENANT_ID`) được coi là đã xác minh.** Tenant khác bị từ chối (kiểm `tid`). Liên kết hai cách đăng nhập vào một tài khoản chỉ khi email đã xác minh.
 6. **OAuth chỉ xin `openid email profile`, có `state` và PKCE.** Chưa cấu hình khóa thì ẩn nút tương ứng. Trường phổ thông ẩn nút Microsoft; chưa có công tắc bật lại.
