@@ -66,7 +66,7 @@ Mã phía máy chủ viết theo hướng đối tượng (ADR 0009):
 | `auth` | NGUOI_DUNG, TAI_KHOAN_LIEN_KET, PHIEN_DANG_NHAP, MA_XAC_MINH | Better Auth, vai trò, `/api/me`, `/api/config`, quản trị người dùng | 1 |
 | `academic` | CAU_HINH_TRUONG, NAM_HOC, HOC_KY, MON_HOC | Cấu hình trường, năm học, kì học, môn học | 2 |
 | `classes` | LOP_HOC, THANH_VIEN_LOP | Lớp, mã tham gia, thành viên, nhập danh sách Excel, thêm theo lớp gốc | 2 |
-| `questions` | CAU_HOI | Ngân hàng câu hỏi, kiểm tra theo schema chung | 2 |
+| `questions` | CAU_HOI | Ngân hàng câu hỏi: lọc, soạn 4 loại câu, cảnh báo trùng, xóa mềm có ghi `NHAT_KY` | 2 |
 | `exams` | DE_THI, DE_THI_CAU_HOI, CA_THI | Đề thi, ca thi, `getSessionState`, lịch | 2, 3 |
 | `attempts` | BAI_THI, TRA_LOI | Vào thi, tự lưu, nộp, chấm (`grading/`), xáo trộn, kết quả | 3 |
 | `scheduler` | — | Vòng lặp 30 giây: thông báo giao/sắp mở, tự nộp, dọn ảnh | 3, 5 |
@@ -314,6 +314,36 @@ classDiagram
   ClassesService --> SheetReader
   ClassesService --> JoinCodeGenerator
   ClassesService ..> RosterReader : tạo mỗi lần nhập
+
+  class QuestionsRepository {
+    <<interface>>
+    +list(filter)
+    +stems(subjectId)
+    +softDelete(id, at, db)
+  }
+  class PrismaQuestionsRepository
+  QuestionsRepository <|.. PrismaQuestionsRepository
+  class QuestionsService {
+    +list(actor, filter)
+    +create(actor, input)
+    +update(actor, id, input)
+    +delete(actor, id)
+  }
+  QuestionsService --> QuestionsRepository
+  QuestionsService --> AuditLog
+  QuestionsService --> Clock
+  QuestionsService --> QuestionValidator : kiểm tra trùng
+  class AnswerScrambler {
+    +scramble(draft) QuestionDraft
+  }
+  class RandomSource {
+    <<interface>>
+    +int(max) number
+  }
+  class CryptoRandom
+  RandomSource <|.. CryptoRandom
+  AnswerScrambler --> RandomSource
+  QuestionsService --> AnswerScrambler : trước khi lưu
 ```
 
 Gói dùng chung `packages/shared` (US-16, dùng cho cả máy chủ và giao diện):
@@ -357,6 +387,7 @@ Mẫu thiết kế trong sơ đồ:
 - **Adapter:** `Mailer`, `SmsSender`, `SheetReader`.
 - **Factory:** `createMailer`, `createSmsSender` chọn lớp theo cấu hình.
 - **Strategy:** `JoinCodeGenerator` (test tiêm một bộ sinh mã cố định) và `QuestionRules`, mỗi loại câu một lớp quy tắc.
+- **Factory phía giao diện:** `QuestionView` tra bảng component theo loại câu.
 - **Tiêm phụ thuộc qua constructor:** mọi service.
 
 ## 4. Cơ sở dữ liệu
@@ -750,6 +781,22 @@ Lớp học (US-14, module `server/src/classes/`):
 - **Kì đã kết thúc:** mọi thao tác ghi (tạo, đổi tên, xóa lớp, xóa thành viên, vào lớp) gọi `academic.assertTermOpen` và trả 409 `TERM_CLOSED`. Xem thì vẫn được.
 - **Vào lớp:** `POST /api/classes/join` chỉ dành cho người học. Vào hai lần, kể cả hai yêu cầu cùng lúc, không tạo dòng trùng. Người đã là thành viên vào lại vẫn thành công, kể cả khi kì đã kết thúc. Người mới vào lớp của kì đã kết thúc nhận 409 với câu dành cho người học. Mã sai trả 404. Sai quá 10 lần trong 15 phút thì trả 429 (đếm theo từng người học).
 - **Xóa lớp:** lớp đã có ca thi thì không xóa được (409).
+
+Ngân hàng câu hỏi (US-17, module `server/src/questions/`):
+
+- `GET/POST /api/questions`, `GET/PATCH/DELETE /api/questions/:id`, chỉ cho người dạy và quản trị viên; người học luôn nhận 403.
+- Câu hỏi được lưu tách làm hai phần: `noi_dung` (phần hiển thị) và `dap_an` (đáp án), bằng `splitQuestion` trong `packages/shared`. Thứ gửi cho người học (từ Bản 3) chỉ lấy từ `learnerView`, không có đáp án.
+- Bỏ trường `dap_an` đi chưa đủ, vì đáp án còn có thể suy ra từ id và thứ tự. Trước khi lưu, `AnswerScrambler` làm hai việc:
+  - đổi id của thẻ kéo thả và của mục nối thành id ngẫu nhiên, không mang nghĩa;
+  - xáo thứ tự lưu của thẻ và của cột phải bằng Fisher–Yates thuần; mục `locked` giữ nguyên vị trí.
+- Không có luật kiểu "không bao giờ lưu đúng thứ tự", vì chính luật đó làm lộ đáp án: với câu 2 thẻ, thứ tự lưu sẽ luôn là ngược của đáp án. Từ Bản 3, người học chỉ nhận thẻ theo hoán vị riêng của bài làm (`hoan_vi`), không bao giờ nhận thứ tự lưu.
+- Câu một đáp án và nhiều đáp án giữ nguyên, vì thứ tự lựa chọn là của người dạy và id không chỉ ra đáp án. Bản 3 còn xáo thêm theo từng bài làm (mục 7.5).
+- Cột `de_bai` là bản sao của `noi_dung.stem`, dùng để tìm kiếm. Cột này dùng collation `utf8mb4_unicode_ci` nên tìm không phân biệt hoa thường và dấu.
+- Ngân hàng của môn dùng chung cho mọi người dạy; chỉ người tạo hoặc quản trị viên mới sửa, xóa được.
+- Câu đã nằm trong một đề thì không sửa được (409 `QUESTION_IN_USE`), nhưng vẫn xóa mềm được.
+- Trùng nội dung (sau khi chuẩn hóa) với câu còn hoạt động của cùng môn thì trả 409 `DUPLICATE_QUESTION` kèm câu bị trùng. Gửi lại với `force: true` để vẫn thêm.
+- Xóa là xóa mềm (đặt `xoa_luc`) và ghi `NHAT_KY` (`question.delete`) trong cùng transaction.
+- Phía giao diện: `QuestionView` là Factory chọn component xem trước theo loại câu; trình soạn dựng phần xem trước từ đúng phần mà người học sẽ nhận.
 - **Nhập danh sách (US-15):** `POST /api/classes/:id/members/import` nhận nguyên file `.xlsx` (tối đa 2 MB, 1000 dòng). Trả số người đã thêm, số tài khoản chờ kích hoạt mới tạo, số người đã có trong lớp, và các hàng lỗi kèm số hàng. `POST /api/classes/:id/members/home-class` thêm cả lớp gốc. `GET /api/home-classes` cho người dạy và quản trị viên. Tài khoản chờ kích hoạt: xem ADR 0008.
 
 Mọi `/api/auth/*` đi qua `server/src/auth/auth.gateway.ts` (chuẩn hóa định danh, đếm lần sai theo tài khoản, lỗi tiếng Việt); xem ADR 0006.
