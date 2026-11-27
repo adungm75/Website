@@ -5,7 +5,8 @@
  *   npm run seed:pho-thong        high-school data set
  *   npm run seed -- --if-empty    only when the database has no school yet (first start)
  *
- * Sample accounts all use the password `Demo@1234`; running the seed again resets it.
+ * Sample accounts all use the password `Demo@1234`; running the seed again resets it, and
+ * the administrator among them is a public account: the seed refuses to run in production.
  * Classes, questions, exams and sessions are added by the increments that implement them.
  */
 import '../src/common/load-env';
@@ -119,6 +120,11 @@ async function seedAccount(
     },
     update: { password: passwordHash },
   });
+}
+
+if (process.env.NODE_ENV === 'production') {
+  console.error('Refusing to seed sample accounts with a public password in production.');
+  process.exit(1);
 }
 
 const data = process.argv.includes('--pho-thong') ? HIGH_SCHOOL : UNIVERSITY;

@@ -14,21 +14,26 @@ export interface Mailer {
   send(message: MailMessage): Promise<void>;
 }
 
-type MailEnv = Pick<Env, 'SMTP_HOST' | 'SMTP_PORT' | 'SMTP_USER' | 'SMTP_PASS' | 'MAIL_FROM'>;
+type MailEnv = Pick<
+  Env,
+  'NODE_ENV' | 'SMTP_HOST' | 'SMTP_PORT' | 'SMTP_USER' | 'SMTP_PASS' | 'MAIL_FROM'
+>;
 
 /**
  * SMTP when `SMTP_HOST` is set (Mailpit in development, a real server in production);
  * otherwise the message is written to the server log, so every flow that mails a code still
- * works on a machine without any mail server.
+ * works on a machine without any mail server. In production only the recipient and subject
+ * are logged: a mailed code in a log would let whoever reads it reset someone's password.
  */
 export function createMailer(env: MailEnv, logger: Logger): Mailer {
   if (!env.SMTP_HOST) {
     return {
       async send(message) {
-        logger.info(
-          { to: message.to, subject: message.subject, text: message.text },
-          'e-mail not sent (no SMTP_HOST): logged instead',
-        );
+        const entry =
+          env.NODE_ENV === 'production'
+            ? { to: message.to, subject: message.subject }
+            : { to: message.to, subject: message.subject, text: message.text };
+        logger.info(entry, 'e-mail not sent (no SMTP_HOST): logged instead');
       },
     };
   }

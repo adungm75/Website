@@ -15,14 +15,17 @@ export interface SmsSender {
 /**
  * `SMS_PROVIDER=fake` (the only provider so far) sends nothing: the message, OTP included,
  * goes to the server log, which is where a demo operator reads the code from (section 8.1).
+ * In production the text is left out of the log, so a code never sits in a log file.
  */
-export function createSmsSender(_env: Pick<Env, 'SMS_PROVIDER'>, logger: Logger): SmsSender {
+export function createSmsSender(
+  env: Pick<Env, 'NODE_ENV' | 'SMS_PROVIDER'>,
+  logger: Logger,
+): SmsSender {
   return {
     async send(message) {
-      logger.info(
-        { to: message.to, text: message.text },
-        'SMS not sent (SMS_PROVIDER=fake): logged instead',
-      );
+      const entry =
+        env.NODE_ENV === 'production' ? { to: message.to } : { to: message.to, text: message.text };
+      logger.info(entry, 'SMS not sent (SMS_PROVIDER=fake): logged instead');
     },
   };
 }
