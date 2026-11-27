@@ -7,3 +7,6 @@ export * from './classes';
 export * from './constants';
 export * from './demo';
 export * from './phone';
+export * from './question-rules';
+export * from './question-validator';
+export * from './question.schema';
