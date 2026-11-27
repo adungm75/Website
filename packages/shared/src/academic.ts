@@ -27,6 +27,12 @@ export type TermStatus = z.infer<typeof termStatusSchema>;
 
 /** Shown on `endDate` whenever a year or term would end before it starts. */
 export const DATE_RANGE_MESSAGE = 'Ngày kết thúc không được trước ngày bắt đầu.';
+/** Shown on the date of a term that lies outside its year. */
+export const TERM_OUTSIDE_YEAR_MESSAGE = 'Kì học phải nằm trong khoảng ngày của năm học.';
+/** Shown on the date of a year that would leave one of its terms outside. */
+export const YEAR_TOO_SHORT_MESSAGE = 'Năm học phải bao trọn các kì học của nó.';
+/** A finished term is read-only for good (section 8.2). */
+export const TERM_REOPEN_MESSAGE = 'Kì học đã kết thúc không mở lại được.';
 
 const periodName = (what: string) =>
   z

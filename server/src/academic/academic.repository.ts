@@ -31,6 +31,8 @@ export interface AcademicRepository {
   updateYear(id: string, data: Partial<PeriodData>): Promise<AcademicYear>;
   deleteYear(id: string): Promise<void>;
 
+  /** Earliest start and latest end of the terms of a year; nulls when it has none. */
+  termSpan(academicYearId: string): Promise<{ startDate: Date | null; endDate: Date | null }>;
   /** Newest first. */
   listTerms(): Promise<TermWithYear[]>;
   findTerm(id: string): Promise<TermWithYear | null>;
@@ -79,6 +81,14 @@ export function createAcademicRepository(prisma: PrismaClient): AcademicReposito
       await prisma.academicYear.delete({ where: { id } });
     },
 
+    async termSpan(academicYearId) {
+      const span = await prisma.term.aggregate({
+        where: { academicYearId },
+        _min: { startDate: true },
+        _max: { endDate: true },
+      });
+      return { startDate: span._min.startDate, endDate: span._max.endDate };
+    },
     listTerms: () =>
       prisma.term.findMany({
         include: withYear,

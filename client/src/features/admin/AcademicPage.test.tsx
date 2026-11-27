@@ -232,3 +232,19 @@ describe('academic settings page (Q2, US-12)', () => {
     expect(await within(subjects).findByText('Công nghệ phần mềm')).toBeInTheDocument();
   });
 });
+
+describe('academic settings page: finished terms (Q2, US-12)', () => {
+  it('does not offer to reopen a finished term', async () => {
+    mockAcademic({ 'GET /api/admin/terms': [{ ...TERM, status: 'da_ket_thuc' }] });
+    renderApp('/qt/hoc-vu');
+    const click = userEvent.setup();
+    const terms = await section('Kì học');
+
+    await click.click(
+      await within(terms).findByRole('button', { name: 'Sửa Học kì 1 · 2026–2027' }),
+    );
+    const status = within(terms).getByLabelText('Trạng thái');
+    expect(status).toBeDisabled();
+    expect(status).toHaveAccessibleDescription('Kì học đã kết thúc không mở lại được.');
+  });
+});

@@ -1,5 +1,8 @@
 import {
   DATE_RANGE_MESSAGE,
+  TERM_OUTSIDE_YEAR_MESSAGE,
+  TERM_REOPEN_MESSAGE,
+  YEAR_TOO_SHORT_MESSAGE,
   academicYearSchema,
   publicConfigSchema,
   schoolSettingsSchema,
@@ -360,5 +363,82 @@ describe('US-12 · editing and removing', () => {
       expect(res.body.error.code).toBe('NOT_FOUND');
       await admin.delete(`/api/admin/${kind}/khong-co`).expect(404);
     }
+  });
+});
+
+describe('US-12 · a term lies inside its year', () => {
+  it('refuses a term that starts before or ends after its year', async () => {
+    const year = await createYear();
+    const early = await admin
+      .post('/api/admin/terms')
+      .send({ academicYearId: year.id, ...TERM, startDate: '2026-07-31' })
+      .expect(400);
+    expect(early.body.error.details).toEqual([
+      { path: 'startDate', message: TERM_OUTSIDE_YEAR_MESSAGE },
+    ]);
+    const late = await admin
+      .post('/api/admin/terms')
+      .send({ academicYearId: year.id, ...TERM, endDate: '2027-08-01' })
+      .expect(400);
+    expect(fieldsOf(late.body)).toEqual(['endDate']);
+    expect(await ctx.prisma.term.count()).toBe(0);
+  });
+
+  it('accepts a term that fills the whole year', async () => {
+    const year = await createYear();
+    await createTerm(year.id, { name: 'Cả năm', startDate: YEAR.startDate, endDate: YEAR.endDate });
+  });
+
+  it('checks a term that is moved out of its year', async () => {
+    const term = await createTerm((await createYear()).id);
+    const res = await admin
+      .patch(`/api/admin/terms/${term.id}`)
+      .send({ endDate: '2027-08-15' })
+      .expect(400);
+    expect(fieldsOf(res.body)).toEqual(['endDate']);
+  });
+
+  it('refuses to shrink a year so that one of its terms falls outside', async () => {
+    const year = await createYear();
+    await createTerm(year.id);
+    const res = await admin
+      .patch(`/api/admin/years/${year.id}`)
+      .send({ startDate: '2026-08-02' })
+      .expect(400);
+    expect(res.body.error.details).toEqual([
+      { path: 'startDate', message: YEAR_TOO_SHORT_MESSAGE },
+    ]);
+    const shorter = await admin
+      .patch(`/api/admin/years/${year.id}`)
+      .send({ endDate: '2027-01-16' })
+      .expect(400);
+    expect(fieldsOf(shorter.body)).toEqual(['endDate']);
+    // Shrinking around the terms is fine.
+    await admin.patch(`/api/admin/years/${year.id}`).send({ endDate: '2027-01-17' }).expect(200);
+  });
+});
+
+describe('US-12 · a finished term stays finished', () => {
+  it('refuses to reopen a finished term', async () => {
+    const term = await createTerm((await createYear()).id);
+    await admin.patch(`/api/admin/terms/${term.id}`).send({ status: 'da_ket_thuc' }).expect(200);
+
+    const res = await admin
+      .patch(`/api/admin/terms/${term.id}`)
+      .send({ status: 'dang_hoc' })
+      .expect(400);
+    expect(res.body.error.details).toEqual([{ path: 'status', message: TERM_REOPEN_MESSAGE }]);
+    expect((await ctx.prisma.term.findUniqueOrThrow({ where: { id: term.id } })).status).toBe(
+      'da_ket_thuc',
+    );
+  });
+
+  it('still lets the administrator correct the name of a finished term', async () => {
+    const term = await createTerm((await createYear()).id);
+    await admin.patch(`/api/admin/terms/${term.id}`).send({ status: 'da_ket_thuc' }).expect(200);
+    await admin
+      .patch(`/api/admin/terms/${term.id}`)
+      .send({ name: 'Học kì I', status: 'da_ket_thuc' })
+      .expect(200);
   });
 });

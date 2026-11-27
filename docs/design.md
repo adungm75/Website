@@ -540,7 +540,7 @@ Endpoint thêm ở Bản 2:
 | `GET /api/terms` | Mọi kì học (mới nhất trước), kèm tên năm học, cho bộ chọn kì học (US-12, US-13) | Đã đăng nhập |
 | `GET /api/subjects` | Mọi môn học (theo mã), cho bộ chọn môn của người dạy (US-12) | Người dạy, quản trị viên |
 
-Quy tắc chung của CRUD học vụ (US-12): ngày kết thúc trước ngày bắt đầu thì trả 400, `details` chỉ vào `endDate`. Khi sửa một phần, máy chủ so với ngày đang lưu. Trùng tên năm học, tên kì học trong cùng năm hoặc mã môn thì trả 409, `details` chỉ vào trường trùng. Xóa mục đang được dùng (năm học còn kì, kì có lớp, môn có lớp, câu hỏi hoặc đề) thì trả 409. Đổi loại trường hoặc tên trường thì ghi `NHAT_KY` (`school.update`, giá trị trước và sau) trong cùng transaction; lưu mà không đổi gì thì không ghi.
+Quy tắc chung của CRUD học vụ (US-12): ngày kết thúc trước ngày bắt đầu thì trả 400, `details` chỉ vào `endDate`. Khi sửa một phần, máy chủ so với ngày đang lưu. Trùng tên năm học, tên kì học trong cùng năm hoặc mã môn thì trả 409, `details` chỉ vào trường trùng. Xóa mục đang được dùng (năm học còn kì, kì có lớp, môn có lớp, câu hỏi hoặc đề) thì trả 409. Kì học phải nằm trong khoảng ngày của năm học: kì lọt ra ngoài thì trả 400 chỉ vào `startDate` hoặc `endDate`; thu hẹp năm học làm một kì lọt ra ngoài cũng trả 400. Kì `da_ket_thuc` không mở lại được (400, `details` chỉ vào `status`). Đổi loại trường hoặc tên trường thì ghi `NHAT_KY` (`school.update`, giá trị trước và sau) trong cùng transaction; lưu mà không đổi gì thì không ghi.
 
 Mọi `/api/auth/*` đi qua `server/src/auth/auth.gateway.ts` (chuẩn hóa định danh, đếm lần sai theo tài khoản, lỗi tiếng Việt); xem ADR 0006.
 

@@ -10,6 +10,7 @@ import type {
   TermStatus,
   UpdateSchoolInput,
 } from '@app/shared';
+import { TERM_REOPEN_MESSAGE } from '@app/shared';
 import {
   useMutation,
   useQuery,
@@ -81,10 +82,12 @@ function useSave<Field extends string>(send: () => Promise<unknown>, onDone: () 
 function SelectField({
   label,
   error,
+  hint,
   children,
   ...props
-}: React.ComponentProps<'select'> & { label: string; error?: string }) {
+}: React.ComponentProps<'select'> & { label: string; error?: string; hint?: string }) {
   const id = useId();
+  const describedBy = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ');
   return (
     <div className="flex flex-col gap-1.5">
       <label htmlFor={id} className="font-medium">
@@ -93,12 +96,17 @@ function SelectField({
       <select
         id={id}
         aria-invalid={error ? true : undefined}
-        aria-describedby={error ? `${id}-error` : undefined}
-        className="h-11 rounded-md border border-border-strong bg-surface px-3 text-base"
+        aria-describedby={describedBy || undefined}
+        className="h-11 rounded-md border border-border-strong bg-surface px-3 text-base disabled:opacity-60"
         {...props}
       >
         {children}
       </select>
+      {hint && (
+        <p id={`${id}-hint`} className="text-xs text-muted-foreground">
+          {hint}
+        </p>
+      )}
       {error && (
         <p id={`${id}-error`} className="text-[13px] text-danger-foreground">
           {error}
@@ -471,7 +479,15 @@ function TermForm({
       onCancel={onDone}
     >
       {item ? (
-        <SelectField label="Trạng thái" value={values.status} onChange={set('status')}>
+        <SelectField
+          label="Trạng thái"
+          value={values.status}
+          onChange={set('status')}
+          error={errors.status}
+          // A finished term is read-only for good (section 8.2).
+          disabled={item.status === 'da_ket_thuc'}
+          hint={item.status === 'da_ket_thuc' ? TERM_REOPEN_MESSAGE : undefined}
+        >
           {(['dang_hoc', 'da_ket_thuc'] as const).map((status) => (
             <option key={status} value={status}>
               {TERM_STATUS_LABELS[status]}

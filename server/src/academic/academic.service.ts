@@ -1,6 +1,9 @@
 import {
   DATE_RANGE_MESSAGE,
   DEFAULT_SYSTEM_NAME,
+  TERM_OUTSIDE_YEAR_MESSAGE,
+  TERM_REOPEN_MESSAGE,
+  YEAR_TOO_SHORT_MESSAGE,
   DEFAULT_TIMEZONE,
   type AcademicYear as AcademicYearDto,
   type CreateSubjectInput,
@@ -146,6 +149,15 @@ function toPeriod<T extends Partial<PeriodInput>>(
   };
 }
 
+/** A term may not start before or end after its year. */
+function checkInsideYear(
+  term: { startDate: Date; endDate: Date },
+  year: { startDate: Date; endDate: Date },
+): void {
+  if (term.startDate < year.startDate) throw invalidField('startDate', TERM_OUTSIDE_YEAR_MESSAGE);
+  if (term.endDate > year.endDate) throw invalidField('endDate', TERM_OUTSIDE_YEAR_MESSAGE);
+}
+
 const YEAR_DUPLICATE = { path: 'name', message: 'Đã có năm học tên này.' };
 const TERM_DUPLICATE = { path: 'name', message: 'Năm học này đã có kì học tên này.' };
 const SUBJECT_DUPLICATE = { path: 'code', message: 'Đã có môn học mã này.' };
@@ -216,6 +228,14 @@ export function createAcademicService(deps: {
     },
     async updateYear(id, input) {
       const data = toPeriod(input, await existingYear(id));
+      // The year must still cover every one of its terms.
+      const span = await repository.termSpan(id);
+      if (data.startDate && span.startDate && data.startDate > span.startDate) {
+        throw invalidField('startDate', YEAR_TOO_SHORT_MESSAGE);
+      }
+      if (data.endDate && span.endDate && data.endDate < span.endDate) {
+        throw invalidField('endDate', YEAR_TOO_SHORT_MESSAGE);
+      }
       return toYearDto(
         await guardWrite(() => repository.updateYear(id, data), {
           duplicate: YEAR_DUPLICATE,
@@ -236,6 +256,9 @@ export function createAcademicService(deps: {
     },
     async createTerm(input) {
       const data = toPeriod(input) as PeriodData & { academicYearId: string; status: TermStatus };
+      const year = await repository.findYear(input.academicYearId);
+      if (!year) throw invalidField('academicYearId', 'Năm học không tồn tại.');
+      checkInsideYear(data, year);
       return toTermDto(
         await guardWrite(() => repository.createTerm(data), {
           duplicate: TERM_DUPLICATE,
@@ -244,7 +267,18 @@ export function createAcademicService(deps: {
       );
     },
     async updateTerm(id, input) {
-      const data = toPeriod(input, await existingTerm(id));
+      const stored = await existingTerm(id);
+      if (stored.status === 'da_ket_thuc' && input.status === 'dang_hoc') {
+        throw invalidField('status', TERM_REOPEN_MESSAGE);
+      }
+      const data = toPeriod(input, stored);
+      checkInsideYear(
+        {
+          startDate: data.startDate ?? stored.startDate,
+          endDate: data.endDate ?? stored.endDate,
+        },
+        stored.academicYear,
+      );
       return toTermDto(
         await guardWrite(() => repository.updateTerm(id, data), {
           duplicate: TERM_DUPLICATE,
