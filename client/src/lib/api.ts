@@ -24,6 +24,8 @@ export interface ApiRequest {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   /** Sent as JSON. */
   body?: unknown;
+  /** Sent as is, with its own content type, instead of a JSON body (an uploaded file). */
+  file?: Blob;
   signal?: AbortSignal;
 }
 
@@ -32,15 +34,19 @@ export interface ApiRequest {
  * and Caddy in production, so the session cookie is always same-site.
  */
 export async function apiFetch<T>(path: string, request: ApiRequest = {}): Promise<T> {
-  const { method = 'GET', body, signal } = request;
+  const { method = 'GET', body, file, signal } = request;
 
   let response: Response;
   try {
     response = await fetch(`/api${path}`, {
       method,
       credentials: 'same-origin',
-      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      headers: file
+        ? { 'Content-Type': file.type || 'application/octet-stream' }
+        : body === undefined
+          ? undefined
+          : { 'Content-Type': 'application/json' },
+      body: file ?? (body === undefined ? undefined : JSON.stringify(body)),
       signal,
     });
   } catch (cause) {

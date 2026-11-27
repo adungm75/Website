@@ -12,6 +12,7 @@ import { useTerms } from '@/lib/school-config';
 import { termLabel, useSelectedTerm } from '@/lib/selected-term';
 import { lower } from '@/lib/terms';
 import { usePageTitle } from '@/lib/use-page-title';
+import { AddLearners } from './AddLearners';
 import { JoinCode } from './JoinCode';
 
 /** G2: one class with its join code and members. */
@@ -66,6 +67,8 @@ export function ClassDetailPage() {
         </p>
       </div>
 
+      {open && <AddLearners classId={row.id} />}
+
       <section aria-labelledby="members-heading" className="flex flex-col gap-2">
         <h2 id="members-heading" className="text-base font-semibold">
           Thành viên ({row.memberCount})
@@ -84,7 +87,17 @@ export function ClassDetailPage() {
                 className="flex flex-wrap items-center justify-between gap-2 px-4 py-3"
               >
                 <div className="min-w-0">
-                  <p className="font-medium">{member.name}</p>
+                  <p className="flex flex-wrap items-center gap-2 font-medium">
+                    {member.name}
+                    {member.pending && (
+                      <span
+                        title="Tạo từ danh sách lớp; người này chưa đăng nhập lần nào."
+                        className="rounded-full border border-chip-border bg-chip px-2 py-0.5 text-xs font-medium text-chip-foreground"
+                      >
+                        Chờ kích hoạt
+                      </span>
+                    )}
+                  </p>
                   <p className="text-[13px] break-all text-subtle">
                     {[member.email, member.code, member.homeClass].filter(Boolean).join(' · ') ||
                       '—'}

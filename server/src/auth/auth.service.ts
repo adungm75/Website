@@ -40,7 +40,62 @@ export interface AuthService {
   listUsers(query: UserQuery): Promise<AdminUserList>;
   /** Grants or withdraws the teacher role and records it in the audit log. */
   changeRole(actor: SessionUser, userId: string, role: ChangeRoleInput['role']): Promise<AdminUser>;
+
+  // Class lists (US-15). The classes module reaches NGUOI_DUNG only through these.
+  /** The accounts an e-mail address and a code belong to, if any. */
+  findRosterAccounts(lookup: {
+    email: string | null;
+    code: string | null;
+  }): Promise<{ byEmail: RosterAccount | null; byCode: RosterAccount | null }>;
+  /**
+   * Opens an account waiting for activation: no way to sign in yet. Its address counts as
+   * verified because the school provided it, so the first Google or Microsoft sign-in with that
+   * address takes it over; an e-mail sign-up still has to confirm the mailed code (ADR 0008).
+   * @returns the id of the new account.
+   */
+  createPendingLearner(person: RosterPerson): Promise<string>;
+  /**
+   * An account whose address was never verified belongs to nobody yet: it becomes a row waiting
+   * for activation with the name from the class list, and its unusable password goes.
+   */
+  adoptUnverifiedAccount(account: RosterAccount, person: RosterPerson): Promise<void>;
+  /** Fills code, birth date and home class where the account has none; never overwrites. */
+  completeRosterProfile(account: RosterAccount, person: RosterPerson): Promise<void>;
+  /** Learners whose home class is `homeClass`. */
+  learnerIdsInHomeClass(homeClass: string): Promise<string[]>;
+  /** Home classes that learners belong to, sorted. */
+  listHomeClasses(): Promise<string[]>;
 }
+
+/** What a class list needs to know about an existing account. */
+export interface RosterAccount {
+  id: string;
+  role: Role;
+  email: string | null;
+  emailVerified: boolean;
+  code: string | null;
+  birthDate: Date | null;
+  homeClass: string | null;
+}
+
+/** One person of a class list; `birthDate` is `YYYY-MM-DD`. */
+export interface RosterPerson {
+  name: string;
+  email: string | null;
+  code: string | null;
+  birthDate: string | null;
+  homeClass: string | null;
+}
+
+const toRosterAccount = (user: User): RosterAccount => ({
+  id: user.id,
+  role: user.role,
+  email: user.email,
+  emailVerified: user.emailVerified,
+  code: user.code,
+  birthDate: user.birthDate,
+  homeClass: user.homeClass,
+});
 
 /** A calendar day is stored as UTC midnight and travels as `YYYY-MM-DD`. */
 const toIsoDay = (date: Date) => date.toISOString().slice(0, 10);
@@ -261,6 +316,46 @@ export function createAuthService(deps: {
       });
       return toAdminUser(updated);
     },
+
+    async findRosterAccounts({ email, code }) {
+      const [byEmail, byCode] = await Promise.all([
+        email ? repository.findUserByEmail(email) : null,
+        code ? repository.findUserByCode(code) : null,
+      ]);
+      return {
+        byEmail: byEmail && toRosterAccount(byEmail),
+        byCode: byCode && toRosterAccount(byCode),
+      };
+    },
+
+    async createPendingLearner(person) {
+      const user = await repository.createPendingLearner({
+        name: person.name,
+        email: person.email,
+        emailVerified: person.email !== null,
+        code: person.code,
+        birthDate: person.birthDate ? fromIsoDay(person.birthDate) : null,
+        homeClass: person.homeClass,
+        createdAt: clock.now(),
+      });
+      return user.id;
+    },
+
+    async adoptUnverifiedAccount(account, person) {
+      await repository.resetToPending(account.id, person.name);
+    },
+
+    async completeRosterProfile(account, person) {
+      const changes = {
+        ...(!account.code && person.code && { code: person.code }),
+        ...(!account.birthDate && person.birthDate && { birthDate: fromIsoDay(person.birthDate) }),
+        ...(!account.homeClass && person.homeClass && { homeClass: person.homeClass }),
+      };
+      if (Object.keys(changes).length > 0) await repository.updateProfile(account.id, changes);
+    },
+
+    learnerIdsInHomeClass: (homeClass) => repository.learnerIdsInHomeClass(homeClass),
+    listHomeClasses: () => repository.listHomeClasses(),
   };
   return service;
 }

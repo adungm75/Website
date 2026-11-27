@@ -7,10 +7,11 @@ import {
 import { createAcademicRepository } from './academic/academic.repository';
 import { createAcademicService, type AcademicService } from './academic/academic.service';
 import { createAttemptLimiter } from './auth/attempt-limiter';
-import { createAuthGateway, type AuthGateway } from './auth/auth.gateway';
+import { CLAIM_TTL_SECONDS, createAuthGateway, type AuthGateway } from './auth/auth.gateway';
 import { createAuthRepository } from './auth/auth.repository';
 import { createAuthService, type AuthService } from './auth/auth.service';
 import { createAuth } from './auth/better-auth';
+import { createSignUpClaims, type SignUpClaims } from './auth/sign-up-claims';
 import { createClassesRepository } from './classes/classes.repository';
 import { createClassesService, type ClassesService } from './classes/classes.service';
 import { createAuditLog, type AuditLog } from './common/audit';
@@ -43,6 +44,7 @@ export interface Container extends BaseDeps {
   authGateway: AuthGateway;
   authz: Authz;
   classes: ClassesService;
+  signUpClaims: SignUpClaims;
 }
 
 /** Composition root: the only place where repositories and services are wired together. */
@@ -79,9 +81,11 @@ export function buildContainer(base: BaseDeps): Container {
     audit,
     limiter,
   });
+  const signUpClaims = createSignUpClaims({ clock, ttlMs: CLAIM_TTL_SECONDS * 1000 });
   const authGateway = createAuthGateway({
     auth: betterAuth,
     env,
+    claims: signUpClaims,
     limiter,
     repository: authRepository,
   });
@@ -90,6 +94,7 @@ export function buildContainer(base: BaseDeps): Container {
   const classes = createClassesService({
     repository: createClassesRepository(prisma),
     academic,
+    accounts: auth,
     clock,
     limiter: createAttemptLimiter({
       clock,
@@ -98,5 +103,17 @@ export function buildContainer(base: BaseDeps): Container {
     }),
   });
 
-  return { ...base, mailer, sms, system, academic, audit, auth, authGateway, authz, classes };
+  return {
+    ...base,
+    mailer,
+    sms,
+    system,
+    academic,
+    audit,
+    auth,
+    authGateway,
+    authz,
+    classes,
+    signUpClaims,
+  };
 }

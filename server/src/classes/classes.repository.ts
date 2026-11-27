@@ -27,6 +27,7 @@ export interface MemberRow {
     email: string | null;
     code: string | null;
     homeClass: string | null;
+    _count: { accounts: number };
   };
 }
 
@@ -54,8 +55,8 @@ export interface ClassesRepository {
   update(id: string, data: { name?: string; subjectId?: string }): Promise<ClassWithRefs>;
   delete(id: string): Promise<void>;
   isMember(classroomId: string, learnerId: string): Promise<boolean>;
-  /** Adds the learner unless already a member. */
-  addMember(classroomId: string, learnerId: string, addedAt: Date): Promise<void>;
+  /** Adds the learner unless already a member. @returns true when the learner was added. */
+  addMember(classroomId: string, learnerId: string, addedAt: Date): Promise<boolean>;
   /** @returns false when the learner was not a member. */
   removeMember(classroomId: string, learnerId: string): Promise<boolean>;
   /** Classes a learner belongs to, newest term first. */
@@ -79,7 +80,15 @@ export function createClassesRepository(prisma: PrismaClient): ClassesRepository
         select: {
           addedAt: true,
           learner: {
-            select: { id: true, name: true, email: true, code: true, homeClass: true },
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              code: true,
+              homeClass: true,
+              // No account to sign in with: a row from a class list nobody has claimed yet.
+              _count: { select: { accounts: true } },
+            },
           },
         },
         orderBy: [{ learner: { name: 'asc' } }, { learnerId: 'asc' }],
@@ -99,9 +108,11 @@ export function createClassesRepository(prisma: PrismaClient): ClassesRepository
     async addMember(classroomId, learnerId, addedAt) {
       try {
         await prisma.classroomMember.create({ data: { classroomId, learnerId, addedAt } });
+        return true;
       } catch (error) {
-        // Two joins at the same time: the other one already added the learner.
+        // Already a member, possibly added a moment ago by a request running at the same time.
         if (prismaErrorCode(error) !== 'P2002') throw error;
+        return false;
       }
     },
     async removeMember(classroomId, learnerId) {

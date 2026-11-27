@@ -60,6 +60,8 @@ export const classMemberSchema = z.object({
   code: z.string().nullable(),
   homeClass: z.string().nullable(),
   addedAt: z.iso.datetime(),
+  /** Created from a class list; nobody has signed in to it yet. */
+  pending: z.boolean(),
 });
 export type ClassMember = z.infer<typeof classMemberSchema>;
 
@@ -79,3 +81,41 @@ export const learnerClassSchema = z.object({
   teacherName: z.string(),
 });
 export type LearnerClass = z.infer<typeof learnerClassSchema>;
+
+/** Rows of a class list read at most; a class is far smaller, a whole school is not. */
+export const MAX_ROSTER_ROWS = 1000;
+/** Largest class list file accepted, in bytes. */
+export const MAX_ROSTER_FILE_BYTES = 2 * 1024 * 1024;
+export const XLSX_CONTENT_TYPE =
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+/** A row of the file that was not imported, numbered as Excel numbers it. */
+export const rosterRowErrorSchema = z.object({ row: z.number().int(), message: z.string() });
+export type RosterRowError = z.infer<typeof rosterRowErrorSchema>;
+
+/** `POST /api/classes/:id/members/import`: what happened to the rows of the file. */
+export const rosterImportResultSchema = z.object({
+  /** Existing accounts that joined the class. */
+  added: z.number().int(),
+  /** Accounts waiting for activation, created for people who have none yet. */
+  created: z.number().int(),
+  alreadyMembers: z.number().int(),
+  errors: z.array(rosterRowErrorSchema),
+});
+export type RosterImportResult = z.infer<typeof rosterImportResultSchema>;
+
+/** `POST /api/classes/:id/members/home-class` */
+export const addHomeClassSchema = z.object({
+  homeClass: z
+    .string()
+    .trim()
+    .min(1, 'Vui lòng nhập lớp gốc.')
+    .max(50, 'Lớp gốc dài tối đa 50 ký tự.'),
+});
+export type AddHomeClassInput = z.input<typeof addHomeClassSchema>;
+
+export const homeClassResultSchema = z.object({
+  added: z.number().int(),
+  alreadyMembers: z.number().int(),
+});
+export type HomeClassResult = z.infer<typeof homeClassResultSchema>;

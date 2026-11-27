@@ -4,17 +4,23 @@ import {
   type ClassDetail,
   type ClassSummary,
   type CreateClassInput,
+  type HomeClassResult,
+  type RosterImportResult,
+  type RosterRowError,
   type LearnerClass,
   type UpdateClassInput,
 } from '@app/shared';
 import { randomInt } from 'node:crypto';
 import type { AcademicService } from '../academic/academic.service';
 import type { AttemptLimiter } from '../auth/attempt-limiter';
+import type { AuthService } from '../auth/auth.service';
 import type { SessionUser } from '../common/authz';
 import type { Clock } from '../common/clock';
 import { AppError } from '../common/errors';
 import { prismaErrorCode } from '../common/prisma';
 import type { ClassesRepository, ClassWithRefs, ClassWithTerm } from './classes.repository';
+import { readRoster } from './roster-reader';
+import { readFirstSheet } from './workbook';
 
 type Actor = Pick<SessionUser, 'id' | 'role'>;
 
@@ -29,7 +35,23 @@ export interface ClassesService {
   /** A learner joins with the class's code; joining twice changes nothing. */
   join(actor: Actor, code: string): Promise<LearnerClass>;
   listMyClasses(actor: Actor): Promise<LearnerClass[]>;
+  /** Adds the people of an `.xlsx` class list; rows with mistakes are reported, not imported. */
+  importMembers(actor: Actor, id: string, file: Buffer): Promise<RosterImportResult>;
+  /** Adds every learner of a home class such as 10A1. */
+  addHomeClass(actor: Actor, id: string, homeClass: string): Promise<HomeClassResult>;
+  listHomeClasses(): Promise<string[]>;
 }
+
+/** The accounts side of class lists; implemented by the auth module, owner of NGUOI_DUNG. */
+export type RosterAccounts = Pick<
+  AuthService,
+  | 'findRosterAccounts'
+  | 'createPendingLearner'
+  | 'adoptUnverifiedAccount'
+  | 'completeRosterProfile'
+  | 'learnerIdsInHomeClass'
+  | 'listHomeClasses'
+>;
 
 /** Eight characters from 32: about 10^12 codes, so guessing one is hopeless. */
 export function randomJoinCode(): string {
@@ -76,9 +98,16 @@ export function createClassesService(deps: {
   clock: Clock;
   /** Counts wrong join codes per learner. */
   limiter: AttemptLimiter;
+  accounts: RosterAccounts;
   newJoinCode?: () => string;
 }): ClassesService {
-  const { repository, academic, clock, limiter, newJoinCode = randomJoinCode } = deps;
+  const { repository, academic, clock, limiter, accounts, newJoinCode = randomJoinCode } = deps;
+
+  /** Today at the school, `YYYY-MM-DD`: no one on a class list is born after it. */
+  async function today(): Promise<string> {
+    const { timezone } = await academic.getSchoolSettings();
+    return new Intl.DateTimeFormat('en-CA', { timeZone: timezone }).format(clock.now());
+  }
 
   /** The class, if the actor teaches it (administrators may open every class). */
   async function ownedClass(actor: Actor, id: string): Promise<ClassWithRefs> {
@@ -101,9 +130,10 @@ export function createClassesService(deps: {
       const members = await repository.listMembers(id);
       return {
         ...toSummary(row),
-        members: members.map(({ learner, addedAt }) => ({
+        members: members.map(({ learner: { _count, ...learner }, addedAt }) => ({
           ...learner,
           addedAt: addedAt.toISOString(),
+          pending: _count.accounts === 0,
         })),
       };
     },
@@ -211,5 +241,80 @@ export function createClassesService(deps: {
     async listMyClasses(actor) {
       return (await repository.listForLearner(actor.id)).map(toLearnerClass);
     },
+
+    async importMembers(actor, id, file) {
+      const row = await ownedClass(actor, id);
+      await academic.assertTermOpen(row.termId);
+      const roster = readRoster(await readFirstSheet(file), { today: await today() });
+      if (!roster.ok) throw new AppError(400, 'VALIDATION_ERROR', roster.message);
+
+      const result = { added: 0, created: 0, alreadyMembers: 0 };
+      const errors: RosterRowError[] = [...roster.errors];
+      for (const person of roster.rows) {
+        try {
+          const { byEmail, byCode } = await accounts.findRosterAccounts(person);
+          if (byEmail && byCode && byEmail.id !== byCode.id) {
+            errors.push({ row: person.row, message: 'Email và mã thuộc hai tài khoản khác nhau.' });
+            continue;
+          }
+          const account = byEmail ?? byCode;
+          if (!account) {
+            const learnerId = await accounts.createPendingLearner(person);
+            await repository.addMember(id, learnerId, clock.now());
+            result.created++;
+            continue;
+          }
+          if (account.role !== 'nguoi_hoc') {
+            errors.push({
+              row: person.row,
+              message: 'Email hoặc mã này không phải của tài khoản người học.',
+            });
+            continue;
+          }
+          // Found by code only, but the file names another address: probably the wrong person.
+          if (!byEmail && person.email && account.email && account.email !== person.email) {
+            errors.push({
+              row: person.row,
+              message: 'Mã này thuộc một tài khoản có email khác với email trong file.',
+            });
+            continue;
+          }
+          // Only an address the school itself lists may become a verified one (ADR 0008).
+          const adopted = byEmail !== null && !byEmail.emailVerified;
+          if (adopted) await accounts.adoptUnverifiedAccount(account, person);
+          await accounts.completeRosterProfile(account, person);
+          const isNew = await repository.addMember(id, account.id, clock.now());
+          if (!isNew) result.alreadyMembers++;
+          else if (adopted) result.created++;
+          else result.added++;
+        } catch (error) {
+          // Another request took the address or the code between our lookup and our write.
+          if (prismaErrorCode(error) !== 'P2002') throw error;
+          errors.push({ row: person.row, message: 'Email hoặc mã vừa được tài khoản khác dùng.' });
+        }
+      }
+      return { ...result, errors: errors.sort((a, b) => a.row - b.row) };
+    },
+
+    async addHomeClass(actor, id, homeClass) {
+      const row = await ownedClass(actor, id);
+      await academic.assertTermOpen(row.termId);
+      const learnerIds = await accounts.learnerIdsInHomeClass(homeClass);
+      if (learnerIds.length === 0) {
+        throw new AppError(
+          404,
+          'NOT_FOUND',
+          `Không có người học nào thuộc lớp gốc "${homeClass}".`,
+        );
+      }
+      const result = { added: 0, alreadyMembers: 0 };
+      for (const learnerId of learnerIds) {
+        if (await repository.addMember(id, learnerId, clock.now())) result.added++;
+        else result.alreadyMembers++;
+      }
+      return result;
+    },
+
+    listHomeClasses: () => accounts.listHomeClasses(),
   };
 }

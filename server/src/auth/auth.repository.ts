@@ -32,8 +32,27 @@ export interface AuthRepository {
   setCredentialPassword(userId: string, passwordHash: string): Promise<void>;
   updateProfile(
     userId: string,
-    data: { name?: string; birthDate?: Date; code?: string | null },
+    data: { name?: string; birthDate?: Date; code?: string | null; homeClass?: string },
   ): Promise<User>;
+  /** A learner row from a class list, with no linked account. */
+  createPendingLearner(data: {
+    name: string;
+    email: string | null;
+    emailVerified: boolean;
+    code: string | null;
+    birthDate: Date | null;
+    homeClass: string | null;
+    createdAt: Date;
+  }): Promise<User>;
+  /** Removes the password sign-in of a user, if any. */
+  deleteCredential(userId: string): Promise<void>;
+  /**
+   * Turns an account that was never verified into a row waiting for activation: its unusable
+   * password and sessions go, the name and a verified address come from the class list.
+   */
+  resetToPending(userId: string, name: string): Promise<void>;
+  learnerIdsInHomeClass(homeClass: string): Promise<string[]>;
+  listHomeClasses(): Promise<string[]>;
   setRole(userId: string, role: Role, db?: Pick<Prisma.TransactionClient, 'user'>): Promise<User>;
   /** Removes a user with its sessions and linked accounts. */
   deleteUser(userId: string): Promise<void>;
@@ -72,6 +91,38 @@ export function createAuthRepository(prisma: PrismaClient): AuthRepository {
     },
 
     updateProfile: (userId, data) => prisma.user.update({ where: { id: userId }, data }),
+
+    createPendingLearner: (data) => prisma.user.create({ data: { ...data, role: 'nguoi_hoc' } }),
+
+    async deleteCredential(userId) {
+      await prisma.account.deleteMany({ where: { userId, providerId: 'credential' } });
+    },
+
+    async resetToPending(userId, name) {
+      await prisma.$transaction([
+        prisma.account.deleteMany({ where: { userId } }),
+        prisma.session.deleteMany({ where: { userId } }),
+        prisma.user.update({ where: { id: userId }, data: { name, emailVerified: true } }),
+      ]);
+    },
+
+    async learnerIdsInHomeClass(homeClass) {
+      const users = await prisma.user.findMany({
+        where: { role: 'nguoi_hoc', homeClass },
+        select: { id: true },
+      });
+      return users.map((user) => user.id);
+    },
+
+    async listHomeClasses() {
+      const rows = await prisma.user.findMany({
+        where: { role: 'nguoi_hoc', homeClass: { not: null } },
+        distinct: ['homeClass'],
+        select: { homeClass: true },
+        orderBy: { homeClass: 'asc' },
+      });
+      return rows.map((row) => row.homeClass!);
+    },
 
     setRole: (userId, role, db = prisma) =>
       db.user.update({ where: { id: userId }, data: { role } }),

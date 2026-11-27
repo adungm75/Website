@@ -1,11 +1,14 @@
 import {
+  addHomeClassSchema,
+  MAX_ROSTER_FILE_BYTES,
   classQuerySchema,
   createClassSchema,
   joinClassSchema,
   updateClassSchema,
 } from '@app/shared';
-import { Router } from 'express';
+import express, { Router } from 'express';
 import { currentUser, type Authz } from '../common/authz';
+import { AppError } from '../common/errors';
 import type { ClassesService } from './classes.service';
 
 export function createClassesRouter(deps: { service: ClassesService; authz: Authz }): Router {
@@ -46,6 +49,26 @@ export function createClassesRouter(deps: { service: ClassesService; authz: Auth
   router.delete('/classes/:id/members/:userId', ...staff, async (req, res) => {
     await service.removeMember(currentUser(res), String(req.params.id), String(req.params.userId));
     res.status(204).end();
+  });
+
+  // The class list travels as the raw bytes of the .xlsx file: no multipart parser needed.
+  router.post(
+    '/classes/:id/members/import',
+    ...staff,
+    express.raw({ type: () => true, limit: MAX_ROSTER_FILE_BYTES }),
+    async (req, res) => {
+      if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
+        throw new AppError(400, 'VALIDATION_ERROR', 'Vui lòng chọn file danh sách.');
+      }
+      res.json(await service.importMembers(currentUser(res), String(req.params.id), req.body));
+    },
+  );
+  router.post('/classes/:id/members/home-class', ...staff, async (req, res) => {
+    const { homeClass } = addHomeClassSchema.parse(req.body);
+    res.json(await service.addHomeClass(currentUser(res), String(req.params.id), homeClass));
+  });
+  router.get('/home-classes', ...staff, async (_req, res) => {
+    res.json(await service.listHomeClasses());
   });
 
   return router;

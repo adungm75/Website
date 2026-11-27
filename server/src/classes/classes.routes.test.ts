@@ -94,6 +94,7 @@ describe('US-14 · creating a class', () => {
       repository: createClassesRepository(ctx.prisma),
       academic: ctx.container.academic,
       clock: ctx.clock,
+      accounts: ctx.container.auth,
       limiter: {
         check: () => ({ blocked: false }),
         hold: () => () => {},
@@ -226,6 +227,7 @@ describe('US-14 · joining with the code', () => {
         code: null,
         homeClass: null,
         addedAt: ctx.clock.now().toISOString(),
+        pending: false,
       },
     ]);
   });

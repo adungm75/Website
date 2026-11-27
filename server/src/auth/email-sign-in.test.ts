@@ -91,9 +91,10 @@ describe('US-05 · sign up with e-mail and password', () => {
   it('lets a later sign-up replace the password of an account that was never verified', async () => {
     // Someone else typed this address first and could not confirm it.
     await signUp({ ...AN, name: 'Người lạ', password: 'Matkhau@nguoila1' });
-    // The real owner signs up and confirms the code from the mailbox.
-    await signUp(AN).expect(200);
-    await browser(app)
+    // The real owner signs up and confirms the code from the mailbox, in the same browser.
+    const owner = browser(app);
+    await owner.post('/api/auth/sign-up/email').send(AN).expect(200);
+    await owner
       .post('/api/auth/email-otp/verify-email')
       .send({ email: AN.email, otp: lastCode(ctx.mail) })
       .expect(200);
@@ -103,6 +104,75 @@ describe('US-05 · sign up with e-mail and password', () => {
     await signIn(AN.email, 'Matkhau@nguoila1').expect(401);
     const user = await ctx.prisma.user.findUniqueOrThrow({ where: { email: AN.email } });
     expect(user.name).toBe(AN.name);
+  });
+
+  it("never lets a sign-up made after the owner's put its password on the account", async () => {
+    // The owner signs up first; someone who knows the address signs up right after, which mails
+    // the owner a fresh code.
+    const owner = browser(app);
+    await owner.post('/api/auth/sign-up/email').send(AN).expect(200);
+    await signUp({ ...AN, name: 'Người lạ', password: 'Matkhau@nguoila1' }).expect(200);
+    // Nothing of the second sign-up reaches the account before a code is confirmed.
+    expect((await ctx.prisma.user.findUniqueOrThrow({ where: { email: AN.email } })).name).toBe(
+      AN.name,
+    );
+
+    await owner
+      .post('/api/auth/email-otp/verify-email')
+      .send({ email: AN.email, otp: lastCode(ctx.mail) })
+      .expect(200);
+    await signIn(AN.email, AN.password).expect(200);
+    await signIn(AN.email, 'Matkhau@nguoila1').expect(401);
+  });
+
+  it('keeps no password nobody can vouch for once every sign-up has expired', async () => {
+    // Someone signs up first with the owner's address; the row gets that person's password.
+    await signUp({ ...AN, name: 'Người lạ', password: 'Matkhau@nguoila1' }).expect(200);
+    const owner = browser(app);
+    await owner.post('/api/auth/sign-up/email').send(AN).expect(200);
+    // The owner reads the mail a day later and asks for a fresh code.
+    ctx.clock.advance(25 * 60 * 60 * 1000);
+    await owner
+      .post('/api/auth/email-otp/send-verification-otp')
+      .send({ email: AN.email, type: 'email-verification' })
+      .expect(200);
+    await owner
+      .post('/api/auth/email-otp/verify-email')
+      .send({ email: AN.email, otp: lastCode(ctx.mail) })
+      .expect(200);
+
+    await owner.get('/api/me').expect(200);
+    await signIn(AN.email, 'Matkhau@nguoila1').expect(401);
+  });
+
+  it('keeps the password when a fresh code is asked for the same day', async () => {
+    const owner = browser(app);
+    await owner.post('/api/auth/sign-up/email').send(AN).expect(200);
+    ctx.clock.advance(60 * 60 * 1000);
+    await owner
+      .post('/api/auth/email-otp/send-verification-otp')
+      .send({ email: AN.email, type: 'email-verification' })
+      .expect(200);
+    await owner
+      .post('/api/auth/email-otp/verify-email')
+      .send({ email: AN.email, otp: lastCode(ctx.mail) })
+      .expect(200);
+    await signIn(AN.email, AN.password).expect(200);
+  });
+
+  it('keeps no contested password when the code is confirmed in another browser', async () => {
+    await signUp({ ...AN, name: 'Người lạ', password: 'Matkhau@nguoila1' }).expect(200);
+    await signUp(AN).expect(200);
+    const elsewhere = browser(app);
+    await elsewhere
+      .post('/api/auth/email-otp/verify-email')
+      .send({ email: AN.email, otp: lastCode(ctx.mail) })
+      .expect(200);
+
+    // Signed in by the code; neither password opens the account.
+    await elsewhere.get('/api/me').expect(200);
+    await signIn(AN.email, AN.password).expect(401);
+    await signIn(AN.email, 'Matkhau@nguoila1').expect(401);
   });
 });
 

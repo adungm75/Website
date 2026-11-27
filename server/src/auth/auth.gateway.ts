@@ -1,9 +1,11 @@
 import { emailSignUpSchema, normalizePhoneNumber } from '@app/shared';
+import { createHash, randomBytes } from 'node:crypto';
 import type { Env } from '../common/env';
 import { AppError } from '../common/errors';
 import { attemptKey, lockedError, tooManySendsError, type AttemptLimiter } from './attempt-limiter';
 import { isWrongCode, translateAuthError } from './auth-errors';
 import type { AuthRepository } from './auth.repository';
+import type { SignUpClaims } from './sign-up-claims';
 import type { Auth } from './better-auth';
 
 export interface AuthGatewayRequest {
@@ -54,13 +56,32 @@ const RULES: Record<string, PathRule> = {
 
 const json = (body: unknown) => Response.json(body);
 
+/** Ties a sign-up to the browser that made it, until its mailed code comes back. */
+const CLAIM_COOKIE = 'signup_claim';
+/**
+ * How long a sign-up waits for its code. Longer than one mailed code, so asking for a fresh
+ * code keeps the password; once it has passed, the sign-up has to be made again.
+ */
+export const CLAIM_TTL_SECONDS = 24 * 60 * 60;
+const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
+
+function cookieValue(headers: Headers, name: string): string | undefined {
+  for (const part of (headers.get('cookie') ?? '').split(';')) {
+    const [key, ...rest] = part.trim().split('=');
+    if (key === name) return rest.join('=');
+  }
+  return undefined;
+}
+
 export function createAuthGateway(deps: {
   auth: Auth;
   env: Pick<Env, 'APP_URL'>;
   limiter: AttemptLimiter;
+  claims: SignUpClaims;
   repository: AuthRepository;
 }): AuthGateway {
-  const { auth, limiter, repository } = deps;
+  const { auth, limiter, claims, repository } = deps;
+  const secureCookie = deps.env.APP_URL.startsWith('https:');
 
   /** Replaces the identifier in the body by its normal form and returns it. */
   function normalise(rule: PathRule, body: Record<string, unknown>): string | undefined {
@@ -105,26 +126,78 @@ export function createAuthGateway(deps: {
   }
 
   /**
-   * Sign-up answers `{ status: true }` whatever happens to the address, and an account that
-   * was never verified does not belong to anyone yet: a later sign-up takes it over with its
-   * own name and password. Otherwise whoever typed an address first could keep a password on
-   * the account its real owner later confirms.
+   * Sign-up answers `{ status: true }` whatever happens to the address. An account nobody owns
+   * yet (never verified, or a class-list row with no way to sign in) is left untouched: the new
+   * name and password wait as a claim tied to this browser and are applied only when the code
+   * mailed to the address comes back (ADR 0008). Whoever only knows an address can neither put
+   * a password on someone else's account nor spoil a class-list row.
    */
   async function signUpWithEmail(request: AuthGatewayRequest): Promise<Response> {
     const input = emailSignUpSchema.parse(request.body);
     countSend(input.email);
     const existing = await repository.findUserByEmail(input.email);
-    if (existing && !existing.emailVerified) {
-      const { password } = await auth.$context;
-      await repository.setCredentialPassword(existing.id, await password.hash(input.password));
-      await repository.updateProfile(existing.id, { name: input.name });
+    const pending =
+      existing?.emailVerified === true && (await repository.listAccounts(existing.id)).length === 0;
+    if (existing?.emailVerified && !pending) {
+      await unwrap(await forward(request, input)); // already owned: the library stays silent
+      return json({ status: true });
+    }
+
+    const token = randomBytes(32).toString('base64url');
+    const { password } = await auth.$context;
+    claims.save(input.email, {
+      tokenHash: sha256(token),
+      passwordHash: await password.hash(input.password),
+      name: input.name,
+      keepName: pending,
+    });
+    if (existing) {
       await auth.api.sendVerificationOTP({
         body: { email: input.email, type: 'email-verification' },
       });
     } else {
       await unwrap(await forward(request, input));
     }
-    return json({ status: true });
+    const cookie = [
+      `${CLAIM_COOKIE}=${token}`,
+      'Path=/api/auth',
+      `Max-Age=${CLAIM_TTL_SECONDS}`,
+      'HttpOnly',
+      'SameSite=Lax',
+      ...(secureCookie ? ['Secure'] : []),
+    ].join('; ');
+    return Response.json({ status: true }, { headers: { 'Set-Cookie': cookie } });
+  }
+
+  /** True when nobody owns the account yet: never verified, or a class-list row (ADR 0008). */
+  async function isUnowned(email: string): Promise<boolean> {
+    const user = await repository.findUserByEmail(email);
+    if (!user) return false;
+    if (!user.emailVerified) return true;
+    return (await repository.listAccounts(user.id)).length === 0;
+  }
+
+  /**
+   * After the mailed code confirmed an account nobody owned: its password is the one of a
+   * sign-up claim, or none. The browser that signed up gets its own; a single claim means no
+   * contest (the code was read on another device). Otherwise, also when every claim has expired,
+   * nobody can tell whose the stored password is, so it goes; the person is signed in by the
+   * code and can set a password later.
+   */
+  async function settleClaims(email: string, headers: Headers, unowned: boolean): Promise<void> {
+    const waiting = claims.take(email);
+    if (!unowned) return;
+    const user = await repository.findUserByEmail(email);
+    if (!user) return;
+    const token = cookieValue(headers, CLAIM_COOKIE);
+    const mine = token ? waiting.find((claim) => claim.tokenHash === sha256(token)) : undefined;
+    const chosen = mine ?? (waiting.length === 1 ? waiting[0] : undefined);
+    if (!chosen) {
+      await repository.deleteCredential(user.id);
+      return;
+    }
+    await repository.setCredentialPassword(user.id, chosen.passwordHash);
+    if (!chosen.keepName) await repository.updateProfile(user.id, { name: chosen.name });
   }
 
   /** Resets the count after a success and adds a failure when the answer was a wrong secret. */
@@ -164,6 +237,10 @@ export function createAuthGateway(deps: {
         const state = limiter.check(key);
         if (state.blocked) throw lockedError(state.retryAfterMs);
       }
+      const verifying = path === '/email-otp/verify-email' && identifier !== undefined;
+      // Read before the library marks the address verified.
+      const unowned = verifying ? await isUnowned(identifier) : false;
+
       const release = key ? limiter.hold(key) : undefined;
 
       let response: Response;
@@ -173,6 +250,7 @@ export function createAuthGateway(deps: {
       } finally {
         release?.();
       }
+      if (verifying && response.ok) await settleClaims(identifier, request.headers, unowned);
       return unwrap(response);
     },
   };

@@ -64,6 +64,7 @@ export function createTestContext(envOverrides: Record<string, string> = {}): Te
       await resetDatabase(prisma);
       mail.length = 0;
       sms.length = 0;
+      container.signUpClaims.clear();
       // Failed sign-in attempts are remembered per e-mail address or phone number; moving past
       // the window keeps one test's wrong passwords from locking out the next test.
       clock.advance(FAILED_ATTEMPT_WINDOW_MINUTES * 60_000);

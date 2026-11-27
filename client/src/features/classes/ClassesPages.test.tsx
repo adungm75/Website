@@ -43,6 +43,7 @@ const DETAIL: ClassDetail = {
       code: '2310001',
       homeClass: '23KTMT2',
       addedAt: '2026-11-16T03:00:00.000Z',
+      pending: false,
     },
   ],
 };
@@ -225,5 +226,77 @@ describe('my classes (H2, US-14)', () => {
     expect(await screen.findByLabelText('Mã tham gia')).toHaveAccessibleDescription(
       /Mã tham gia không đúng/,
     );
+  });
+});
+
+describe('adding learners on the class page (G2, US-15)', () => {
+  it('uploads a class list and lists the rows that were not imported', async () => {
+    const api = mockApi({
+      'GET /api/me': TEACHER,
+      'GET /api/terms': [TERM],
+      'GET /api/classes/c1': DETAIL,
+      'GET /api/home-classes': ['23KTMT2'],
+      'POST /api/classes/c1/members/import': {
+        added: 2,
+        created: 1,
+        alreadyMembers: 0,
+        errors: [{ row: 3, message: 'Thiếu họ tên.' }],
+      },
+    });
+    renderApp('/gv/lop/c1');
+    const click = userEvent.setup();
+
+    const file = new File(['xlsx'], 'danh-sach.xlsx', {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+    await click.upload(await screen.findByLabelText('File danh sách (.xlsx)'), file);
+    await click.click(screen.getByRole('button', { name: 'Tải lên' }));
+
+    expect(
+      await screen.findByText('Đã thêm 3 sinh viên, trong đó 1 tài khoản chờ kích hoạt.'),
+    ).toBeInTheDocument();
+    const skipped = screen.getByRole('list', { name: 'Các hàng chưa nhập' });
+    expect(within(skipped).getByText('Hàng 3: Thiếu họ tên.')).toBeInTheDocument();
+    const call = api.callsTo('POST /api/classes/c1/members/import')[0];
+    expect(call).toBeDefined();
+  });
+
+  it('adds a whole home class', async () => {
+    const api = mockApi({
+      'GET /api/me': TEACHER,
+      'GET /api/terms': [TERM],
+      'GET /api/classes/c1': DETAIL,
+      'GET /api/home-classes': ['23KTMT2'],
+      'POST /api/classes/c1/members/home-class': { added: 11, alreadyMembers: 1 },
+    });
+    renderApp('/gv/lop/c1');
+    const click = userEvent.setup();
+
+    await click.type(await screen.findByLabelText('Lớp sinh hoạt'), '23KTMT2');
+    await click.click(screen.getByRole('button', { name: 'Thêm cả lớp' }));
+
+    await waitFor(() =>
+      expect(api.callsTo('POST /api/classes/c1/members/home-class')[0]?.body).toEqual({
+        homeClass: '23KTMT2',
+      }),
+    );
+    expect(
+      await screen.findByText('Đã thêm 11 sinh viên; 1 người đã có trong lớp.'),
+    ).toBeInTheDocument();
+  });
+
+  it('marks members whose account waits for activation', async () => {
+    mockApi({
+      'GET /api/me': TEACHER,
+      'GET /api/terms': [TERM],
+      'GET /api/home-classes': [],
+      'GET /api/classes/c1': {
+        ...DETAIL,
+        members: [{ ...DETAIL.members[0]!, pending: true }],
+      },
+    });
+    renderApp('/gv/lop/c1');
+    const member = (await screen.findByText('Nguyễn Văn An')).closest('li')!;
+    expect(within(member).getByText('Chờ kích hoạt')).toBeInTheDocument();
   });
 });
