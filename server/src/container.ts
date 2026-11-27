@@ -1,4 +1,5 @@
 import {
+  QuestionValidator,
   FAILED_ATTEMPT_WINDOW_MINUTES,
   FAILED_JOIN_WINDOW_MINUTES,
   MAX_FAILED_ATTEMPTS,
@@ -24,6 +25,9 @@ import type { Logger } from './common/logger';
 import type { PrismaClient } from './common/prisma';
 import { createMailer, type Mailer } from './notify/mailer';
 import { createSmsSender, type SmsSender } from './notify/sms';
+import { AnswerScrambler } from './questions/answer-scrambler';
+import { PrismaQuestionsRepository } from './questions/questions.repository';
+import { QuestionsService } from './questions/questions.service';
 import { PrismaSystemRepository } from './system/system.repository';
 import { SystemService } from './system/system.service';
 
@@ -46,6 +50,7 @@ export interface Container extends BaseDeps {
   authGateway: AuthGateway;
   authz: Authz;
   classes: ClassesService;
+  questions: QuestionsService;
   signUpClaims: SignUpClaims;
 }
 
@@ -89,6 +94,14 @@ export function buildContainer(base: BaseDeps): Container {
     new RandomJoinCodeGenerator(),
   );
 
+  const questions = new QuestionsService(
+    new PrismaQuestionsRepository(prisma),
+    audit,
+    clock,
+    new QuestionValidator(),
+    new AnswerScrambler(),
+  );
+
   return {
     ...base,
     mailer,
@@ -100,6 +113,7 @@ export function buildContainer(base: BaseDeps): Container {
     authGateway,
     authz,
     classes,
+    questions,
     signUpClaims,
   };
 }

@@ -11,6 +11,7 @@ import { SignUpPage } from '@/features/auth/SignUpPage';
 import { ClassDetailPage } from '@/features/classes/ClassDetailPage';
 import { ClassesPage } from '@/features/classes/ClassesPage';
 import { MyClassesPage } from '@/features/classes/MyClassesPage';
+import { QuestionsPage } from '@/features/questions/QuestionsPage';
 import { GuestOnly, RequireAuth, RoleShell } from './guards';
 import { ExamLayout } from './layouts/ExamLayout';
 import { LearnerLayout } from './layouts/LearnerLayout';
@@ -39,6 +40,7 @@ const PAGES: Record<string, ReactElement> = {
   '/gv/lop': <ClassesPage />,
   '/gv/lop/:id': <ClassDetailPage />,
   '/lop': <MyClassesPage />,
+  '/gv/cau-hoi': <QuestionsPage />,
 };
 
 function screenRoutes(area: ScreenArea): RouteObject[] {

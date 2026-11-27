@@ -1,13 +1,13 @@
 import { normalizeStem, questionDraftSchema, type QuestionDraft } from './question.schema';
 
 /** Where a question was in the original text: a line (pasted text, Word) or a row (Excel). */
-export interface QuestionSource {
+export interface QuestionOrigin {
   line?: number;
   row?: number;
 }
 
 /** One broken rule of one question, numbered from 1 as the teacher counts them. */
-export interface QuestionError extends QuestionSource {
+export interface QuestionError extends QuestionOrigin {
   question: number;
   /** Dotted path of the field, for example `correct` or `options.0.text`. */
   field: string;
@@ -64,7 +64,7 @@ function fieldName(field: string): string {
  */
 export class QuestionValidator {
   /** @param sources the line or row of each question in its original text, if known. */
-  validate(drafts: readonly unknown[], sources: readonly QuestionSource[] = []): ValidationResult {
+  validate(drafts: readonly unknown[], sources: readonly QuestionOrigin[] = []): ValidationResult {
     const questions: QuestionDraft[] = [];
     const errors: QuestionError[] = [];
     drafts.forEach((draft, index) => {

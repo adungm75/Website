@@ -310,6 +310,9 @@ model Question {
   id            String         @id @default(cuid())
   subjectId     String         @map("mon_hoc_id")
   type          QuestionType   @map("loai")
+  /// Copy of `noi_dung.stem` for searching: the table collation (utf8mb4_unicode_ci) makes
+  /// LIKE ignore case and accents, which a JSON value cannot.
+  stem          String         @map("de_bai") @db.Text
   content       Json           @map("noi_dung")
   answerKey     Json           @map("dap_an")
   defaultPoints Float          @default(1) @map("diem_mac_dinh")
