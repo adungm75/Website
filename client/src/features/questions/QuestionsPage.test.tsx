@@ -101,6 +101,25 @@ describe('question bank (G3, US-17)', () => {
     );
   });
 
+  it('keeps the preview working when the kind changes after an answer was tried in it', async () => {
+    mockApi({
+      'GET /api/me': TEACHER,
+      'GET /api/subjects': SUBJECTS,
+      'GET /api/questions': list([]),
+    });
+    renderApp('/gv/cau-hoi');
+    const click = userEvent.setup();
+    await click.click(await screen.findByRole('button', { name: 'Thêm câu hỏi' }));
+    const form = screen.getByRole('form', { name: 'Thêm câu hỏi' });
+    await click.type(within(form).getByLabelText('Lựa chọn 1'), 'Hai');
+    const preview = within(form).getByRole('region', { name: 'Xem trước' });
+    await click.click(within(preview).getAllByRole('radio')[0]!);
+    for (const kind of ['sap_xep', 'dien_cho_trong', 'noi_cap', 'nhieu_dap_an']) {
+      await click.selectOptions(within(form).getByLabelText('Loại câu'), kind);
+      expect(within(form).getByRole('region', { name: 'Xem trước' })).toBeInTheDocument();
+    }
+  });
+
   it('writes a one-answer question with a preview that shows no answer', async () => {
     const api = mockApi({
       'GET /api/me': TEACHER,

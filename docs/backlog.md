@@ -15,12 +15,12 @@ Trạng thái: ☐ chưa làm · ◐ đang làm · ☑ xong.
 | 0 | Nền tảng | 8 | 8 | `v0.0` |
 | 1 | Tài khoản | 23 | 23 | `v0.1` |
 | 2 | Học vụ và câu hỏi | 37 | 37 | `v0.2` |
-| 3 | Ca thi và làm bài | 45 | 22 | |
+| 3 | Ca thi và làm bài | 45 | 30 | |
 | 4 | Giám sát trình duyệt | 32 | 0 | |
 | 5 | AI camera và đồng ý | 18 | 0 | |
 | 6 | Nhập đề và trợ lý AI | 37 | 0 | |
 | 7 | Hoàn thiện | 13 | 0 | |
-| | **Tổng** | **213** | **90** | |
+| | **Tổng** | **213** | **98** | |
 
 Velocity: ghi sau mỗi bản ở `docs/retro.md`.
 
@@ -75,7 +75,7 @@ Demo: tạo lớp trong kì hiện tại cho cả đại học và phổ thông;
 | US-24 | Thông báo trong web và email | 3 | ☑ |
 | US-25 | Lịch thi của người học (H1) | 3 | ☑ |
 | US-26 | Chuẩn bị và vào thi (H3) | 5 | ☑ |
-| US-27 | Làm bài trên máy tính và điện thoại (H4) | 8 | ☐ |
+| US-27 | Làm bài trên máy tính và điện thoại (H4) | 8 | ☑ |
 | US-28 | Tự lưu, mất mạng, đồng bộ | 5 | ☐ |
 | US-29 | Nộp bài, hết giờ tự nộp, chấm điểm | 3 | ☐ |
 | US-30 | Kết quả và xem lại theo chế độ (H5) | 2 | ☐ |

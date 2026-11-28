@@ -64,6 +64,41 @@
   --ring: var(--primary);
 }
 
+/* Dark theme of the exam page (docs/ui.md 10.1): the same tokens, redefined. */
+.dark {
+  /* The same blue as in light mode: white text on it keeps a 5:1 contrast. */
+  --primary: #2563eb;
+  --primary-hover: #1d4ed8;
+  --primary-soft: #172554;
+  --primary-strong-text: #bfdbfe;
+
+  --bg: #0b1220;
+  --surface: #111a2e;
+  --text: #e2e8f0;
+  --text-secondary: #a3b1c6;
+  --text-muted: #94a3b8;
+  --border: #1e293b;
+  --border-strong: #3b4a63;
+
+  --neutral-chip-bg: #1e293b;
+  --neutral-chip-text: #cbd5e1;
+  --neutral-chip-border: #64748b;
+
+  --warning: #f59e0b;
+  --warning-bg: #2a1d05;
+  --warning-text: #fcd34d;
+  --warning-border: #92400e;
+  --danger: #f87171;
+  --danger-bg: #2a0f12;
+  --danger-text: #fecaca;
+  --danger-border: #991b1b;
+  --success: #4ade80;
+  --success-bg: #052e16;
+
+  --muted: #1e293b;
+  color-scheme: dark;
+}
+
 @theme inline {
   --font-sans: 'Be Vietnam Pro', ui-sans-serif, system-ui, sans-serif;
   --font-heading: var(--font-sans);

@@ -156,6 +156,21 @@ test.describe('Bản 3: lịch thi của người học', () => {
     await learner.getByRole('button', { name: 'Vào thi' }).click();
     await expect(learner).toHaveURL(/\/lam-bai\/[^/]+$/);
     const attemptUrl = learner.url();
+    await expect(learner.getByRole('timer')).toBeVisible();
+    await learner.getByRole('radio', { name: /Đúng/ }).check();
+    await expect(learner.getByRole('radio', { name: /Đúng/ })).toBeChecked();
+    await expectNoHorizontalOverflow(learner, '/lam-bai/:id');
+    if (testInfo.project.name !== 'Desktop Chrome') {
+      // On a phone the only Submit button is in the question sheet.
+      await expect(learner.getByRole('button', { name: 'Nộp bài' })).toHaveCount(0);
+      await learner.getByRole('button', { name: /Bảng câu hỏi/ }).click();
+      await expect(
+        learner.getByRole('dialog').getByRole('button', { name: 'Nộp bài' }),
+      ).toBeVisible();
+      await learner.keyboard.press('Escape');
+    } else {
+      await expect(learner.getByRole('button', { name: 'Nộp bài' })).toBeVisible();
+    }
 
     // Back on H3, the attempt in progress is offered again, never a second one.
     await learner.goBack();

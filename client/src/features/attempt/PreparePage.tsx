@@ -1,12 +1,13 @@
 import { START_BLOCK_MESSAGES, type PrepareView, type StartResult } from '@app/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { ListSkeleton, LoadError } from '@/components/load-error';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { apiFetch, type ApiError } from '@/lib/api';
 import { formatSchoolTime } from '@/lib/school-time';
+import { anchored, useServerNow, type ServerAnchor } from '@/lib/server-clock';
 import { usePageTitle } from '@/lib/use-page-title';
 
 const CAMERA_TEXT = {
@@ -25,23 +26,8 @@ function formatCountdown(ms: number): string {
   return hours > 0 ? `${hours}:${mmss}` : mmss;
 }
 
-/**
- * Milliseconds left until `target` by the server's clock: the gap between server and device is
- * taken once when the page loads, so changing the device's clock changes nothing.
- */
-function useServerCountdown(target: string | undefined, serverTime: string | undefined) {
-  const [offset] = useState(() => (serverTime ? new Date(serverTime).getTime() - Date.now() : 0));
-  const [now, setNow] = useState(() => Date.now() + offset);
-  useEffect(() => {
-    if (!target) return;
-    const timer = window.setInterval(() => setNow(Date.now() + offset), 1000);
-    return () => window.clearInterval(timer);
-  }, [target, offset]);
-  return target ? new Date(target).getTime() - now : 0;
-}
-
-function Countdown({ view, onOpen }: { view: PrepareView; onOpen: () => void }) {
-  const left = useServerCountdown(view.session.openAt, view.serverTime);
+function Countdown({ view, onOpen }: { view: PrepareView & ServerAnchor; onOpen: () => void }) {
+  const left = new Date(view.session.openAt).getTime() - useServerNow(view);
   const opened = left <= 0;
   const latest = useRef(onOpen);
   useEffect(() => {
@@ -76,9 +62,10 @@ export function PreparePage() {
   const id = String(useParams().id);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const prepare = useQuery<PrepareView, ApiError>({
+  const prepare = useQuery<PrepareView & ServerAnchor, ApiError>({
     queryKey: ['prepare', id],
-    queryFn: ({ signal }) => apiFetch<PrepareView>(`/sessions/${id}/prepare`, { signal }),
+    queryFn: async ({ signal }) =>
+      anchored(await apiFetch<PrepareView>(`/sessions/${id}/prepare`, { signal })),
   });
   usePageTitle(prepare.data?.session.title ?? 'Chuẩn bị vào thi');
   const start = useMutation({

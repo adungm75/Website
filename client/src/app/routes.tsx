@@ -8,6 +8,7 @@ import { DevSignInPage } from '@/features/auth/DevSignInPage';
 import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage';
 import { SignInPage } from '@/features/auth/SignInPage';
 import { SignUpPage } from '@/features/auth/SignUpPage';
+import { AttemptPage } from '@/features/attempt/AttemptPage';
 import { PreparePage } from '@/features/attempt/PreparePage';
 import { ClassDetailPage } from '@/features/classes/ClassDetailPage';
 import { ClassesPage } from '@/features/classes/ClassesPage';
@@ -48,6 +49,7 @@ const PAGES: Record<string, ReactElement> = {
   '/lop': <MyClassesPage />,
   '/lich-thi': <SchedulePage />,
   '/ca-thi/:id/chuan-bi': <PreparePage />,
+  '/lam-bai/:attemptId': <AttemptPage />,
   '/gv/cau-hoi': <QuestionsPage />,
   '/gv/de-thi': <ExamsPage />,
   '/gv/de-thi/:id': <ExamEditorPage />,

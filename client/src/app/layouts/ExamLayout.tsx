@@ -6,7 +6,7 @@ import { Outlet } from 'react-router';
  */
 export function ExamLayout() {
   return (
-    <main className="mx-auto min-h-dvh max-w-[1280px] p-4">
+    <main className="min-h-dvh">
       <Outlet />
     </main>
   );
