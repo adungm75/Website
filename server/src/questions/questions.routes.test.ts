@@ -97,7 +97,8 @@ describe('US-17 · writing questions of the four kinds', () => {
     expect(JSON.stringify(row.content)).not.toContain('correctOrder');
     // The ids of the cards say nothing about the right order (criterion 5).
     const content = row.content as { items: { id: string }[] };
-    expect(content.items.map((item) => item.id).join()).not.toMatch(/i1|i2|i3/);
+    // Opaque random ids (a random one may well contain "i1" by chance: no substring check).
+    for (const item of content.items) expect(item.id).toMatch(/^k[0-9a-z]{8}$/);
     expect((await tuan.get(`/api/questions/${created.id}`).expect(200)).body).toEqual(created);
   });
 
