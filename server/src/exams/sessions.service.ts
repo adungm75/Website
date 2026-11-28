@@ -3,6 +3,7 @@ import {
   SessionSchedule,
   VIOLATION_TYPES,
   type createSessionsSchema,
+  type LearnerSession,
   type SessionConfig,
   type SessionView,
   type updateSessionSchema,
@@ -77,6 +78,44 @@ export class SessionsService {
     const rows = await this.repository.list(classIds);
     const stats = await this.repository.attemptStats(rows.map((row) => row.id));
     return rows.map((row) => this.view(row, stats.get(row.id)));
+  }
+
+  /**
+   * H1 (US-25): the sessions of the classes the learner belongs to now, once assigned. Removed
+   * from a class, the learner no longer sees its sessions (US-14 criterion 4).
+   */
+  async schedule(actor: Actor, termId?: string): Promise<LearnerSession[]> {
+    const classes = (await this.classes.listMyClasses(actor)).filter(
+      (item) => !termId || item.termId === termId,
+    );
+    const classOf = new Map(classes.map((item) => [item.id, item]));
+    const rows = await this.repository.list(classes.map((item) => item.id));
+    const ids = rows.map((row) => row.id);
+    const [stats, mine] = await Promise.all([
+      this.repository.attemptStats(ids),
+      this.repository.attemptsOf(actor.id, ids),
+    ]);
+    const now = this.clock.now();
+    return rows.flatMap((row) => {
+      const state = this.timesOf(row).state(now, stats.get(row.id) ?? NO_ATTEMPTS);
+      if (state === 'chua_giao') return [];
+      return [
+        {
+          id: row.id,
+          title: row.title,
+          classroom: { id: row.classroom.id, name: row.classroom.name },
+          subjectName: classOf.get(row.classroomId)!.subject.name,
+          termId: row.classroom.termId,
+          openAt: row.openAt.toISOString(),
+          closeAt: row.closeAt.toISOString(),
+          durationMinutes: row.durationMinutes,
+          state,
+          attemptsUsed: mine.get(row.id)?.total ?? 0,
+          hasActiveAttempt: (mine.get(row.id)?.active ?? 0) > 0,
+          maxAttempts: row.maxAttempts,
+        },
+      ];
+    });
   }
 
   async get(actor: Actor, id: string): Promise<SessionView> {
@@ -211,7 +250,7 @@ export class SessionsService {
   }
 
   private refuseIfOver(row: SessionRow, stats: AttemptStats): void {
-    const state = this.schedule(row).state(this.clock.now(), stats);
+    const state = this.timesOf(row).state(this.clock.now(), stats);
     if (state === 'da_huy') {
       throw new AppError(409, 'SESSION_CANCELLED', 'Ca thi này đã bị hủy.');
     }
@@ -235,7 +274,7 @@ export class SessionsService {
     return row;
   }
 
-  private schedule(row: SessionRow): SessionSchedule {
+  private timesOf(row: SessionRow): SessionSchedule {
     return new SessionSchedule(row);
   }
 
@@ -253,7 +292,7 @@ export class SessionsService {
   }
 
   private view(row: SessionRow, stats: AttemptStats = NO_ATTEMPTS): SessionView {
-    const schedule = this.schedule(row);
+    const schedule = this.timesOf(row);
     const data = this.dataOf(row);
     return {
       id: row.id,

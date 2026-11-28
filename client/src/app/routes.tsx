@@ -14,6 +14,7 @@ import { MyClassesPage } from '@/features/classes/MyClassesPage';
 import { ExamEditorPage } from '@/features/exams/ExamEditorPage';
 import { ExamsPage } from '@/features/exams/ExamsPage';
 import { QuestionsPage } from '@/features/questions/QuestionsPage';
+import { SchedulePage } from '@/features/schedule/SchedulePage';
 import { EditSessionPage, NewSessionPage } from '@/features/sessions/SessionFormPage';
 import { SessionsPage } from '@/features/sessions/SessionsPage';
 import { GuestOnly, RequireAuth, RoleShell } from './guards';
@@ -44,6 +45,7 @@ const PAGES: Record<string, ReactElement> = {
   '/gv/lop': <ClassesPage />,
   '/gv/lop/:id': <ClassDetailPage />,
   '/lop': <MyClassesPage />,
+  '/lich-thi': <SchedulePage />,
   '/gv/cau-hoi': <QuestionsPage />,
   '/gv/de-thi': <ExamsPage />,
   '/gv/de-thi/:id': <ExamEditorPage />,

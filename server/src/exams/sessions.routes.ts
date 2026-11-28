@@ -1,4 +1,9 @@
-import { createSessionsSchema, sessionQuerySchema, updateSessionSchema } from '@app/shared';
+import {
+  createSessionsSchema,
+  scheduleQuerySchema,
+  sessionQuerySchema,
+  updateSessionSchema,
+} from '@app/shared';
 import { Router } from 'express';
 import { currentUser, type Authz } from '../common/authz';
 import type { SessionsService } from './sessions.service';
@@ -8,6 +13,12 @@ export function createSessionsRouter(deps: { service: SessionsService; authz: Au
   const { service, authz } = deps;
   const router = Router();
   const staff = authz.requireRole('nguoi_day', 'quan_tri');
+  const learner = authz.requireRole('nguoi_hoc');
+
+  router.get('/me/schedule', ...learner, async (req, res) => {
+    const { termId } = scheduleQuerySchema.parse(req.query);
+    res.json(await service.schedule(currentUser(res), termId));
+  });
 
   router.get('/sessions', ...staff, async (req, res) => {
     const { termId } = sessionQuerySchema.parse(req.query);

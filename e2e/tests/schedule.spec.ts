@@ -1,0 +1,87 @@
+import { expect, test, type Page } from '@playwright/test';
+import { expectNoHorizontalOverflow, LEARNER, signInAs, TEACHER } from './support';
+
+const SUBJECT = 'seed-mon-cnpm';
+const TERM = 'seed-hoc-ky-1';
+
+async function json<T>(response: Awaited<ReturnType<Page['request']['post']>>, status = 201) {
+  expect(response.status()).toBe(status);
+  return (await response.json()) as T;
+}
+
+test.describe('Bản 3: lịch thi của người học', () => {
+  test('ca thi giao cho lớp hiện ở Lịch thi; hủy ca thì mất nút Vào thi', async ({
+    browser,
+  }, testInfo) => {
+    const tag = `${testInfo.project.name} ${Date.now()}`;
+    const teacher = await (await browser.newContext()).newPage();
+    const learner = await (await browser.newContext(testInfo.project.use)).newPage();
+    await signInAs(teacher, TEACHER);
+    // Joining a class of its own changes nothing another test relies on.
+    await signInAs(learner, LEARNER);
+
+    const question = await json<{ id: string }>(
+      await teacher.request.post('/api/questions', {
+        data: {
+          subjectId: SUBJECT,
+          draft: {
+            type: 'mot_dap_an',
+            stem: `Câu lịch thi (${tag})`,
+            options: [
+              { id: 'a', text: 'Đúng' },
+              { id: 'b', text: 'Sai' },
+            ],
+            correct: 'a',
+            points: 1,
+          },
+        },
+      }),
+    );
+    const exam = await json<{ id: string }>(
+      await teacher.request.post('/api/exams', {
+        data: { subjectId: SUBJECT, title: `Đề lịch thi (${tag})` },
+      }),
+    );
+    await json(
+      await teacher.request.patch(`/api/exams/${exam.id}`, {
+        data: { items: [{ questionId: question.id }], status: 'san_sang' },
+      }),
+      200,
+    );
+    const classroom = await json<{ id: string; joinCode: string }>(
+      await teacher.request.post('/api/classes', {
+        data: { termId: TERM, subjectId: SUBJECT, name: `Lớp lịch thi (${tag})` },
+      }),
+    );
+    await json(
+      await learner.request.post('/api/classes/join', { data: { code: classroom.joinCode } }),
+      200,
+    );
+    const now = Date.now();
+    const [session] = await json<{ id: string }[]>(
+      await teacher.request.post('/api/sessions', {
+        data: {
+          examId: exam.id,
+          classroomIds: [classroom.id],
+          title: `Ca đang mở (${tag})`,
+          assignAt: null,
+          openAt: new Date(now - 60_000).toISOString(),
+          closeAt: new Date(now + 3_600_000).toISOString(),
+          durationMinutes: 30,
+        },
+      }),
+    );
+
+    await learner.goto('/lich-thi');
+    await learner.getByLabel('Kì học').selectOption('all');
+    const row = learner.getByRole('listitem').filter({ hasText: `Ca đang mở (${tag})` });
+    await expect(row.getByRole('link', { name: 'Vào thi' })).toBeVisible();
+    await expectNoHorizontalOverflow(learner, '/lich-thi');
+
+    await json(await teacher.request.post(`/api/sessions/${session!.id}/cancel`), 200);
+    await learner.reload();
+    await learner.getByLabel('Kì học').selectOption('all');
+    await expect(row.getByText('Ca thi đã bị hủy')).toBeVisible();
+    await expect(row.getByRole('link', { name: 'Vào thi' })).toHaveCount(0);
+  });
+});

@@ -32,6 +32,11 @@ export interface SessionsRepository {
   lock(id: string, db: Prisma.TransactionClient): Promise<void>;
   /** Per session id; a session without attempts in progress is missing. */
   attemptStats(ids: string[], db?: Prisma.TransactionClient): Promise<Map<string, AttemptStats>>;
+  /** Attempts of one learner per session id: all of them, and those still in progress. */
+  attemptsOf(
+    learnerId: string,
+    ids: string[],
+  ): Promise<Map<string, { total: number; active: number }>>;
   create(
     data: SessionData & {
       examId: string;
@@ -87,6 +92,26 @@ export class PrismaSessionsRepository implements SessionsRepository {
         { activeAttempts: group._count._all, maxExtraMinutes: group._max.extraMinutes ?? 0 },
       ]),
     );
+  }
+
+  async attemptsOf(
+    learnerId: string,
+    ids: string[],
+  ): Promise<Map<string, { total: number; active: number }>> {
+    const result = new Map<string, { total: number; active: number }>();
+    if (ids.length === 0) return result;
+    const groups = await this.prisma.attempt.groupBy({
+      by: ['examSessionId', 'status'],
+      where: { examSessionId: { in: ids }, learnerId },
+      _count: { _all: true },
+    });
+    for (const group of groups) {
+      const counts = result.get(group.examSessionId) ?? { total: 0, active: 0 };
+      counts.total += group._count._all;
+      if (group.status === 'dang_lam') counts.active += group._count._all;
+      result.set(group.examSessionId, counts);
+    }
+    return result;
   }
 
   create(

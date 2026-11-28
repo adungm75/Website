@@ -403,11 +403,13 @@ classDiagram
     <<interface>>
     +list(classroomIds)
     +attemptStats(ids)
+    +attemptsOf(learnerId, ids)
     +create(data, db)
   }
   class PrismaSessionsRepository
   SessionsRepository <|.. PrismaSessionsRepository
   class SessionsService {
+    +schedule(actor, termId)
     +list(actor, termId)
     +create(actor, input)
     +update(actor, id, input)
@@ -415,11 +417,39 @@ classDiagram
   }
   SessionsService --> SessionsRepository
   SessionsService --> ExamsService : lockForSession
-  SessionsService --> ClassesService : classesForSessions
+  SessionsService --> ClassesService : classesForSessions, listMyClasses
   SessionsService --> AcademicService : assertTermOpen
   SessionsService --> AuditLog
   SessionsService --> Clock
   SessionsService ..> SessionSchedule : trạng thái, mốc kết thúc
+
+  class NotificationsRepository {
+    <<interface>>
+    +createFor(recipientIds, notice, at)
+    +listFor(recipientId, limit)
+    +markRead(recipientId, ids)
+  }
+  class PrismaNotificationsRepository
+  NotificationsRepository <|.. PrismaNotificationsRepository
+  class Realtime {
+    <<interface>>
+    +toUser(userId, event, payload)
+    +endSession(sessionId)
+  }
+  class SocketRelay {
+    +attach(io)
+  }
+  Realtime <|.. SocketRelay
+  class NotificationsService {
+    +notify(recipients, notice, options)
+    +list(userId)
+    +markRead(userId, ids)
+  }
+  NotificationsService --> NotificationsRepository
+  NotificationsService --> Realtime : đẩy notification:new
+  NotificationsService --> Mailer
+  NotificationsService --> Clock
+  AuthGateway --> Realtime : đóng socket khi đăng xuất
 ```
 
 Gói dùng chung `packages/shared` (US-16, dùng cho cả máy chủ và giao diện):
@@ -483,7 +513,7 @@ Ghi chú cho Bản 6 (AI xuất câu hỏi có cấu trúc):
 
 Mẫu thiết kế trong sơ đồ:
 - **Repository:** mọi `…Repository` cùng lớp `Prisma…` cài đặt nó.
-- **Adapter:** `Mailer`, `SmsSender`, `SheetReader`.
+- **Adapter:** `Mailer`, `SmsSender`, `SheetReader`, `Realtime` (`SocketRelay` bọc Socket.IO, test không cần socket).
 - **Factory:** `createMailer`, `createSmsSender` chọn lớp theo cấu hình.
 - **Strategy:** `JoinCodeGenerator` (test tiêm một bộ sinh mã cố định), `QuestionRules` và `GradingStrategy`, mỗi loại câu một lớp.
 - **State (suy ra, không lưu):** `SessionSchedule.state(now, …)` tính trạng thái ca thi từ giờ máy chủ, nên không cần bộ đếm giờ nào để đổi trạng thái.
