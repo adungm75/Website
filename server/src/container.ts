@@ -30,6 +30,7 @@ import { PrismaAttemptsRepository } from './attempts/attempts.repository';
 import { AttemptsService } from './attempts/attempts.service';
 import { Grader } from './attempts/grading/grader';
 import { PermutationBuilder } from './attempts/permutation';
+import { ResultsService } from './attempts/results.service';
 import { PrismaSessionsRepository } from './exams/sessions.repository';
 import { SessionsService } from './exams/sessions.service';
 import { createMailer, type Mailer } from './notify/mailer';
@@ -67,6 +68,7 @@ export interface Container extends BaseDeps {
   /** The background loop; server.ts starts it, tests call `tick()`. */
   scheduler: Scheduler;
   attempts: AttemptsService;
+  results: ResultsService;
   notifications: NotificationsService;
   /** Attached to the Socket.IO server once it exists (server.ts). */
   realtime: SocketRelay;
@@ -166,6 +168,14 @@ export function buildContainer(base: BaseDeps): Container {
     clock,
   );
 
+  const results = new ResultsService(
+    new PrismaAttemptsRepository(prisma),
+    sessions,
+    exams,
+    new PermutationBuilder(),
+    clock,
+  );
+
   const scheduler = new Scheduler(
     [
       { name: 'session notices', run: (onError) => sessions.sendDueNotices(onError) },
@@ -177,6 +187,7 @@ export function buildContainer(base: BaseDeps): Container {
   return {
     ...base,
     scheduler,
+    results,
     exams,
     attempts,
     sessions,

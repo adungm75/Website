@@ -485,6 +485,14 @@ classDiagram
   AttemptsService --> ExamsService : contentForAttempt
   AttemptsService --> PermutationBuilder : hoan_vi
   AttemptsService --> Grader : chấm khi nộp
+  class ResultsService {
+    +result(actor, attemptId)
+    +mine(actor)
+  }
+  ResultsService --> AttemptsRepository
+  ResultsService --> SessionsService : ofAttempt, endsAt
+  ResultsService --> ExamsService : contentForAttempt
+  ResultsService ..> PermutationBuilder : thứ tự của bài
   AttemptsService --> Clock
   ExamsService --> QuestionsService : forAttempt
   NotificationsService --> NotificationsRepository
@@ -920,7 +928,7 @@ Tiền tố `/api`. Phản hồi lỗi thống nhất `{ error: { code, message,
 | Đề thi | `GET/POST /api/exams`, `GET/PATCH /api/exams/:id`, `POST /api/exams/:id/duplicate`, `POST /api/exams/:id/random-pick` |
 | Ca thi | `GET/POST /api/sessions` (nhiều lớp → nhiều ca), `GET/PATCH /api/sessions/:id`, `POST /api/sessions/:id/cancel`, `GET /api/sessions/:id/monitor` (ảnh chụp trạng thái cho trang giám sát), `GET /api/sessions/:id/results`, `GET /api/sessions/:id/results.xlsx`, `GET /api/sessions/:id/stats` |
 | Người học | `GET /api/me/schedule?termId=` (H1), `GET /api/sessions/:id/prepare` (H3), `POST /api/consents`, `POST /api/consents/parent-request`, `GET/POST /api/public/consent/:token` (trang phụ huynh), `DELETE /api/consents/:id` (rút) |
-| Làm bài | `POST /api/sessions/:id/start` → `BAI_THI`, `GET /api/attempts/:id` (đề đã xáo, không đáp án, trả lời đã lưu, giờ máy chủ, hạn nộp, số vi phạm), `PUT /api/attempts/:id/answers` (gói nhiều câu), `POST /api/attempts/:id/submit`, `GET /api/attempts/:id/result` (theo chế độ xem lại) |
+| Làm bài | `POST /api/sessions/:id/start` → `BAI_THI`, `GET /api/attempts/:id` (đề đã xáo, không đáp án, trả lời đã lưu, giờ máy chủ, hạn nộp, số vi phạm), `PUT /api/attempts/:id/answers` (gói nhiều câu), `POST /api/attempts/:id/submit`, `GET /api/attempts/:id/result` (theo chế độ xem lại), `GET /api/me/results` (H5) |
 | Giám sát | `POST /api/attempts/:id/violations/:vid/evidence` (ảnh), `GET /api/evidence/:vid` (URL có chữ ký, cho người dạy của lớp và chính người học), `POST /api/violations/:id/dismiss`, `POST /api/attempts/:id/reopen`, `POST /api/attempts/:id/extra-time` |
 | Thông báo | `GET /api/notifications`, `POST /api/notifications/read`, `POST /api/push/subscribe`, `DELETE /api/push/subscribe` |
 | Hệ thống | `GET /api/health`, `GET /api/time` (giờ máy chủ) |

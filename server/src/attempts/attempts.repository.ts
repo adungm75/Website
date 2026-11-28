@@ -36,6 +36,8 @@ export interface AttemptsRepository {
     },
     db: Prisma.TransactionClient,
   ): Promise<void>;
+  /** A learner's attempts that are over (submitted or stopped), the latest first. */
+  submittedOf(learnerId: string): Promise<AttemptRow[]>;
   /** Ids of attempts still in progress whose deadline was before `before`. */
   overdueIds(before: Date): Promise<string[]>;
   transaction<T>(work: (db: Prisma.TransactionClient) => Promise<T>): Promise<T>;
@@ -146,6 +148,14 @@ export class PrismaAttemptsRepository implements AttemptsRepository {
     db: Prisma.TransactionClient,
   ): Promise<void> {
     await db.attempt.update({ where: { id: attemptId }, data });
+  }
+
+  submittedOf(learnerId: string): Promise<AttemptRow[]> {
+    return this.prisma.attempt.findMany({
+      where: { learnerId, status: { not: 'dang_lam' } },
+      include: { answers: true },
+      orderBy: [{ submittedAt: 'desc' }, { id: 'asc' }],
+    });
   }
 
   async overdueIds(before: Date): Promise<string[]> {

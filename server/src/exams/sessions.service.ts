@@ -45,6 +45,8 @@ export interface LearnerSessionAccess {
   config: SessionConfig;
   state: SessionState;
   schedule: SessionSchedule;
+  /** When the last attempt must be in, as things stand (`ket_thuc`, section 8.4). */
+  endsAt: Date;
 }
 
 /** How long before the open time the class is reminded (section 8.5). */
@@ -200,6 +202,8 @@ export class SessionsService {
       config: sessionConfigSchema.parse(row.config),
       state: schedule.state(this.clock.now(), stats),
       schedule,
+      // The planned end counts every extra minute given, also to attempts already in.
+      endsAt: schedule.end(await this.repository.maxExtraMinutes(row.id, db)),
     };
   }
 

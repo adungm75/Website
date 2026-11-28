@@ -201,6 +201,10 @@ test.describe('Bản 3: lịch thi của người học', () => {
     await expect(confirm).toContainText('Còn 0 câu chưa làm');
     await confirm.getByRole('button', { name: 'Nộp bài' }).click();
     await expect(learner).toHaveURL(/\/ket-qua\//);
+    // Default review: the score now, the work and answers a day after the session ends.
+    await expect(learner.getByText('Thang 10')).toBeVisible();
+    await expect(learner.getByText(/Bài làm và đáp án đúng sẽ mở lúc/)).toBeVisible();
+    await expectNoHorizontalOverflow(learner, '/ket-qua/:id');
     await learner.goto(attemptUrl);
     await expect(learner.getByText('Bài làm này đã được nộp.')).toBeVisible();
   });

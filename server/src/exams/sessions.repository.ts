@@ -32,6 +32,8 @@ export interface SessionsRepository {
   lock(id: string, db: Prisma.TransactionClient): Promise<void>;
   /** Per session id; a session without attempts in progress is missing. */
   attemptStats(ids: string[], db?: Prisma.TransactionClient): Promise<Map<string, AttemptStats>>;
+  /** The most extra minutes given to any attempt of the session, submitted or not. */
+  maxExtraMinutes(id: string, db?: Prisma.TransactionClient): Promise<number>;
   /** Attempts of one learner per session id: all of them, and those still in progress. */
   attemptsOf(
     learnerId: string,
@@ -118,6 +120,14 @@ export class PrismaSessionsRepository implements SessionsRepository {
         { activeAttempts: group._count._all, maxExtraMinutes: group._max.extraMinutes ?? 0 },
       ]),
     );
+  }
+
+  async maxExtraMinutes(id: string, db: Prisma.TransactionClient = this.prisma): Promise<number> {
+    const { _max } = await db.attempt.aggregate({
+      where: { examSessionId: id },
+      _max: { extraMinutes: true },
+    });
+    return _max.extraMinutes ?? 0;
   }
 
   async attemptsOf(
