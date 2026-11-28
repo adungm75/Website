@@ -13,12 +13,15 @@ import { AppError } from '../common/errors';
 import { prismaErrorCode } from '../common/prisma';
 import type { LockedShuffle } from '../common/shuffle';
 import type { Prisma } from '../generated/prisma/client';
-import type { QuestionsService } from '../questions/questions.service';
+import type { AttemptQuestion, QuestionsService } from '../questions/questions.service';
 import type { ExamItemRow, ExamRow, ExamsRepository } from './exams.repository';
 
 type Actor = Pick<SessionUser, 'id' | 'role'>;
 type UpdateExam = z.output<typeof updateExamSchema>;
 type RandomPick = z.output<typeof randomPickSchema>;
+
+/** A deadlock is tried again this many times in all before the teacher is asked to save again. */
+const SAVE_TRIES = 3;
 
 const invalid = (path: string, message: string) =>
   new AppError(400, 'VALIDATION_ERROR', 'Dữ liệu gửi lên không hợp lệ.', [{ path, message }]);
@@ -83,16 +86,25 @@ export class ExamsService {
   }
 
   /**
-   * One change of an exam at a time; a session being scheduled waits too (increment 3). Two
-   * exams saved at the same moment can still deadlock on the gap locks of DE_THI_CAU_HOI:
-   * MySQL rolls one back, and its author is asked to save again.
+   * One change of an exam at a time; a session being scheduled waits too. Should MySQL still
+   * pick this save as a deadlock victim, it is run again; only after a few tries is the
+   * teacher asked to save again.
    */
   private async save(id: string, input: UpdateExam): Promise<void> {
-    try {
-      await this.saveInTransaction(id, input);
-    } catch (error) {
-      if (prismaErrorCode(error) !== 'P2034') throw error;
-      throw new AppError(409, 'EXAM_BUSY', 'Đề đang được lưu cùng lúc ở nơi khác. Hãy lưu lại.');
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await this.saveInTransaction(id, input);
+      } catch (error) {
+        // MySQL rolled the whole transaction back: running it again is safe.
+        if (prismaErrorCode(error) !== 'P2034') throw error;
+        if (attempt === SAVE_TRIES) {
+          throw new AppError(
+            409,
+            'EXAM_BUSY',
+            'Đề đang được lưu cùng lúc ở nơi khác. Hãy lưu lại.',
+          );
+        }
+      }
     }
   }
 
@@ -170,6 +182,23 @@ export class ExamsService {
       );
     }
     return { id: row.id, title: row.title, subjectId: row.subjectId };
+  }
+
+  /** How many questions an exam holds, for the page before an attempt (H3). */
+  async questionCount(examId: string): Promise<number> {
+    return (await this.repository.findById(examId))!.questions.length;
+  }
+
+  /** For an attempt (US-26): the questions of the exam in its order, with their points. */
+  async contentForAttempt(
+    examId: string,
+  ): Promise<{ points: number; question: AttemptQuestion }[]> {
+    const row = (await this.repository.findById(examId))!;
+    const questions = await this.questions.forAttempt(row.questions.map((item) => item.questionId));
+    return row.questions.map((item) => ({
+      points: item.points,
+      question: questions.get(item.questionId)!,
+    }));
   }
 
   /**

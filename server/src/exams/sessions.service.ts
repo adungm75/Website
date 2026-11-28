@@ -5,6 +5,7 @@ import {
   type createSessionsSchema,
   type LearnerSession,
   type SessionConfig,
+  type SessionState,
   type SessionView,
   type updateSessionSchema,
 } from '@app/shared';
@@ -15,6 +16,7 @@ import type { AuditLog } from '../common/audit';
 import type { SessionUser } from '../common/authz';
 import type { Clock } from '../common/clock';
 import { AppError } from '../common/errors';
+import type { Prisma } from '../generated/prisma/client';
 import type { ExamsService } from './exams.service';
 import type {
   AttemptStats,
@@ -26,6 +28,23 @@ import type {
 type Actor = Pick<SessionUser, 'id' | 'role'>;
 type CreateSessions = z.output<typeof createSessionsSchema>;
 type UpdateSession = z.output<typeof updateSessionSchema>;
+
+/** What attempts need to know about a session of the learner's class. */
+export interface LearnerSessionAccess {
+  id: string;
+  title: string;
+  examId: string;
+  classroomName: string;
+  subjectName: string;
+  openAt: Date;
+  closeAt: Date;
+  durationMinutes: number;
+  lateFullTime: boolean;
+  maxAttempts: number;
+  config: SessionConfig;
+  state: SessionState;
+  schedule: SessionSchedule;
+}
 
 const NO_ATTEMPTS: AttemptStats = { activeAttempts: 0, maxExtraMinutes: 0 };
 
@@ -116,6 +135,77 @@ export class SessionsService {
         },
       ];
     });
+  }
+
+  /**
+   * For attempts (US-26): a session of one of the learner's classes, once assigned (before, it
+   * does not exist for them). Pass `db` inside the transaction that locks it.
+   */
+  async forLearner(actor: Actor, id: string): Promise<LearnerSessionAccess> {
+    const row = await this.repository.findById(id);
+    if (!row) throw new AppError(404, 'NOT_FOUND', 'Không tìm thấy ca thi này.');
+    const own = (await this.classes.listMyClasses(actor)).some(
+      (item) => item.id === row.classroomId,
+    );
+    if (!own) throw new AppError(403, 'FORBIDDEN', 'Bạn không thuộc lớp của ca thi này.');
+    const access = await this.accessOf(row);
+    if (access.state === 'chua_giao') {
+      throw new AppError(404, 'NOT_FOUND', 'Không tìm thấy ca thi này.');
+    }
+    return access;
+  }
+
+  /**
+   * The same session read again inside a transaction, through `db` only: a transaction that
+   * waits for another connection while it holds a lock would starve the pool when a whole class
+   * presses Start at once. Membership was checked before by `forLearner`.
+   */
+  async reloadForAttempt(
+    access: LearnerSessionAccess,
+    db: Prisma.TransactionClient,
+  ): Promise<LearnerSessionAccess> {
+    return this.accessOf((await this.repository.findById(access.id, db))!, db);
+  }
+
+  /**
+   * For the learner's own attempt: the session it belongs to, whether or not they are still in
+   * the class (an attempt stays theirs).
+   */
+  async ofAttempt(sessionId: string): Promise<LearnerSessionAccess> {
+    return this.accessOf((await this.repository.findById(sessionId))!);
+  }
+
+  private async accessOf(
+    row: SessionRow,
+    db?: Prisma.TransactionClient,
+  ): Promise<LearnerSessionAccess> {
+    const stats = (await this.repository.attemptStats([row.id], db)).get(row.id) ?? NO_ATTEMPTS;
+    const schedule = this.timesOf(row);
+    return {
+      id: row.id,
+      title: row.title,
+      examId: row.examId,
+      classroomName: row.classroom.name,
+      subjectName: row.classroom.subject.name,
+      openAt: row.openAt,
+      closeAt: row.closeAt,
+      durationMinutes: row.durationMinutes,
+      lateFullTime: row.lateFullTime,
+      maxAttempts: row.maxAttempts,
+      config: sessionConfigSchema.parse(row.config),
+      state: schedule.state(this.clock.now(), stats),
+      schedule,
+    };
+  }
+
+  /** A transaction other modules join to lock a session while they work on it. */
+  transaction<T>(work: (db: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+    return this.repository.transaction(work);
+  }
+
+  /** Holds the session until the transaction ends: two starts at once make one attempt. */
+  lockForAttempt(id: string, db: Prisma.TransactionClient): Promise<void> {
+    return this.repository.lock(id, db);
   }
 
   async get(actor: Actor, id: string): Promise<SessionView> {
@@ -298,7 +388,7 @@ export class SessionsService {
       id: row.id,
       title: row.title,
       exam: row.exam,
-      classroom: row.classroom,
+      classroom: { id: row.classroom.id, name: row.classroom.name, termId: row.classroom.termId },
       assignAt: row.assignAt?.toISOString() ?? null,
       openAt: row.openAt.toISOString(),
       closeAt: row.closeAt.toISOString(),

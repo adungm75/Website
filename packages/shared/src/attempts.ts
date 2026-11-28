@@ -1,0 +1,93 @@
+import { z } from 'zod';
+import { questionTypeSchema } from './question.schema';
+import { SESSION_STATES } from './session-schedule';
+import { CAMERA_MODES, DEVICE_RULES } from './sessions';
+
+/** `BAI_THI.thiet_bi`: decided by the server from the browser, not chosen by the learner. */
+export const DEVICES = ['may_tinh', 'dien_thoai'] as const;
+export type Device = (typeof DEVICES)[number];
+
+export const ATTEMPT_STATUSES = ['dang_lam', 'da_nop', 'bi_dung'] as const;
+export type AttemptStatus = (typeof ATTEMPT_STATUSES)[number];
+
+/** Why the Start button is off (H3); the server refuses `start` for the same reasons. */
+export const START_BLOCKS = ['chua_mo', 'da_dong', 'da_huy', 'het_luot', 'sai_thiet_bi'] as const;
+export type StartBlock = (typeof START_BLOCKS)[number];
+
+export const START_BLOCK_MESSAGES: Record<StartBlock, string> = {
+  chua_mo: 'Ca thi chưa tới giờ mở.',
+  da_dong: 'Đã hết giờ vào thi.',
+  da_huy: 'Ca thi đã bị hủy.',
+  het_luot: 'Bạn đã dùng hết số lần làm của ca thi này.',
+  sai_thiet_bi: 'Ca thi này chỉ làm được trên máy tính. Hãy mở trang bằng máy tính để vào thi.',
+};
+
+/** `GET /api/sessions/:id/prepare` (H3). */
+export const prepareSchema = z.object({
+  session: z.object({
+    id: z.string(),
+    title: z.string(),
+    classroomName: z.string(),
+    subjectName: z.string(),
+    openAt: z.iso.datetime(),
+    closeAt: z.iso.datetime(),
+    durationMinutes: z.number().int(),
+    lateFullTime: z.boolean(),
+    maxAttempts: z.number().int(),
+    questionCount: z.number().int(),
+    devices: z.enum(DEVICE_RULES),
+    proctoring: z.object({
+      enabled: z.boolean(),
+      camera: z.enum(CAMERA_MODES),
+      fullscreen: z.boolean(),
+    }),
+  }),
+  state: z.enum(SESSION_STATES),
+  /** To count down by the server's clock, not the device's. */
+  serverTime: z.iso.datetime(),
+  device: z.enum(DEVICES),
+  attemptsUsed: z.number().int(),
+  /** An attempt in progress, to go back to after a reload. */
+  activeAttemptId: z.string().nullable(),
+  /** Null when the learner may start now (or resume). */
+  blocked: z.enum(START_BLOCKS).nullable(),
+});
+export type PrepareView = z.infer<typeof prepareSchema>;
+
+/** `POST /api/sessions/:id/start` */
+export const startResultSchema = z.object({ attemptId: z.string(), resumed: z.boolean() });
+export type StartResult = z.infer<typeof startResultSchema>;
+
+/** `GET /api/attempts/:id`: the exam as this attempt shows it, never with answers. */
+export const attemptViewSchema = z.object({
+  id: z.string(),
+  sessionId: z.string(),
+  title: z.string(),
+  classroomName: z.string(),
+  attemptNo: z.number().int(),
+  maxAttempts: z.number().int(),
+  status: z.enum(ATTEMPT_STATUSES),
+  device: z.enum(DEVICES),
+  startedAt: z.iso.datetime(),
+  deadlineAt: z.iso.datetime(),
+  serverTime: z.iso.datetime(),
+  violationCount: z.number().int(),
+  questions: z.array(
+    z.object({
+      id: z.string(),
+      type: questionTypeSchema,
+      // The shown part of the question, in the attempt's own order.
+      content: z.record(z.string(), z.unknown()),
+      points: z.number(),
+    }),
+  ),
+  answers: z.array(
+    z.object({
+      questionId: z.string(),
+      response: z.unknown(),
+      savedAt: z.iso.datetime(),
+      flagged: z.boolean(),
+    }),
+  ),
+});
+export type AttemptView = z.infer<typeof attemptViewSchema>;

@@ -100,6 +100,17 @@ describe('PermutationBuilder · made once, stored in hoan_vi (US-19 criterion 3)
     expect(permutation.lists.q4!.right).toEqual(['r1', 'r2', 'r3', 'r4', 'r5']);
   });
 
+  it('still shuffles the cards of an ordering question, whose typed order may be the answer', () => {
+    const orders = new Set(
+      Array.from({ length: 10 }, (_, i) =>
+        builder
+          .build(EXAM, `seed-${i}`, { shuffleQuestions: false, shuffleOptions: false })
+          .lists.q3!.items!.join(),
+      ),
+    );
+    expect(orders.size).toBeGreaterThan(5);
+  });
+
   it('can shuffle only the questions, or only the choices', () => {
     const onlyQuestions = builder.build(EXAM, 'abc', {
       shuffleQuestions: true,

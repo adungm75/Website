@@ -26,6 +26,9 @@ import type { PrismaClient } from './common/prisma';
 import { CryptoRandom, LockedShuffle } from './common/shuffle';
 import { PrismaExamsRepository } from './exams/exams.repository';
 import { ExamsService } from './exams/exams.service';
+import { PrismaAttemptsRepository } from './attempts/attempts.repository';
+import { AttemptsService } from './attempts/attempts.service';
+import { PermutationBuilder } from './attempts/permutation';
 import { PrismaSessionsRepository } from './exams/sessions.repository';
 import { SessionsService } from './exams/sessions.service';
 import { createMailer, type Mailer } from './notify/mailer';
@@ -59,6 +62,7 @@ export interface Container extends BaseDeps {
   authz: Authz;
   classes: ClassesService;
   exams: ExamsService;
+  attempts: AttemptsService;
   notifications: NotificationsService;
   /** Attached to the Socket.IO server once it exists (server.ts). */
   realtime: SocketRelay;
@@ -148,9 +152,18 @@ export function buildContainer(base: BaseDeps): Container {
     clock,
   );
 
+  const attempts = new AttemptsService(
+    new PrismaAttemptsRepository(prisma),
+    sessions,
+    exams,
+    new PermutationBuilder(),
+    clock,
+  );
+
   return {
     ...base,
     exams,
+    attempts,
     sessions,
     notifications,
     realtime,

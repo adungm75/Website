@@ -5,7 +5,7 @@ const SUBJECT = 'seed-mon-cnpm';
 const TERM = 'seed-hoc-ky-1';
 
 async function json<T>(response: Awaited<ReturnType<Page['request']['post']>>, status = 201) {
-  expect(response.status()).toBe(status);
+  expect(response.status(), `${response.url()} ${await response.text()}`).toBe(status);
   return (await response.json()) as T;
 }
 
@@ -83,5 +83,84 @@ test.describe('Bản 3: lịch thi của người học', () => {
     await learner.getByLabel('Kì học').selectOption('all');
     await expect(row.getByText('Ca thi đã bị hủy')).toBeVisible();
     await expect(row.getByRole('link', { name: 'Vào thi' })).toHaveCount(0);
+  });
+
+  test('người học vào thi từ Lịch thi; tải lại thì vẫn là bài cũ', async ({
+    browser,
+  }, testInfo) => {
+    const tag = `${testInfo.project.name} ${Date.now()} vào thi`;
+    const teacher = await (await browser.newContext()).newPage();
+    const learner = await (await browser.newContext(testInfo.project.use)).newPage();
+    await signInAs(teacher, TEACHER);
+    await signInAs(learner, LEARNER);
+    const question = await json<{ id: string }>(
+      await teacher.request.post('/api/questions', {
+        data: {
+          subjectId: SUBJECT,
+          draft: {
+            type: 'mot_dap_an',
+            stem: `Câu vào thi (${tag})`,
+            options: [
+              { id: 'a', text: 'Đúng' },
+              { id: 'b', text: 'Sai' },
+            ],
+            correct: 'a',
+            points: 1,
+          },
+        },
+      }),
+    );
+    const exam = await json<{ id: string }>(
+      await teacher.request.post('/api/exams', {
+        data: { subjectId: SUBJECT, title: `Đề vào thi (${tag})` },
+      }),
+    );
+    await json(
+      await teacher.request.patch(`/api/exams/${exam.id}`, {
+        data: { items: [{ questionId: question.id }], status: 'san_sang' },
+      }),
+      200,
+    );
+    const classroom = await json<{ id: string; joinCode: string }>(
+      await teacher.request.post('/api/classes', {
+        data: { termId: TERM, subjectId: SUBJECT, name: `Lớp vào thi (${tag})` },
+      }),
+    );
+    await json(
+      await learner.request.post('/api/classes/join', { data: { code: classroom.joinCode } }),
+      200,
+    );
+    const now = Date.now();
+    await json(
+      await teacher.request.post('/api/sessions', {
+        data: {
+          examId: exam.id,
+          classroomIds: [classroom.id],
+          title: `Ca vào thi (${tag})`,
+          assignAt: null,
+          openAt: new Date(now - 60_000).toISOString(),
+          closeAt: new Date(now + 3_600_000).toISOString(),
+          durationMinutes: 30,
+        },
+      }),
+    );
+
+    await learner.goto('/lich-thi');
+    await learner.getByLabel('Kì học').selectOption('all');
+    const row = learner.getByRole('listitem').filter({ hasText: `Ca vào thi (${tag})` });
+    await row.getByRole('link', { name: 'Vào thi' }).click();
+    await expect(
+      learner.getByRole('heading', { level: 1, name: `Ca vào thi (${tag})` }),
+    ).toBeVisible();
+    await expectNoHorizontalOverflow(learner, '/ca-thi/:id/chuan-bi');
+    await learner.getByRole('button', { name: 'Vào thi' }).click();
+    await expect(learner).toHaveURL(/\/lam-bai\/[^/]+$/);
+    const attemptUrl = learner.url();
+
+    // Back on H3, the attempt in progress is offered again, never a second one.
+    await learner.goBack();
+    await learner.reload();
+    await learner.getByRole('link', { name: 'Làm tiếp' }).click();
+    await expect(learner).toHaveURL(attemptUrl);
   });
 });

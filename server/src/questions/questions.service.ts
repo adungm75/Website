@@ -7,6 +7,7 @@ import {
   type QuestionContent,
   type QuestionDraft,
   type QuestionValidator,
+  type StoredQuestion,
 } from '@app/shared';
 import type { AuditLog } from '../common/audit';
 import type { SessionUser } from '../common/authz';
@@ -24,6 +25,12 @@ import type {
 } from './questions.repository';
 
 type Actor = Pick<SessionUser, 'id' | 'role'>;
+
+/** A question as an attempt holds it: shown part and answer key, both from CAU_HOI. */
+export type AttemptQuestion = { id: string } & Pick<
+  StoredQuestion,
+  'type' | 'content' | 'answerKey'
+>;
 
 const isAuthor = (actor: Actor, row: QuestionRow) =>
   row.createdById === actor.id || actor.role === 'quan_tri';
@@ -137,6 +144,25 @@ export class QuestionsService {
       rows.map((row) => [
         row.id,
         { question: toBankQuestion(actor, row), inBank: row.deletedAt === null },
+      ]),
+    );
+  }
+
+  /**
+   * For an attempt (US-26): the stored questions, deleted ones too since an exam keeps them.
+   * Their answer keys stay on the server, for grading.
+   */
+  async forAttempt(ids: string[]): Promise<Map<string, AttemptQuestion>> {
+    const rows = await this.repository.findMany(ids);
+    return new Map(
+      rows.map((row) => [
+        row.id,
+        {
+          id: row.id,
+          type: row.type,
+          content: row.content as QuestionContent,
+          answerKey: row.answerKey as AnswerKey,
+        },
       ]),
     );
   }

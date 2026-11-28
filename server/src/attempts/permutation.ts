@@ -25,6 +25,8 @@ export interface ShuffleOptions {
   shuffleOptions: boolean;
 }
 
+const isOrdering = (content: QuestionContent) => 'mode' in content && content.mode === 'sap_xep';
+
 /** The lists of a question that are shown in some order. */
 function listsOf(content: QuestionContent): Partial<Record<ListName, Option[]>> {
   if ('options' in content) return { options: content.options };
@@ -60,7 +62,13 @@ export class PermutationBuilder {
           Object.fromEntries(
             Object.entries(listsOf(question.content)).map(([name, list]) => [
               name,
-              order(list, `${question.id}:${name}`, options.shuffleOptions),
+              // The cards of an ordering question are always shuffled: in the order the
+              // teacher typed them they would often be the answer itself.
+              order(
+                list,
+                `${question.id}:${name}`,
+                options.shuffleOptions || isOrdering(question.content),
+              ),
             ]),
           ),
         ]),

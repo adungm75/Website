@@ -445,6 +445,26 @@ classDiagram
     +list(userId)
     +markRead(userId, ids)
   }
+  class AttemptsRepository {
+    <<interface>>
+    +findById(id)
+    +listOf(sessionId, learnerId, db)
+    +create(data, db)
+  }
+  class PrismaAttemptsRepository
+  AttemptsRepository <|.. PrismaAttemptsRepository
+  class AttemptsService {
+    +prepare(actor, sessionId, userAgent)
+    +start(actor, sessionId, userAgent)
+    +get(actor, attemptId)
+    +deviceOf(userAgent)$ Device
+  }
+  AttemptsService --> AttemptsRepository
+  AttemptsService --> SessionsService : forLearner, lockForAttempt
+  AttemptsService --> ExamsService : contentForAttempt
+  AttemptsService --> PermutationBuilder : hoan_vi
+  AttemptsService --> Clock
+  ExamsService --> QuestionsService : forAttempt
   NotificationsService --> NotificationsRepository
   NotificationsService --> Realtime : đẩy notification:new
   NotificationsService --> Mailer

@@ -3,7 +3,7 @@ import type { ExamSession, Prisma } from '../generated/prisma/client';
 
 export type SessionRow = ExamSession & {
   exam: { id: string; title: string };
-  classroom: { id: string; name: string; termId: string };
+  classroom: { id: string; name: string; termId: string; subject: { name: string } };
 };
 
 /** What the attempts of a session say about its end (US-21). */
@@ -53,7 +53,9 @@ export interface SessionsRepository {
 
 const withRefs = {
   exam: { select: { id: true, title: true } },
-  classroom: { select: { id: true, name: true, termId: true } },
+  classroom: {
+    select: { id: true, name: true, termId: true, subject: { select: { name: true } } },
+  },
 } as const;
 
 export class PrismaSessionsRepository implements SessionsRepository {
