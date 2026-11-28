@@ -143,7 +143,12 @@ export class PrismaExamsRepository implements ExamsRepository {
     });
   }
 
+  /**
+   * READ COMMITTED: the rows that matter are locked explicitly (FOR UPDATE, LOCK IN SHARE MODE),
+   * and without the gap locks of REPEATABLE READ two exams saved at the same moment no longer
+   * deadlock on DE_THI_CAU_HOI (they did with three teachers saving at once).
+   */
   transaction<T>(work: (db: Prisma.TransactionClient) => Promise<T>): Promise<T> {
-    return this.prisma.$transaction(work);
+    return this.prisma.$transaction(work, { isolationLevel: 'ReadCommitted' });
   }
 }
