@@ -1,17 +1,5 @@
-import type { Option, QuestionDraft } from '@app/shared';
-import { randomInt } from 'node:crypto';
-
-/** Where randomness comes from; tests supply a fixed sequence. */
-export interface RandomSource {
-  /** An integer in [0, max). */
-  int(max: number): number;
-}
-
-export class CryptoRandom implements RandomSource {
-  int(max: number): number {
-    return randomInt(max);
-  }
-}
+import type { QuestionDraft } from '@app/shared';
+import { CryptoRandom, LockedShuffle, type RandomSource } from '../common/shuffle';
 
 const ID_CHARS = '0123456789abcdefghijklmnopqrstuvwxyz';
 const ID_LENGTH = 8;
@@ -33,13 +21,17 @@ function increment(digits: number[]): number[] {
  * stored (US-17 criterion 5). The editor numbers pairs `l1↔r1`, `l2↔r2` and keeps ordering
  * cards in their right order; a learner reading those ids or that order would know the answer
  * without ever seeing `dap_an`. So cards and match items get opaque ids, and the stored order of
- * cards and of the right column is shuffled. The stored order carries no meaning: from
- * increment 3 a learner only ever receives items in the order of the attempt's own permutation. Choice questions are left alone: their order is
- * the teacher's and their ids do not point at the answer. Each attempt is shuffled again in
- * increment 3 (section 7.5).
+ * cards and of the right column is shuffled. The stored order carries no meaning: a learner
+ * only ever receives items in the order of the attempt's own permutation (`PermutationBuilder`).
+ * Choice questions are left alone: their order is the teacher's and their ids do not point at
+ * the answer.
  */
 export class AnswerScrambler {
-  constructor(private readonly random: RandomSource = new CryptoRandom()) {}
+  private readonly shuffler: LockedShuffle;
+
+  constructor(private readonly random: RandomSource = new CryptoRandom()) {
+    this.shuffler = new LockedShuffle(random);
+  }
 
   scramble(draft: QuestionDraft): QuestionDraft {
     switch (draft.type) {
@@ -52,7 +44,7 @@ export class AnswerScrambler {
         if (draft.mode === 'dien_cho_trong') {
           return {
             ...draft,
-            items: this.shuffle(items),
+            items: this.shuffler.shuffle(items),
             correct: Object.fromEntries(
               Object.entries(draft.correct).map(([blank, item]) => [blank, ids(item)]),
             ),
@@ -60,14 +52,18 @@ export class AnswerScrambler {
         }
         // A plain shuffle: refusing the right order would itself tell something (with two
         // cards, the stored order would always be the reverse of the answer).
-        return { ...draft, items: this.shuffle(items), correctOrder: draft.correctOrder.map(ids) };
+        return {
+          ...draft,
+          items: this.shuffler.shuffle(items),
+          correctOrder: draft.correctOrder.map(ids),
+        };
       }
       case 'noi_cap': {
         const ids = this.renamer();
         return {
           ...draft,
           left: draft.left.map((item) => ({ ...item, id: ids(`left:${item.id}`) })),
-          right: this.shuffle(
+          right: this.shuffler.shuffle(
             draft.right.map((item) => ({ ...item, id: ids(`right:${item.id}`) })),
           ),
           correct: Object.fromEntries(
@@ -99,18 +95,5 @@ export class AnswerScrambler {
       taken.add(name);
       return name;
     };
-  }
-
-  /** Fisher–Yates over the unlocked items; a `locked` item keeps its place (section 7.5). */
-  private shuffle(list: Option[]): Option[] {
-    const free = list.flatMap((item, index) => (item.locked ? [] : [index]));
-    const moving = free.map((index) => list[index]!);
-    for (let i = moving.length - 1; i > 0; i--) {
-      const j = this.random.int(i + 1);
-      [moving[i], moving[j]] = [moving[j]!, moving[i]!];
-    }
-    const result = [...list];
-    free.forEach((index, n) => (result[index] = moving[n]!));
-    return result;
   }
 }

@@ -1,6 +1,7 @@
 import { questionDraftSchema, type QuestionDraft } from '@app/shared';
 import { describe, expect, it } from 'vitest';
-import { AnswerScrambler, type RandomSource } from './answer-scrambler';
+import type { RandomSource } from '../common/shuffle';
+import { AnswerScrambler } from './answer-scrambler';
 
 /** A deterministic source: walks through a fixed sequence. */
 class SequenceRandom implements RandomSource {
