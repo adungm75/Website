@@ -63,6 +63,7 @@ export class ResultsService {
     }
     const session = await this.sessions.ofAttempt(attempt.examSessionId);
     const { level, moreAt } = this.visibility(session);
+    const ended = ResultsService.hasEnded(session);
     return {
       attemptId: attempt.id,
       sessionId: session.id,
@@ -76,7 +77,7 @@ export class ResultsService {
       score: showsScore(level) ? attempt.score : null,
       maxScore: showsScore(level) ? attempt.maxScore : null,
       scale10: showsScore(level) ? ResultsService.scale10(attempt) : null,
-      questions: showsWork(level) ? await this.work(attempt, session, level) : null,
+      questions: showsWork(level) ? await this.work(attempt, session, level, ended) : null,
     };
   }
 
@@ -102,16 +103,26 @@ export class ResultsService {
   private visibility(session: LearnerSessionAccess): Visibility {
     return visibilityOf(
       session.config,
-      {
-        endsAt: session.endsAt,
-        ended: session.state === 'da_ket_thuc' || session.state === 'da_huy',
-      },
+      { endsAt: session.endsAt, ended: ResultsService.hasEnded(session) },
       this.clock.now(),
     );
   }
 
-  /** The attempt's questions in its own order, with the learner's answers and scores. */
-  private async work(attempt: AttemptRow, session: LearnerSessionAccess, level: ReviewLevel) {
+  private static hasEnded(session: LearnerSessionAccess): boolean {
+    return session.state === 'da_ket_thuc' || session.state === 'da_huy';
+  }
+
+  /**
+   * The attempt's questions in its own order, with the learner's answers. The score of each
+   * question is shown only once the whole session has ended (decision of 29/11/2026): an early
+   * submitter would otherwise learn which answers were right while others still work.
+   */
+  private async work(
+    attempt: AttemptRow,
+    session: LearnerSessionAccess,
+    level: ReviewLevel,
+    ended: boolean,
+  ) {
     const content = await this.exams.contentForAttempt(session.examId);
     const byId = new Map(content.map((item) => [item.question.id, item]));
     const answers = new Map(attempt.answers.map((answer) => [answer.questionId, answer]));
@@ -131,7 +142,7 @@ export class ResultsService {
         type: question.type,
         content: question.content as Record<string, unknown>,
         points: item.points,
-        score: answer?.score ?? 0,
+        score: ended ? (answer?.score ?? 0) : null,
         response: answer?.response ?? null,
         answerKey:
           level === 'bai_lam_va_dap_an'

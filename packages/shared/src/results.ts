@@ -33,7 +33,8 @@ export const attemptResultSchema = z.object({
         type: questionTypeSchema,
         content: z.record(z.string(), z.unknown()),
         points: z.number(),
-        score: z.number(),
+        /** Null until the whole session has ended, so nobody learns a right answer early. */
+        score: z.number().nullable(),
         response: z.unknown().nullable(),
         /** Only at `bai_lam_va_dap_an`. */
         answerKey: z.record(z.string(), z.unknown()).nullable(),

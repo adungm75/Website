@@ -69,8 +69,9 @@ describe('US-30 criterion 1 · each review mode shows its own amount', () => {
     });
   });
 
-  it('bai_lam: the work, with the points of each question, never the right answers', async () => {
+  it('bai_lam: the work, never the right answers; the score of each question once the session ends', async () => {
     const { attemptId } = await submitted({ review: 'bai_lam', reviewAfter: null });
+    toEnd();
     const view = await result(attemptId);
     expect(view.level).toBe('bai_lam');
     expect(view.questions).toHaveLength(4);
@@ -89,12 +90,33 @@ describe('US-30 criterion 1 · each review mode shows its own amount', () => {
   });
 });
 
+describe('the score of each question waits for the end of the whole session (decision of 29/11/2026)', () => {
+  it('shows the total and the work, but no question score, while the session is running', async () => {
+    const { attemptId } = await submitted({ review: 'bai_lam', reviewAfter: null });
+    const view = await result(attemptId);
+    expect(view.score).toBe(1);
+    expect(view.questions).toHaveLength(4);
+    expect(view.questions!.every((question) => question.score === null)).toBe(true);
+    expect(view.questions!.every((question) => question.answerKey === null)).toBe(true);
+  });
+
+  it('shows every score at once when the session ends', async () => {
+    const { attemptId } = await submitted({ review: 'bai_lam', reviewAfter: null });
+    toEnd();
+    const view = await result(attemptId);
+    expect(view.questions!.map((question) => question.score)).toEqual(
+      expect.not.arrayContaining([null]),
+    );
+  });
+});
+
 describe('US-30 criterion 2 · the right answers wait for the end of the session', () => {
   it('shows the work only, then the right answers once the session has ended', async () => {
     const { attemptId } = await submitted({ review: 'bai_lam_va_dap_an', reviewAfter: null });
     const before = await result(attemptId);
     expect(before.level).toBe('bai_lam');
     expect(before.questions!.every((question) => question.answerKey === null)).toBe(true);
+    expect(before.questions!.every((question) => question.score === null)).toBe(true);
     expect(before.moreAt).not.toBeNull();
 
     toEnd();

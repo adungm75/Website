@@ -81,6 +81,19 @@ describe('result and review (H5, US-30)', () => {
     expect(screen.queryByText('Đáp án đúng')).toBeNull();
   });
 
+  it('bai_lam before the end: no score of any question, and says when they appear', async () => {
+    open({
+      ...BASE,
+      review: 'bai_lam',
+      level: 'bai_lam',
+      questions: WORK!.map((question) => ({ ...question, score: null })),
+    });
+    const first = within((await screen.findByText('Câu 1')).closest('li')!);
+    expect(first.getByText('1 điểm')).toBeInTheDocument();
+    expect(first.queryByText(/\/ 1 điểm/)).toBeNull();
+    expect(screen.getByText(/Điểm từng câu hiện khi cả ca thi kết thúc/)).toBeInTheDocument();
+  });
+
   it('bai_lam_va_dap_an: the right answer under each question (criterion 2)', async () => {
     open({
       ...BASE,

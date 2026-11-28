@@ -59,50 +59,60 @@ function Score({ result }: { result: AttemptResult }) {
 
 function Work({ result }: { result: AttemptResult }) {
   if (!result.questions) return null;
+  const scoresHidden = result.questions.some((question) => question.score === null);
   return (
-    <ol className="flex flex-col gap-3">
-      {result.questions.map((question, index) => (
-        <li
-          key={question.id}
-          className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-4"
-        >
-          <p className="flex flex-wrap items-center gap-2 text-sm">
-            <span className="font-medium">Câu {index + 1}</span>
-            <span className="rounded-full border border-chip-border bg-chip px-2 py-0.5 text-xs text-chip-foreground">
-              {
-                KIND_LABELS[
-                  kindOf({ type: question.type, ...(question.content as { mode?: string }) })
-                ]
-              }
-            </span>
-            <span className="ml-auto font-medium tabular-nums">
-              {decimal(question.score)} / {decimal(question.points)} điểm
-            </span>
-          </p>
-          {/* The learner's own answer, as it was given; nothing can be changed here. */}
-          <fieldset disabled aria-label={`Bài làm câu ${index + 1}`}>
-            <QuestionView
-              question={{ type: question.type, content: question.content as never }}
-              answer={(question.response ?? undefined) as LearnerAnswer | undefined}
-              onAnswer={() => undefined}
-            />
-          </fieldset>
-          {question.response === null && (
-            <p className="text-[13px] text-subtle">Bạn chưa làm câu này.</p>
-          )}
-          {question.answerKey && (
-            <div className="rounded-lg border border-success/30 bg-success-soft p-3">
-              <p className="text-[13px] font-medium">Đáp án đúng</p>
-              <ul className="mt-1 list-inside list-disc">
-                {rightAnswerText(question.content, question.answerKey).map((line, index) => (
-                  <li key={index}>{line}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </li>
-      ))}
-    </ol>
+    <>
+      {scoresHidden && (
+        <p className="text-[13px] text-subtle">
+          Điểm từng câu hiện khi cả ca thi kết thúc, để mọi người cùng biết kết quả một lúc.
+        </p>
+      )}
+      <ol className="flex flex-col gap-3">
+        {result.questions.map((question, index) => (
+          <li
+            key={question.id}
+            className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-4"
+          >
+            <p className="flex flex-wrap items-center gap-2 text-sm">
+              <span className="font-medium">Câu {index + 1}</span>
+              <span className="rounded-full border border-chip-border bg-chip px-2 py-0.5 text-xs text-chip-foreground">
+                {
+                  KIND_LABELS[
+                    kindOf({ type: question.type, ...(question.content as { mode?: string }) })
+                  ]
+                }
+              </span>
+              <span className="ml-auto font-medium tabular-nums">
+                {question.score === null
+                  ? `${decimal(question.points)} điểm`
+                  : `${decimal(question.score)} / ${decimal(question.points)} điểm`}
+              </span>
+            </p>
+            {/* The learner's own answer, as it was given; nothing can be changed here. */}
+            <fieldset disabled aria-label={`Bài làm câu ${index + 1}`}>
+              <QuestionView
+                question={{ type: question.type, content: question.content as never }}
+                answer={(question.response ?? undefined) as LearnerAnswer | undefined}
+                onAnswer={() => undefined}
+              />
+            </fieldset>
+            {question.response === null && (
+              <p className="text-[13px] text-subtle">Bạn chưa làm câu này.</p>
+            )}
+            {question.answerKey && (
+              <div className="rounded-lg border border-success/30 bg-success-soft p-3">
+                <p className="text-[13px] font-medium">Đáp án đúng</p>
+                <ul className="mt-1 list-inside list-disc">
+                  {rightAnswerText(question.content, question.answerKey).map((line, index) => (
+                    <li key={index}>{line}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </li>
+        ))}
+      </ol>
+    </>
   );
 }
 
