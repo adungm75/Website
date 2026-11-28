@@ -11,6 +11,8 @@ import { SignUpPage } from '@/features/auth/SignUpPage';
 import { ClassDetailPage } from '@/features/classes/ClassDetailPage';
 import { ClassesPage } from '@/features/classes/ClassesPage';
 import { MyClassesPage } from '@/features/classes/MyClassesPage';
+import { ExamEditorPage } from '@/features/exams/ExamEditorPage';
+import { ExamsPage } from '@/features/exams/ExamsPage';
 import { QuestionsPage } from '@/features/questions/QuestionsPage';
 import { GuestOnly, RequireAuth, RoleShell } from './guards';
 import { ExamLayout } from './layouts/ExamLayout';
@@ -41,6 +43,8 @@ const PAGES: Record<string, ReactElement> = {
   '/gv/lop/:id': <ClassDetailPage />,
   '/lop': <MyClassesPage />,
   '/gv/cau-hoi': <QuestionsPage />,
+  '/gv/de-thi': <ExamsPage />,
+  '/gv/de-thi/:id': <ExamEditorPage />,
 };
 
 function screenRoutes(area: ScreenArea): RouteObject[] {

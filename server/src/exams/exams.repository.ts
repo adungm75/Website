@@ -1,0 +1,149 @@
+import type { ExamStatus } from '@app/shared';
+import type { PrismaClient } from '../common/prisma';
+import type { Exam, Prisma } from '../generated/prisma/client';
+
+export type ExamRow = Exam & {
+  subject: { id: string; code: string; name: string };
+  createdBy: { id: string; name: string };
+  /** In exam order. */
+  questions: { questionId: string; position: number; points: number }[];
+};
+
+export interface ExamItemRow {
+  questionId: string;
+  points: number;
+}
+
+/** DE_THI and DE_THI_CAU_HOI. */
+export interface ExamsRepository {
+  /** Newest first; every exam when `createdById` is not given. */
+  list(filter: { createdById?: string; subjectId?: string }): Promise<ExamRow[]>;
+  findById(id: string, db?: Prisma.TransactionClient): Promise<ExamRow | null>;
+  /** Holds an exclusive lock on the exam until the transaction ends. */
+  lock(id: string, db: Prisma.TransactionClient): Promise<void>;
+  /** Of `ids`, the exams a session has opened for by `now` (one cancelled before opening does not count). */
+  startedExamIds(ids: string[], now: Date, db?: Prisma.TransactionClient): Promise<Set<string>>;
+  create(
+    data: {
+      subjectId: string;
+      title: string;
+      description: string | null;
+      createdById: string;
+      createdAt: Date;
+      items?: ExamItemRow[];
+    },
+    db?: Prisma.TransactionClient,
+  ): Promise<ExamRow>;
+  update(
+    id: string,
+    data: { title?: string; description?: string | null; status?: ExamStatus },
+    db: Prisma.TransactionClient,
+  ): Promise<void>;
+  /** Replaces the questions of an exam; their order is their place in `items`. */
+  replaceItems(examId: string, items: ExamItemRow[], db: Prisma.TransactionClient): Promise<void>;
+  transaction<T>(work: (db: Prisma.TransactionClient) => Promise<T>): Promise<T>;
+}
+
+const withRefs = {
+  subject: { select: { id: true, code: true, name: true } },
+  createdBy: { select: { id: true, name: true } },
+  questions: {
+    select: { questionId: true, position: true, points: true },
+    orderBy: { position: 'asc' },
+  },
+} as const;
+
+const positioned = (items: ExamItemRow[]) =>
+  items.map((item, index) => ({
+    questionId: item.questionId,
+    points: item.points,
+    position: index + 1,
+  }));
+
+export class PrismaExamsRepository implements ExamsRepository {
+  constructor(private readonly prisma: PrismaClient) {}
+
+  list(filter: { createdById?: string; subjectId?: string }): Promise<ExamRow[]> {
+    return this.prisma.exam.findMany({
+      where: {
+        ...(filter.createdById && { createdById: filter.createdById }),
+        ...(filter.subjectId && { subjectId: filter.subjectId }),
+      },
+      include: withRefs,
+      orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+    });
+  }
+
+  findById(id: string, db: Prisma.TransactionClient = this.prisma): Promise<ExamRow | null> {
+    return db.exam.findUnique({ where: { id }, include: withRefs });
+  }
+
+  async lock(id: string, db: Prisma.TransactionClient): Promise<void> {
+    await db.$queryRaw`SELECT id FROM de_thi WHERE id = ${id} FOR UPDATE`;
+  }
+
+  async startedExamIds(
+    ids: string[],
+    now: Date,
+    db: Prisma.TransactionClient = this.prisma,
+  ): Promise<Set<string>> {
+    if (ids.length === 0) return new Set();
+    const rows = await db.examSession.findMany({
+      where: {
+        examId: { in: ids },
+        openAt: { lte: now },
+        OR: [{ cancelledAt: null }, { cancelledAt: { gt: this.prisma.examSession.fields.openAt } }],
+      },
+      select: { examId: true },
+      distinct: ['examId'],
+    });
+    return new Set(rows.map((row) => row.examId));
+  }
+
+  create(
+    data: {
+      subjectId: string;
+      title: string;
+      description: string | null;
+      createdById: string;
+      createdAt: Date;
+      items?: ExamItemRow[];
+    },
+    db: Prisma.TransactionClient = this.prisma,
+  ): Promise<ExamRow> {
+    return db.exam.create({
+      data: {
+        subjectId: data.subjectId,
+        title: data.title,
+        description: data.description,
+        createdById: data.createdById,
+        createdAt: data.createdAt,
+        ...(data.items && { questions: { create: positioned(data.items) } }),
+      },
+      include: withRefs,
+    });
+  }
+
+  async update(
+    id: string,
+    data: { title?: string; description?: string | null; status?: ExamStatus },
+    db: Prisma.TransactionClient,
+  ): Promise<void> {
+    await db.exam.update({ where: { id }, data });
+  }
+
+  async replaceItems(
+    examId: string,
+    items: ExamItemRow[],
+    db: Prisma.TransactionClient,
+  ): Promise<void> {
+    await db.examQuestion.deleteMany({ where: { examId } });
+    await db.examQuestion.createMany({
+      data: positioned(items).map((item) => ({ ...item, examId })),
+    });
+  }
+
+  transaction<T>(work: (db: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+    return this.prisma.$transaction(work);
+  }
+}

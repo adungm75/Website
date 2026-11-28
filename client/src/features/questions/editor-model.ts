@@ -1,4 +1,4 @@
-import type { Difficulty, Option, QuestionDraft } from '@app/shared';
+import type { Difficulty, Option, QuestionDraft, QuestionType } from '@app/shared';
 
 /** The five things a teacher picks from: four types, the drag-and-drop type in two modes. */
 export type QuestionKind = 'mot_dap_an' | 'nhieu_dap_an' | 'dien_cho_trong' | 'sap_xep' | 'noi_cap';
@@ -9,6 +9,20 @@ export const KIND_LABELS: Record<QuestionKind, string> = {
   dien_cho_trong: 'Kéo thả – điền chỗ trống',
   sap_xep: 'Kéo thả – sắp xếp',
   noi_cap: 'Nối cặp',
+};
+
+/** The four stored types, as the filters name them. */
+export const TYPE_LABELS: Record<QuestionType, string> = {
+  mot_dap_an: 'Một đáp án',
+  nhieu_dap_an: 'Nhiều đáp án',
+  keo_tha: 'Kéo thả',
+  noi_cap: 'Nối cặp',
+};
+
+export const DIFFICULTY_LABELS: Record<Difficulty, string> = {
+  de: 'Dễ',
+  trung_binh: 'Trung bình',
+  kho: 'Khó',
 };
 
 export const kindOf = (draft: Pick<QuestionDraft, 'type'> & { mode?: string }): QuestionKind =>

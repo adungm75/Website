@@ -8,31 +8,21 @@ import type {
 } from '@app/shared';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Pencil, Plus, Search, Trash2 } from 'lucide-react';
-import { useId, useState, type FormEvent, type ReactNode } from 'react';
+import { useState, type FormEvent } from 'react';
 import { ListSkeleton, LoadError } from '@/components/load-error';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
+import { SelectField as Picker } from '@/components/ui/select-field';
 import { apiFetch, type ApiError } from '@/lib/api';
 import { useMe } from '@/lib/session';
 import { usePageTitle } from '@/lib/use-page-title';
-import { KIND_LABELS, kindOf } from './editor-model';
+import { DIFFICULTY_LABELS, KIND_LABELS, kindOf, TYPE_LABELS } from './editor-model';
 import { QuestionEditor } from './QuestionEditor';
 
 const PAGE_SIZE = 20;
 
-const TYPE_LABELS: Record<QuestionType, string> = {
-  mot_dap_an: 'Một đáp án',
-  nhieu_dap_an: 'Nhiều đáp án',
-  keo_tha: 'Kéo thả',
-  noi_cap: 'Nối cặp',
-};
-const DIFFICULTY_LABELS: Record<Difficulty, string> = {
-  de: 'Dễ',
-  trung_binh: 'Trung bình',
-  kho: 'Khó',
-};
 const SOURCE_LABELS: Record<QuestionSource, string> = {
   soan_tay: 'Soạn tay',
   nhap_file: 'Nhập từ file',
@@ -61,35 +51,6 @@ function bankUrl(subjectId: string, filter: Filter): string {
     if (filter[key]) query.set(key, filter[key]);
   }
   return `/questions?${query}`;
-}
-
-function Picker({
-  label,
-  value,
-  onChange,
-  children,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  children: ReactNode;
-}) {
-  const id = useId();
-  return (
-    <div className="flex min-w-0 flex-col gap-1">
-      <label htmlFor={id} className="text-[13px] font-medium">
-        {label}
-      </label>
-      <select
-        id={id}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className="h-11 min-w-0 rounded-md border border-border-strong bg-surface px-2 text-base"
-      >
-        {children}
-      </select>
-    </div>
-  );
 }
 
 function QuestionRow({

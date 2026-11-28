@@ -1,6 +1,6 @@
 import type { Difficulty, QuestionSource, QuestionType, StoredQuestion } from '@app/shared';
 import type { PrismaClient } from '../common/prisma';
-import type { Prisma, Question } from '../generated/prisma/client';
+import { Prisma, type Question } from '../generated/prisma/client';
 
 export type QuestionRow = Question & {
   createdBy: { id: string; name: string };
@@ -19,6 +19,21 @@ export interface QuestionFilter {
   pageSize: number;
 }
 
+export interface CandidateFilter {
+  subjectId: string;
+  chapter?: string;
+  difficulty?: Difficulty;
+  type?: QuestionType;
+  exclude: string[];
+}
+
+export interface LockedQuestion {
+  id: string;
+  subjectId: string;
+  defaultPoints: number;
+  deleted: boolean;
+}
+
 /** CAU_HOI. Deleted questions (`xoa_luc` set) are invisible here, except to `softDelete`. */
 export interface QuestionsRepository {
   list(filter: QuestionFilter): Promise<{ items: QuestionRow[]; total: number }>;
@@ -35,7 +50,20 @@ export interface QuestionsRepository {
       createdAt: Date;
     },
   ): Promise<QuestionRow>;
-  update(id: string, data: StoredQuestion): Promise<QuestionRow>;
+  update(id: string, data: StoredQuestion, db?: Prisma.TransactionClient): Promise<QuestionRow>;
+  /** Questions by id, deleted ones too: an exam keeps a question that left the bank. */
+  findMany(ids: string[]): Promise<QuestionRow[]>;
+  /** Ids of the live questions of a subject that match, except those in `exclude`. */
+  candidateIds(filter: CandidateFilter): Promise<string[]>;
+  /**
+   * Reads questions and holds a shared lock on them until the transaction ends: a question cannot
+   * be changed or deleted while an exam is taking it in.
+   */
+  lockShared(ids: string[], db: Prisma.TransactionClient): Promise<LockedQuestion[]>;
+  /** Holds an exclusive lock on a question; an exam taking it in waits until the change is done. */
+  lockForUpdate(id: string, db: Prisma.TransactionClient): Promise<void>;
+  /** Exams that hold the question. */
+  examCount(id: string, db: Prisma.TransactionClient): Promise<number>;
   /** @returns false when the question was already deleted (or never existed). */
   softDelete(
     id: string,
@@ -130,8 +158,57 @@ export class PrismaQuestionsRepository implements QuestionsRepository {
     });
   }
 
-  update(id: string, data: StoredQuestion): Promise<QuestionRow> {
-    return this.prisma.question.update({ where: { id }, data: columns(data), include: withRefs });
+  update(
+    id: string,
+    data: StoredQuestion,
+    db: Prisma.TransactionClient = this.prisma,
+  ): Promise<QuestionRow> {
+    return db.question.update({ where: { id }, data: columns(data), include: withRefs });
+  }
+
+  findMany(ids: string[]): Promise<QuestionRow[]> {
+    return this.prisma.question.findMany({ where: { id: { in: ids } }, include: withRefs });
+  }
+
+  async candidateIds(filter: CandidateFilter): Promise<string[]> {
+    const rows = await this.prisma.question.findMany({
+      where: {
+        subjectId: filter.subjectId,
+        deletedAt: null,
+        id: { notIn: filter.exclude },
+        ...(filter.chapter && { chapter: filter.chapter }),
+        ...(filter.difficulty && { difficulty: filter.difficulty }),
+        ...(filter.type && { type: filter.type }),
+      },
+      select: { id: true },
+      orderBy: { id: 'asc' },
+    });
+    return rows.map((row) => row.id);
+  }
+
+  async lockShared(ids: string[], db: Prisma.TransactionClient): Promise<LockedQuestion[]> {
+    if (ids.length === 0) return [];
+    const rows = await db.$queryRaw<
+      { id: string; subjectId: string; defaultPoints: number; deletedAt: Date | null }[]
+    >`SELECT id, mon_hoc_id AS subjectId, diem_mac_dinh AS defaultPoints, xoa_luc AS deletedAt
+      FROM cau_hoi WHERE id IN (${Prisma.join(ids)}) LOCK IN SHARE MODE`;
+    return rows.map((row) => ({
+      id: row.id,
+      subjectId: row.subjectId,
+      defaultPoints: Number(row.defaultPoints),
+      deleted: row.deletedAt !== null,
+    }));
+  }
+
+  async lockForUpdate(id: string, db: Prisma.TransactionClient): Promise<void> {
+    await db.$queryRaw`SELECT id FROM cau_hoi WHERE id = ${id} FOR UPDATE`;
+  }
+
+  async examCount(id: string, db: Prisma.TransactionClient): Promise<number> {
+    // A locking read sees the latest committed rows whatever this transaction read before.
+    const [row] = await db.$queryRaw<{ count: bigint | number }[]>`
+      SELECT COUNT(*) AS count FROM de_thi_cau_hoi WHERE cau_hoi_id = ${id} LOCK IN SHARE MODE`;
+    return Number(row?.count ?? 0);
   }
 
   async softDelete(

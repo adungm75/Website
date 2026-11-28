@@ -4,6 +4,7 @@ import { pinoHttp } from 'pino-http';
 import { createAcademicRouter } from './academic/academic.routes';
 import { createAuthRouter } from './auth/auth.routes';
 import { createClassesRouter } from './classes/classes.routes';
+import { createExamsRouter } from './exams/exams.routes';
 import { createQuestionsRouter } from './questions/questions.routes';
 import { createErrorHandler, notFoundHandler } from './common/error-middleware';
 import type { Container } from './container';
@@ -39,6 +40,7 @@ export function createApp(container: Container): Express {
   api.use(createAcademicRouter({ service: container.academic, authz: container.authz }));
   api.use(createClassesRouter({ service: container.classes, authz: container.authz }));
   api.use(createQuestionsRouter({ service: container.questions, authz: container.authz }));
+  api.use(createExamsRouter({ service: container.exams, authz: container.authz }));
   app.use('/api', api);
 
   app.use(notFoundHandler);

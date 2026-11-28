@@ -14,7 +14,14 @@ import type { Clock } from '../common/clock';
 import { AppError } from '../common/errors';
 import { prismaErrorCode } from '../common/prisma';
 import type { AnswerScrambler } from './answer-scrambler';
-import type { QuestionFilter, QuestionRow, QuestionsRepository } from './questions.repository';
+import type { Prisma } from '../generated/prisma/client';
+import type {
+  CandidateFilter,
+  LockedQuestion,
+  QuestionFilter,
+  QuestionRow,
+  QuestionsRepository,
+} from './questions.repository';
 
 type Actor = Pick<SessionUser, 'id' | 'role'>;
 
@@ -108,7 +115,40 @@ export class QuestionsService {
     const row = await this.editable(actor, id);
     if (!input.force) await this.refuseDuplicate(row.subjectId, input.draft, id);
     const stored = splitQuestion(this.scrambler.scramble(input.draft));
-    return toBankQuestion(actor, await this.repository.update(id, stored));
+    const updated = await this.repository.transaction(async (db) => {
+      // An exam taking the question in at this moment holds a shared lock on it: wait for it,
+      // then look again, so a question never changes once an exam holds it.
+      await this.repository.lockForUpdate(id, db);
+      if ((await this.repository.examCount(id, db)) > 0) throw this.inUse();
+      return this.repository.update(id, stored, db);
+    });
+    return toBankQuestion(actor, updated);
+  }
+
+  // ---- For exams (US-20) -----------------------------------------------------
+
+  /** Questions by id as a teacher sees them, with whether each is still in the bank. */
+  async describe(
+    actor: Actor,
+    ids: string[],
+  ): Promise<Map<string, { question: BankQuestion; inBank: boolean }>> {
+    const rows = await this.repository.findMany(ids);
+    return new Map(
+      rows.map((row) => [
+        row.id,
+        { question: toBankQuestion(actor, row), inBank: row.deletedAt === null },
+      ]),
+    );
+  }
+
+  /** Ids of the live questions of a subject that match a random draw. */
+  candidates(filter: CandidateFilter): Promise<string[]> {
+    return this.repository.candidateIds(filter);
+  }
+
+  /** Reads the questions an exam is about to hold and keeps them unchanged until it commits. */
+  lockForExam(ids: string[], db: Prisma.TransactionClient): Promise<LockedQuestion[]> {
+    return this.repository.lockShared(ids, db);
   }
 
   /** Soft delete: the question leaves the bank, exams and attempts that use it stay whole. */
@@ -160,14 +200,16 @@ export class QuestionsService {
   private async editable(actor: Actor, id: string): Promise<QuestionRow> {
     const row = await this.existing(id);
     if (!isAuthor(actor, row)) throw this.notAuthor();
-    if (row._count.examQuestions > 0) {
-      throw new AppError(
-        409,
-        'QUESTION_IN_USE',
-        'Câu này đã có trong đề thi nên không sửa được. Hãy thêm một câu mới.',
-      );
-    }
+    if (row._count.examQuestions > 0) throw this.inUse();
     return row;
+  }
+
+  private inUse(): AppError {
+    return new AppError(
+      409,
+      'QUESTION_IN_USE',
+      'Câu này đã có trong đề thi nên không sửa được. Hãy thêm một câu mới.',
+    );
   }
 
   private notAuthor(): AppError {

@@ -23,6 +23,9 @@ import type { Clock } from './common/clock';
 import type { Env } from './common/env';
 import type { Logger } from './common/logger';
 import type { PrismaClient } from './common/prisma';
+import { CryptoRandom, LockedShuffle } from './common/shuffle';
+import { PrismaExamsRepository } from './exams/exams.repository';
+import { ExamsService } from './exams/exams.service';
 import { createMailer, type Mailer } from './notify/mailer';
 import { createSmsSender, type SmsSender } from './notify/sms';
 import { AnswerScrambler } from './questions/answer-scrambler';
@@ -50,6 +53,7 @@ export interface Container extends BaseDeps {
   authGateway: AuthGateway;
   authz: Authz;
   classes: ClassesService;
+  exams: ExamsService;
   questions: QuestionsService;
   signUpClaims: SignUpClaims;
 }
@@ -102,8 +106,16 @@ export function buildContainer(base: BaseDeps): Container {
     new AnswerScrambler(),
   );
 
+  const exams = new ExamsService(
+    new PrismaExamsRepository(prisma),
+    questions,
+    clock,
+    new LockedShuffle(new CryptoRandom()),
+  );
+
   return {
     ...base,
+    exams,
     mailer,
     sms,
     system,
