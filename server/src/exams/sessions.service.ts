@@ -17,6 +17,7 @@ import type { SessionUser } from '../common/authz';
 import type { Clock } from '../common/clock';
 import { AppError } from '../common/errors';
 import type { Prisma } from '../generated/prisma/client';
+import type { NotificationsService } from '../notifications/notifications.service';
 import type { ExamsService } from './exams.service';
 import type {
   AttemptStats,
@@ -45,6 +46,9 @@ export interface LearnerSessionAccess {
   state: SessionState;
   schedule: SessionSchedule;
 }
+
+/** How long before the open time the class is reminded (section 8.5). */
+export const OPEN_SOON_MINUTES = 15;
 
 const NO_ATTEMPTS: AttemptStats = { activeAttempts: 0, maxExtraMinutes: 0 };
 
@@ -90,6 +94,7 @@ export class SessionsService {
     private readonly academic: AcademicService,
     private readonly audit: AuditLog,
     private readonly clock: Clock,
+    private readonly notifications: NotificationsService,
   ) {}
 
   async list(actor: Actor, termId: string): Promise<SessionView[]> {
@@ -198,6 +203,76 @@ export class SessionsService {
     };
   }
 
+  /**
+   * The background loop (US-23, section 8.5): tells each class of a session that has just been
+   * assigned, and reminds it 15 minutes before the open time. Every notice is claimed first
+   * (with its due condition), so running twice never sends twice; a session that fails is
+   * reported through `onError` and the others go on.
+   * @returns how many notices went out.
+   */
+  async sendDueNotices(
+    onError: (sessionId: string, error: unknown) => void = () => undefined,
+  ): Promise<number> {
+    const now = this.clock.now();
+    const soon = new Date(now.getTime() + OPEN_SOON_MINUTES * 60_000);
+    const assign = await this.repository.dueForAssignNotice(now);
+    const openSoon = await this.repository.dueForOpenSoonNotice(now, soon);
+    if (assign.length === 0 && openSoon.length === 0) return 0;
+    const { timezone } = await this.academic.getSchoolSettings();
+    const format = new Intl.DateTimeFormat('vi-VN', {
+      timeZone: timezone,
+      hour: '2-digit',
+      minute: '2-digit',
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+    });
+    const at = (date: Date) => format.format(date);
+    let sent = 0;
+    for (const id of assign) {
+      try {
+        if (!(await this.repository.claimNotice(id, 'assign', now, soon))) continue;
+        // Read again after the claim: the notice says what is true now.
+        const row = (await this.repository.findById(id))!;
+        // Opening within 15 minutes: this notice says when; no reminder on top of it.
+        if (row.openAt <= soon) await this.repository.claimNotice(id, 'openSoon', now, soon);
+        await this.notifications.notify(
+          await this.classes.recipientsOf(row.classroomId),
+          {
+            type: 'session.assigned',
+            title: `Có ca thi mới: ${row.title}`,
+            body: `Lớp ${row.classroom.name}: mở lúc ${at(row.openAt)}, đóng vào thi lúc ${at(row.closeAt)}, làm trong ${row.durationMinutes} phút.`,
+            link: `/ca-thi/${row.id}/chuan-bi`,
+          },
+          { email: true },
+        );
+        sent++;
+      } catch (error) {
+        onError(id, error);
+      }
+    }
+    for (const id of openSoon) {
+      try {
+        if (!(await this.repository.claimNotice(id, 'openSoon', now, soon))) continue;
+        const row = (await this.repository.findById(id))!;
+        await this.notifications.notify(
+          await this.classes.recipientsOf(row.classroomId),
+          {
+            type: 'session.open_soon',
+            title: `Sắp mở: ${row.title}`,
+            body: `Ca thi của lớp ${row.classroom.name} mở lúc ${at(row.openAt)}.`,
+            link: `/ca-thi/${row.id}/chuan-bi`,
+          },
+          { email: true },
+        );
+        sent++;
+      } catch (error) {
+        onError(id, error);
+      }
+    }
+    return sent;
+  }
+
   /** A transaction other modules join to lock a session while they work on it. */
   transaction<T>(work: (db: Prisma.TransactionClient) => Promise<T>): Promise<T> {
     return this.repository.transaction(work);
@@ -299,6 +374,10 @@ export class SessionsService {
         }
       }
       const updated = await this.repository.update(id, next, db);
+      // A new open time deserves its own reminder.
+      if (next.openAt.getTime() !== current.openAt.getTime()) {
+        await this.repository.resetOpenSoon(id, db);
+      }
       await this.audit.record(
         {
           actorId: actor.id,

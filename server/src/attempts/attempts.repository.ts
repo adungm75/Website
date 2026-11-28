@@ -36,6 +36,8 @@ export interface AttemptsRepository {
     },
     db: Prisma.TransactionClient,
   ): Promise<void>;
+  /** Ids of attempts still in progress whose deadline was before `before`. */
+  overdueIds(before: Date): Promise<string[]>;
   transaction<T>(work: (db: Prisma.TransactionClient) => Promise<T>): Promise<T>;
   create(
     data: {
@@ -144,6 +146,15 @@ export class PrismaAttemptsRepository implements AttemptsRepository {
     db: Prisma.TransactionClient,
   ): Promise<void> {
     await db.attempt.update({ where: { id: attemptId }, data });
+  }
+
+  async overdueIds(before: Date): Promise<string[]> {
+    const rows = await this.prisma.attempt.findMany({
+      where: { status: 'dang_lam', deadlineAt: { lt: before } },
+      select: { id: true },
+      orderBy: { deadlineAt: 'asc' },
+    });
+    return rows.map((row) => row.id);
   }
 
   transaction<T>(work: (db: Prisma.TransactionClient) => Promise<T>): Promise<T> {

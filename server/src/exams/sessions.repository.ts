@@ -47,6 +47,18 @@ export interface SessionsRepository {
     db: Prisma.TransactionClient,
   ): Promise<SessionRow>;
   update(id: string, data: SessionData, db: Prisma.TransactionClient): Promise<SessionRow>;
+  /** Ids of sessions due for the assign notice: not cancelled, assigned, not closed yet. */
+  dueForAssignNotice(now: Date): Promise<string[]>;
+  /** Ids of sessions due for the reminder: as above, and opening within `until`. */
+  dueForOpenSoonNotice(now: Date, until: Date): Promise<string[]>;
+  /**
+   * Sets a notice flag only if it is still unset and the notice still due
+   * (`UPDATE … WHERE flag = 0 AND <due>`): of two runs at the same moment one gets true, and a
+   * session cancelled or moved meanwhile gets nothing. @returns whether this call set it.
+   */
+  claimNotice(id: string, notice: 'assign' | 'openSoon', now: Date, until: Date): Promise<boolean>;
+  /** The reminder is due again (the open time moved). */
+  resetOpenSoon(id: string, db: Prisma.TransactionClient): Promise<void>;
   cancel(id: string, at: Date, db: Prisma.TransactionClient): Promise<SessionRow>;
   transaction<T>(work: (db: Prisma.TransactionClient) => Promise<T>): Promise<T>;
 }
@@ -57,6 +69,18 @@ const withRefs = {
     select: { id: true, name: true, termId: true, subject: { select: { name: true } } },
   },
 } as const;
+
+/** Assigned and still to be started: a session closed already is never announced. */
+const dueForAssign = (now: Date): Prisma.ExamSessionWhereInput => ({
+  cancelledAt: null,
+  closeAt: { gt: now },
+  OR: [{ assignAt: null }, { assignAt: { lte: now } }],
+});
+
+const dueForOpenSoon = (now: Date, until: Date): Prisma.ExamSessionWhereInput => ({
+  ...dueForAssign(now),
+  openAt: { gt: now, lte: until },
+});
 
 export class PrismaSessionsRepository implements SessionsRepository {
   constructor(private readonly prisma: PrismaClient) {}
@@ -137,6 +161,42 @@ export class PrismaSessionsRepository implements SessionsRepository {
       data: { ...data, config: data.config as Prisma.InputJsonValue },
       include: withRefs,
     });
+  }
+
+  async dueForAssignNotice(now: Date): Promise<string[]> {
+    const rows = await this.prisma.examSession.findMany({
+      where: { assignNotified: false, ...dueForAssign(now) },
+      select: { id: true },
+    });
+    return rows.map((row) => row.id);
+  }
+
+  async dueForOpenSoonNotice(now: Date, until: Date): Promise<string[]> {
+    const rows = await this.prisma.examSession.findMany({
+      where: { openSoonNotified: false, ...dueForOpenSoon(now, until) },
+      select: { id: true },
+    });
+    return rows.map((row) => row.id);
+  }
+
+  async claimNotice(
+    id: string,
+    notice: 'assign' | 'openSoon',
+    now: Date,
+    until: Date,
+  ): Promise<boolean> {
+    const { count } = await this.prisma.examSession.updateMany({
+      where:
+        notice === 'assign'
+          ? { id, assignNotified: false, ...dueForAssign(now) }
+          : { id, openSoonNotified: false, ...dueForOpenSoon(now, until) },
+      data: notice === 'assign' ? { assignNotified: true } : { openSoonNotified: true },
+    });
+    return count === 1;
+  }
+
+  async resetOpenSoon(id: string, db: Prisma.TransactionClient): Promise<void> {
+    await db.examSession.update({ where: { id }, data: { openSoonNotified: false } });
   }
 
   cancel(id: string, at: Date, db: Prisma.TransactionClient): Promise<SessionRow> {

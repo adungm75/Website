@@ -40,6 +40,7 @@ import { AnswerScrambler } from './questions/answer-scrambler';
 import { PrismaQuestionsRepository } from './questions/questions.repository';
 import { QuestionsService } from './questions/questions.service';
 import { SocketRelay } from './realtime/relay';
+import { Scheduler } from './scheduler/scheduler';
 import { PrismaSystemRepository } from './system/system.repository';
 import { SystemService } from './system/system.service';
 
@@ -63,6 +64,8 @@ export interface Container extends BaseDeps {
   authz: Authz;
   classes: ClassesService;
   exams: ExamsService;
+  /** The background loop; server.ts starts it, tests call `tick()`. */
+  scheduler: Scheduler;
   attempts: AttemptsService;
   notifications: NotificationsService;
   /** Attached to the Socket.IO server once it exists (server.ts). */
@@ -151,6 +154,7 @@ export function buildContainer(base: BaseDeps): Container {
     academic,
     audit,
     clock,
+    notifications,
   );
 
   const attempts = new AttemptsService(
@@ -162,8 +166,17 @@ export function buildContainer(base: BaseDeps): Container {
     clock,
   );
 
+  const scheduler = new Scheduler(
+    [
+      { name: 'session notices', run: (onError) => sessions.sendDueNotices(onError) },
+      { name: 'overdue attempts', run: (onError) => attempts.submitOverdue(onError) },
+    ],
+    logger,
+  );
+
   return {
     ...base,
+    scheduler,
     exams,
     attempts,
     sessions,

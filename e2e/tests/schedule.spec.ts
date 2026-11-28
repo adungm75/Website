@@ -204,4 +204,77 @@ test.describe('Bản 3: lịch thi của người học', () => {
     await learner.goto(attemptUrl);
     await expect(learner.getByText('Bài làm này đã được nộp.')).toBeVisible();
   });
+
+  test('người học đang mở trang thấy chuông báo ca thi mới, không cần tải lại', async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(90_000);
+    const tag = `${testInfo.project.name} ${Date.now()} chuông`;
+    const teacher = await (await browser.newContext()).newPage();
+    const learner = await (await browser.newContext(testInfo.project.use)).newPage();
+    await signInAs(teacher, TEACHER);
+    await signInAs(learner, LEARNER);
+    const question = await json<{ id: string }>(
+      await teacher.request.post('/api/questions', {
+        data: {
+          subjectId: SUBJECT,
+          draft: {
+            type: 'mot_dap_an',
+            stem: `Câu chuông (${tag})`,
+            options: [
+              { id: 'a', text: 'Đúng' },
+              { id: 'b', text: 'Sai' },
+            ],
+            correct: 'a',
+            points: 1,
+          },
+        },
+      }),
+    );
+    const exam = await json<{ id: string }>(
+      await teacher.request.post('/api/exams', {
+        data: { subjectId: SUBJECT, title: `Đề chuông (${tag})` },
+      }),
+    );
+    await json(
+      await teacher.request.patch(`/api/exams/${exam.id}`, {
+        data: { items: [{ questionId: question.id }], status: 'san_sang' },
+      }),
+      200,
+    );
+    const classroom = await json<{ id: string; joinCode: string }>(
+      await teacher.request.post('/api/classes', {
+        data: { termId: TERM, subjectId: SUBJECT, name: `Lớp chuông (${tag})` },
+      }),
+    );
+    await json(
+      await learner.request.post('/api/classes/join', { data: { code: classroom.joinCode } }),
+      200,
+    );
+
+    await learner.goto('/lich-thi');
+    await expect(learner.getByRole('heading', { level: 1, name: 'Lịch thi' })).toBeVisible();
+    const now = Date.now();
+    await json(
+      await teacher.request.post('/api/sessions', {
+        data: {
+          examId: exam.id,
+          classroomIds: [classroom.id],
+          title: `Ca chuông (${tag})`,
+          assignAt: null,
+          openAt: new Date(now + 3_600_000).toISOString(),
+          closeAt: new Date(now + 7_200_000).toISOString(),
+          durationMinutes: 30,
+        },
+      }),
+    );
+    // The loop runs every 30 seconds; the notice comes over the socket.
+    const bell = learner.getByRole('button', { name: /^Thông báo, \d+ chưa đọc$/ });
+    await expect(bell).toBeVisible({ timeout: 45_000 });
+    await bell.click();
+    // The other browsers share this learner: their notices may come first; the panel updates live.
+    await expect(
+      learner.getByRole('dialog').getByText(`Có ca thi mới: Ca chuông (${tag})`),
+    ).toBeVisible({ timeout: 45_000 });
+  });
 });

@@ -404,12 +404,15 @@ classDiagram
     +list(classroomIds)
     +attemptStats(ids)
     +attemptsOf(learnerId, ids)
+    +dueForAssignNotice(now)
+    +claimNotice(id, notice, now, until) boolean
     +create(data, db)
   }
   class PrismaSessionsRepository
   SessionsRepository <|.. PrismaSessionsRepository
   class SessionsService {
     +schedule(actor, termId)
+    +sendDueNotices(onError) number
     +list(actor, termId)
     +create(actor, input)
     +update(actor, id, input)
@@ -417,11 +420,25 @@ classDiagram
   }
   SessionsService --> SessionsRepository
   SessionsService --> ExamsService : lockForSession
-  SessionsService --> ClassesService : classesForSessions, listMyClasses
+  SessionsService --> ClassesService : classesForSessions, listMyClasses, recipientsOf
   SessionsService --> AcademicService : assertTermOpen
   SessionsService --> AuditLog
   SessionsService --> Clock
   SessionsService ..> SessionSchedule : trạng thái, mốc kết thúc
+  SessionsService --> NotificationsService : giao ca, sắp mở
+  class ScheduledJob {
+    <<interface>>
+    +name string
+    +run(onError) number
+  }
+  class Scheduler {
+    +tick()
+    +start(intervalMs)
+    +stop()
+  }
+  Scheduler --> ScheduledJob : mỗi 30 giây
+  ScheduledJob ..> SessionsService : sendDueNotices
+  ScheduledJob ..> AttemptsService : submitOverdue
 
   class NotificationsRepository {
     <<interface>>
@@ -460,6 +477,7 @@ classDiagram
     +saveAnswers(actor, attemptId, input)
     +submit(actor, attemptId, input)
     +finish(attempt, content, method, at, db)
+    +submitOverdue(onError) number
     +deviceOf(userAgent)$ Device
   }
   AttemptsService --> AttemptsRepository

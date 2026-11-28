@@ -100,6 +100,14 @@ export class ClassesService {
     return rows.map(({ id, name, termId, subjectId }) => ({ id, name, termId, subjectId }));
   }
 
+  /** For notifications (US-23): who is in a class now, with an address when they have one. */
+  async recipientsOf(classroomId: string): Promise<{ id: string; email: string | null }[]> {
+    return (await this.repository.listMembers(classroomId)).map(({ learner }) => ({
+      id: learner.id,
+      email: learner.email,
+    }));
+  }
+
   async getClass(actor: Actor, id: string): Promise<ClassDetail> {
     const row = await this.ownedClass(actor, id);
     const members = await this.repository.listMembers(id);

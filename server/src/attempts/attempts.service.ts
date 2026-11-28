@@ -282,6 +282,38 @@ export class AttemptsService {
     );
   }
 
+  /**
+   * The background loop (US-23 criterion 3): every attempt still open a minute past its
+   * deadline is submitted with what was saved (`cach_nop = may_chu`) and graded. Each is
+   * checked again under its lock, so a submit from the page at the same moment wins cleanly.
+   * @returns how many were submitted.
+   */
+  async submitOverdue(
+    onError: (attemptId: string, error: unknown) => void = () => undefined,
+  ): Promise<number> {
+    const now = this.clock.now();
+    const before = new Date(now.getTime() - SAVE_GRACE_SECONDS * 1000);
+    let submitted = 0;
+    for (const id of await this.repository.overdueIds(before)) {
+      // One attempt that fails must not hold back the ones after it.
+      try {
+        const attempt = await this.repository.findById(id);
+        if (!attempt) continue;
+        const content = await this.contentOf(attempt);
+        const done = await this.repository.transaction(async (db) => {
+          const locked = await this.repository.lock(id, db);
+          if (locked.status !== 'dang_lam' || this.inGrace(locked, now)) return false;
+          await this.finish(locked, content, 'may_chu', now, db);
+          return true;
+        });
+        if (done) submitted++;
+      } catch (error) {
+        onError(id, error);
+      }
+    }
+    return submitted;
+  }
+
   private async contentOf(attempt: Attempt): Promise<ExamContent> {
     const session = await this.sessions.ofAttempt(attempt.examSessionId);
     return this.exams.contentForAttempt(session.examId);
