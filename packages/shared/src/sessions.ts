@@ -1,25 +1,14 @@
 import { z } from 'zod';
 import { refineSchedule, scheduleFields, SESSION_STATES } from './session-schedule';
 
-/** Violation types of section 8.7. */
-export const VIOLATION_TYPES = [
-  '01',
-  '02',
-  '03',
-  '04',
-  '05',
-  '06',
-  '07',
-  '08',
-  '09',
-  '10',
-] as const;
+/**
+ * Violation types of section 8.7. There is no 06: the loss of network is neither counted nor
+ * recorded as a violation (US-28, decisions of 27/11 and 29/11/2026); the codes of the others
+ * keep their numbers.
+ */
+export const VIOLATION_TYPES = ['01', '02', '03', '04', '05', '07', '08', '09', '10'] as const;
 export const violationTypeSchema = z.enum(VIOLATION_TYPES);
 export type ViolationType = z.infer<typeof violationTypeSchema>;
-
-/** Loss of network (06) is only recorded, never counted (US-28, decision of 27/11/2026). */
-export const RECORDED_ONLY: readonly ViolationType[] = ['06'];
-export const COUNTABLE_TYPES = VIOLATION_TYPES.filter((type) => !RECORDED_ONLY.includes(type));
 
 export const VIOLATION_LABELS: Record<ViolationType, string> = {
   '01': 'Không thấy mặt trước camera',
@@ -27,7 +16,6 @@ export const VIOLATION_LABELS: Record<ViolationType, string> = {
   '03': 'Quay mặt đi chỗ khác',
   '04': 'Chuyển sang tab khác',
   '05': 'Rời trang thi hoặc ẩn trang',
-  '06': 'Mất kết nối mạng',
   '07': 'Cửa sổ mất tiêu điểm',
   '08': 'Chuột rời vùng thi',
   '09': 'Bấm phím chụp màn hình',
@@ -68,11 +56,8 @@ export const sessionConfigSchema = z.object({
       camera: z.enum(CAMERA_MODES).default('bat_buoc_may_tinh'),
       countedTypes: z
         .array(violationTypeSchema)
-        .refine((types) => !types.some((type) => RECORDED_ONLY.includes(type)), {
-          message: 'Mất kết nối mạng chỉ được ghi nhận, không tính là vi phạm.',
-        })
         .refine((types) => new Set(types).size === types.length, 'Loại vi phạm bị lặp.')
-        .default([...COUNTABLE_TYPES]),
+        .default([...VIOLATION_TYPES]),
       fullscreen: z.boolean().default(true),
     })
     .prefault({}),

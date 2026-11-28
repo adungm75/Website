@@ -1,8 +1,8 @@
 import {
   CAMERA_MODES,
-  COUNTABLE_TYPES,
   REVIEW_MODES,
   VIOLATION_LABELS,
+  VIOLATION_TYPES,
   type ClassSummary,
   type CreateSessionsInput,
   type ExamSummary,
@@ -433,7 +433,7 @@ function SessionForm({
                 <p className="text-[13px] text-subtle">
                   Mất kết nối mạng chỉ được ghi nhận, không bao giờ tính.
                 </p>
-                {COUNTABLE_TYPES.map((type) => (
+                {VIOLATION_TYPES.map((type) => (
                   <Check
                     key={type}
                     label={`${type} · ${VIOLATION_LABELS[type]}`}

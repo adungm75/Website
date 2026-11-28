@@ -31,7 +31,7 @@ describe('session configuration (US-22 criterion 2)', () => {
     });
   });
 
-  it('never counts the loss of network', () => {
+  it('has no violation type 06: the loss of network is never a violation', () => {
     const result = sessionConfigSchema.safeParse({ proctoring: { countedTypes: ['04', '06'] } });
     expect(result.success).toBe(false);
   });
