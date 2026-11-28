@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net';
 import pino from 'pino';
 import { io as connect, type Socket as ClientSocket } from 'socket.io-client';
 import { afterEach, describe, expect, it } from 'vitest';
+import type { SessionUser } from '../common/authz';
 import { createSocketServer } from './socket';
 
 let httpServer: HttpServer | undefined;
@@ -16,9 +17,13 @@ afterEach(async () => {
 });
 
 describe('Socket.IO server', () => {
-  it('accepts a websocket connection on /socket.io', async () => {
+  it('accepts a websocket connection on /socket.io once the session is known', async () => {
     httpServer = createServer();
-    const io = createSocketServer(httpServer, { logger: pino({ level: 'silent' }) });
+    const io = createSocketServer(httpServer, {
+      logger: pino({ level: 'silent' }),
+      auth: { authenticate: async () => ({ id: 'u1' }) as SessionUser },
+      env: { APP_URL: 'http://localhost:5173' },
+    });
     await new Promise<void>((resolve) => httpServer!.listen(0, '127.0.0.1', resolve));
     const { port } = httpServer.address() as AddressInfo;
 

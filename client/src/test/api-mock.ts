@@ -47,8 +47,9 @@ export function makeMe(overrides: Partial<Me> = {}): Me {
 
 /**
  * Replaces `fetch` by a table of answers keyed by `"METHOD /api/path"` (without the query
- * string). `GET /api/config`, a signed-out `GET /api/me` and an empty `GET /api/terms` (the
- * term picker of the staff shell) are answered unless overridden.
+ * string). `GET /api/config`, a signed-out `GET /api/me`, an empty `GET /api/terms` (the
+ * term picker of the staff shell) and no notifications (the bell) are answered unless
+ * overridden.
  * A call nobody planned for fails loudly with a 500 that names it.
  */
 export function mockApi(routes: Record<string, Handler> = {}) {
@@ -56,6 +57,7 @@ export function mockApi(routes: Record<string, Handler> = {}) {
     'GET /api/config': DEFAULT_CONFIG,
     'GET /api/me': UNAUTHENTICATED,
     'GET /api/terms': [],
+    'GET /api/notifications': { items: [], unread: 0 },
     ...routes,
   };
   const calls: RecordedCall[] = [];

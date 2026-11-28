@@ -120,6 +120,7 @@ export class AuthService {
       code: user.code ?? null,
       homeClass: user.homeClass ?? null,
       birthDate: user.birthDate ?? null,
+      sessionId: session.session.id,
     };
   };
 

@@ -1,5 +1,6 @@
 import { CalendarDays, CircleUser, ClipboardCheck, Users, type LucideIcon } from 'lucide-react';
 import { NavLink, Outlet } from 'react-router';
+import { NotificationBell } from '@/components/NotificationBell';
 import { SystemName } from './SystemName';
 
 const TABS: { to: string; label: string; icon: LucideIcon }[] = [
@@ -19,6 +20,9 @@ export function LearnerLayout() {
       <header className="sticky top-0 z-10 border-b border-border bg-surface">
         <div className="mx-auto flex h-14 max-w-5xl items-center gap-6 px-4">
           <SystemName to="/lich-thi" />
+          <div className="ml-auto md:order-last">
+            <NotificationBell />
+          </div>
           <nav
             aria-label="Điều hướng chính"
             className="fixed inset-x-0 bottom-0 z-10 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] md:static md:border-0 md:pb-0"

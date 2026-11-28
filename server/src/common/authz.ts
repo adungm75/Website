@@ -13,6 +13,8 @@ export interface SessionUser {
   code: string | null;
   homeClass: string | null;
   birthDate: Date | null;
+  /** The login session behind the request (`PHIEN_DANG_NHAP.id`). */
+  sessionId?: string;
 }
 
 /** Resolves the session cookie of a request; implemented by the auth module. */

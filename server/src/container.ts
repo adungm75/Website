@@ -30,9 +30,12 @@ import { PrismaSessionsRepository } from './exams/sessions.repository';
 import { SessionsService } from './exams/sessions.service';
 import { createMailer, type Mailer } from './notify/mailer';
 import { createSmsSender, type SmsSender } from './notify/sms';
+import { PrismaNotificationsRepository } from './notifications/notifications.repository';
+import { NotificationsService } from './notifications/notifications.service';
 import { AnswerScrambler } from './questions/answer-scrambler';
 import { PrismaQuestionsRepository } from './questions/questions.repository';
 import { QuestionsService } from './questions/questions.service';
+import { SocketRelay } from './realtime/relay';
 import { PrismaSystemRepository } from './system/system.repository';
 import { SystemService } from './system/system.service';
 
@@ -56,6 +59,9 @@ export interface Container extends BaseDeps {
   authz: Authz;
   classes: ClassesService;
   exams: ExamsService;
+  notifications: NotificationsService;
+  /** Attached to the Socket.IO server once it exists (server.ts). */
+  realtime: SocketRelay;
   sessions: SessionsService;
   questions: QuestionsService;
   signUpClaims: SignUpClaims;
@@ -66,6 +72,16 @@ export function buildContainer(base: BaseDeps): Container {
   const { env, logger, clock, prisma } = base;
   const mailer = base.mailer ?? createMailer(env, logger);
   const sms = base.sms ?? createSmsSender(env, logger);
+
+  const realtime = new SocketRelay();
+  const notifications = new NotificationsService(
+    new PrismaNotificationsRepository(prisma),
+    realtime,
+    mailer,
+    clock,
+    logger,
+    env.APP_URL,
+  );
 
   const system = new SystemService(new PrismaSystemRepository(prisma), clock);
   const audit = new PrismaAuditLog(prisma, clock);
@@ -88,7 +104,14 @@ export function buildContainer(base: BaseDeps): Container {
   );
   const auth = new AuthService(betterAuth, env, clock, authRepository, academic, audit, limiter);
   const signUpClaims = new InMemorySignUpClaims(clock, CLAIM_TTL_SECONDS * 1000);
-  const authGateway = new AuthGateway(betterAuth, env, limiter, signUpClaims, authRepository);
+  const authGateway = new AuthGateway(
+    betterAuth,
+    env,
+    limiter,
+    signUpClaims,
+    authRepository,
+    realtime,
+  );
   const authz = new Authz(auth.authenticate);
 
   const classes = new ClassesService(
@@ -129,6 +152,8 @@ export function buildContainer(base: BaseDeps): Container {
     ...base,
     exams,
     sessions,
+    notifications,
+    realtime,
     mailer,
     sms,
     system,

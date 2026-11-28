@@ -7,6 +7,7 @@ import { isWrongCode, translateAuthError } from './auth-errors';
 import type { AuthRepository } from './auth.repository';
 import type { SignUpClaims } from './sign-up-claims';
 import type { Auth } from './better-auth';
+import type { Realtime } from '../realtime/relay';
 
 export interface AuthGatewayRequest {
   method: string;
@@ -78,6 +79,7 @@ export class AuthGateway {
     private readonly limiter: AttemptLimiter,
     private readonly claims: SignUpClaims,
     private readonly repository: AuthRepository,
+    private readonly realtime: Pick<Realtime, 'endSession'>,
   ) {
     this.secureCookie = env.APP_URL.startsWith('https:');
   }
@@ -85,6 +87,7 @@ export class AuthGateway {
   /** @throws AppError for every failure, so the error middleware words the answer. */
   async handle(request: AuthGatewayRequest): Promise<Response> {
     const path = new URL(request.url, this.env.APP_URL).pathname.slice(BASE_PATH.length);
+    if (request.method === 'POST' && path === '/sign-out') return this.signOut(request);
     const rule = request.method === 'POST' ? RULES[path] : undefined;
     if (!rule) return this.unwrap(await this.forward(request, request.body));
 
@@ -131,6 +134,14 @@ export class AuthGateway {
     if (!phone) throw new AppError(400, 'INVALID_PHONE_NUMBER', 'Số điện thoại không hợp lệ.');
     body.phoneNumber = phone;
     return phone;
+  }
+
+  /** Signs out, then closes the sockets of that login so no tab keeps receiving its events. */
+  private async signOut(request: AuthGatewayRequest): Promise<Response> {
+    const session = await this.auth.api.getSession({ headers: request.headers });
+    const response = this.unwrap(await this.forward(request, request.body));
+    if (session) this.realtime.endSession(session.session.id);
+    return response;
   }
 
   private async forward(request: AuthGatewayRequest, body: unknown): Promise<Response> {

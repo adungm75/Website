@@ -15,6 +15,7 @@ const container = buildContainer({ env, logger, clock: new SystemClock(), prisma
 
 const httpServer = createServer(createApp(container));
 const io = createSocketServer(httpServer, container);
+container.realtime.attach(io);
 
 httpServer.listen(env.PORT, env.HOST, () => {
   logger.info(`API listening on http://${env.HOST}:${env.PORT} (${env.NODE_ENV})`);

@@ -29,6 +29,7 @@ import { SelectedTermProvider } from '@/lib/SelectedTermProvider';
 import { useMe } from '@/lib/session';
 import { Breadcrumbs } from './Breadcrumbs';
 import { SystemName } from './SystemName';
+import { NotificationBell } from '@/components/NotificationBell';
 import { ClosedTermNotice, TermPicker } from './TermPicker';
 
 interface NavItem {
@@ -126,6 +127,7 @@ export function StaffLayout() {
             <div className="ml-auto shrink-0">
               <TermPicker />
             </div>
+            <NotificationBell />
             <Button asChild variant="ghost" size="icon" className="shrink-0">
               <Link to="/tai-khoan" aria-label="Tài khoản">
                 <CircleUser aria-hidden="true" className="size-5" />

@@ -8,6 +8,7 @@ export * from './classes';
 export * from './constants';
 export * from './demo';
 export * from './exams';
+export * from './notifications';
 export * from './phone';
 export * from './question-rules';
 export * from './question-validator';
