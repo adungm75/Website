@@ -478,6 +478,7 @@ classDiagram
     +submit(actor, attemptId, input)
     +finish(attempt, content, method, at, db)
     +submitOverdue(onError) number
+    +submitOfSession(sessionId, onError) number
     +deviceOf(userAgent)$ Device
   }
   AttemptsService --> AttemptsRepository
@@ -907,7 +908,7 @@ stateDiagram-v2
   Dung --> M3: người dạy mở lại
 ```
 
-Quy tắc: sự kiện của cùng một bài trong 3 giây gộp thành một lần; mặc định tính mọi loại phát hiện được (01 đến 05, 07 đến 10; người dạy tắt được từng loại), riêng 06 chỉ ghi nhận, không bao giờ tính; chỉ máy chủ đếm.
+Quy tắc: sự kiện của cùng một bài trong 3 giây gộp thành một lần; mặc định tính mọi loại phát hiện được (01 đến 05, 07 đến 10; người dạy tắt được từng loại); không có loại 06, mất mạng không phải vi phạm và không ghi thành vi phạm; chỉ máy chủ đếm.
 
 ## 9. API và sự kiện thời gian thực
 

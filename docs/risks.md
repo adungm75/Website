@@ -6,7 +6,7 @@ Mức: C = cao, T = trung bình, Th = thấp.
 
 | # | Rủi ro | Khả năng | Ảnh hưởng | Biện pháp | Trạng thái |
 |---|---|:---:|:---:|---|---|
-| 1 | AI camera báo nhầm → dừng oan | T | C | Từ 27/11/2026 mặc định tính cả 01, 03 (chốt tính đủ 10 loại, trừ 06); vì vậy cần: lần 3 báo đỏ, gỡ vi phạm, mở lại bài, người dạy tắt được từng loại, đo tỉ lệ báo động giả ở Bản 5 và hạ mặc định nếu vượt 10% | Theo dõi (Bản 4, 5) |
+| 1 | AI camera báo nhầm → dừng oan | T | C | Từ 27/11/2026 mặc định tính cả 01, 03 (chốt tính mọi loại phát hiện được; không có loại 06); vì vậy cần: lần 3 báo đỏ, gỡ vi phạm, mở lại bài, người dạy tắt được từng loại, đo tỉ lệ báo động giả ở Bản 5 và hạ mặc định nếu vượt 10% | Theo dõi (Bản 4, 5) |
 | 2 | Lộ đề qua ảnh chụp | T | T | Tính chụp màn hình khi bắt được; xáo trộn từng người; rút câu ngẫu nhiên | Theo dõi (Bản 2, 4) |
 | 3 | Quyền riêng tư, nhất là học sinh dưới 16 tuổi, và nội dung gửi AI | T | C | Đồng ý trước khi thi (có phụ huynh); chỉ lưu ảnh vi phạm; không gửi dữ liệu người học cho AI | Theo dõi (Bản 5, 6) |
 | 4 | Khối lượng lớn khi làm một mình | C | C | Ưu tiên Bản 0–4; thu gọn 6–7 nếu thiếu thời gian | Đang xảy ra: theo dõi velocity ở `retro.md` |
