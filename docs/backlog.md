@@ -15,12 +15,12 @@ Trạng thái: ☐ chưa làm · ◐ đang làm · ☑ xong.
 | 0 | Nền tảng | 8 | 8 | `v0.0` |
 | 1 | Tài khoản | 23 | 23 | `v0.1` |
 | 2 | Học vụ và câu hỏi | 37 | 37 | `v0.2` |
-| 3 | Ca thi và làm bài | 45 | 0 | |
+| 3 | Ca thi và làm bài | 45 | 3 | |
 | 4 | Giám sát trình duyệt | 32 | 0 | |
 | 5 | AI camera và đồng ý | 18 | 0 | |
 | 6 | Nhập đề và trợ lý AI | 37 | 0 | |
 | 7 | Hoàn thiện | 13 | 0 | |
-| | **Tổng** | **213** | **68** | |
+| | **Tổng** | **213** | **71** | |
 
 Velocity: ghi sau mỗi bản ở `docs/retro.md`.
 
@@ -69,7 +69,7 @@ Demo: tạo lớp trong kì hiện tại cho cả đại học và phổ thông;
 
 | Mã | User story | Điểm | Trạng thái |
 |---|---|---:|:---:|
-| US-21 | Trạng thái ca thi theo giờ, ràng buộc giờ, hạn nộp | 3 | ☐ |
+| US-21 | Trạng thái ca thi theo giờ, ràng buộc giờ, hạn nộp | 3 | ☑ |
 | US-22 | Lên lịch ca thi, sửa lịch có nhật ký, hủy (G7) | 8 | ☐ |
 | US-23 | Vòng lặp nền 30 giây: thông báo và tự nộp quá hạn | 5 | ☐ |
 | US-24 | Thông báo trong web và email | 3 | ☐ |

@@ -428,6 +428,29 @@ classDiagram
     +describe(error)$ string
   }
   QuestionValidator --> questionDraftSchema
+  class SessionSchedule {
+    +state(now, attempts) SessionState
+    +deadline(startedAt, extraMinutes) Date
+    +end(maxExtraMinutes) Date
+  }
+  class scheduleSchema {
+    <<Zod schema>>
+  }
+  class getSessionState {
+    <<function>>
+  }
+  class SessionState {
+    <<enumeration>>
+    chua_giao
+    da_giao
+    dang_mo
+    dong_vao_thi
+    da_ket_thuc
+    da_huy
+  }
+  getSessionState ..> SessionSchedule
+  SessionSchedule ..> SessionState : suy ra từ giờ máy chủ
+  scheduleSchema ..> SessionSchedule : cùng quy tắc giờ
 ```
 
 Ghi chú cho Bản 6 (AI xuất câu hỏi có cấu trúc):
@@ -440,7 +463,8 @@ Mẫu thiết kế trong sơ đồ:
 - **Repository:** mọi `…Repository` cùng lớp `Prisma…` cài đặt nó.
 - **Adapter:** `Mailer`, `SmsSender`, `SheetReader`.
 - **Factory:** `createMailer`, `createSmsSender` chọn lớp theo cấu hình.
-- **Strategy:** `JoinCodeGenerator` (test tiêm một bộ sinh mã cố định) và `QuestionRules`, mỗi loại câu một lớp quy tắc.
+- **Strategy:** `JoinCodeGenerator` (test tiêm một bộ sinh mã cố định), `QuestionRules` và `GradingStrategy`, mỗi loại câu một lớp.
+- **State (suy ra, không lưu):** `SessionSchedule.state(now, …)` tính trạng thái ca thi từ giờ máy chủ, nên không cần bộ đếm giờ nào để đổi trạng thái.
 - **Factory phía giao diện:** `QuestionView` tra bảng component theo loại câu.
 - **Tiêm phụ thuộc qua constructor:** mọi service.
 
