@@ -119,22 +119,20 @@ classDiagram
 
   class GradingStrategy {
     <<interface>>
-    +grade(content, answerKey, response, points) number
+    +share(answerKey, answer) Share
   }
-  class SingleChoiceGrader
-  class MultipleChoiceGrader
-  class DragDropGrader
-  class MatchingGrader
-  GradingStrategy <|.. SingleChoiceGrader
-  GradingStrategy <|.. MultipleChoiceGrader
-  GradingStrategy <|.. DragDropGrader
-  GradingStrategy <|.. MatchingGrader
+  class Grader {
+    +grade(question, answer, points) number
+    +total(scores) number
+  }
+  Grader --> GradingStrategy : chọn theo loại câu
   class AttemptService {
     +start(session, learner, device)
     +saveAnswers(attemptId, answers)
     +submit(attemptId, method)
   }
-  AttemptService --> GradingStrategy : chọn theo loại câu
+  AttemptService --> Grader
+  AttemptService --> PermutationBuilder : tạo hoan_vi khi vào thi
   AttemptService --> Clock
 
   class AiProvider {
@@ -328,6 +326,9 @@ classDiagram
     +create(actor, input)
     +update(actor, id, input)
     +delete(actor, id)
+    +describe(actor, ids)
+    +candidates(filter)
+    +lockForExam(ids, db)
   }
   QuestionsService --> QuestionsRepository
   QuestionsService --> AuditLog
@@ -341,9 +342,62 @@ classDiagram
     +int(max) number
   }
   class CryptoRandom
+  class SeededRandom {
+    +SeededRandom(seed)
+  }
   RandomSource <|.. CryptoRandom
-  AnswerScrambler --> RandomSource
+  RandomSource <|.. SeededRandom
+  class LockedShuffle {
+    +shuffle(list) list
+  }
+  LockedShuffle --> RandomSource
+  AnswerScrambler --> LockedShuffle
   QuestionsService --> AnswerScrambler : trước khi lưu
+
+  class GradingStrategy {
+    <<interface>>
+    +share(answerKey, answer) Share
+  }
+  class SingleChoiceGrading
+  class MultipleChoiceGrading
+  class FillBlankGrading
+  class OrderingGrading
+  class MatchingGrading
+  GradingStrategy <|.. SingleChoiceGrading
+  GradingStrategy <|.. MultipleChoiceGrading
+  GradingStrategy <|.. FillBlankGrading
+  GradingStrategy <|.. OrderingGrading
+  GradingStrategy <|.. MatchingGrading
+  class Grader {
+    +grade(question, answer, points) number
+    +total(scores) number
+  }
+  Grader --> GradingStrategy : chọn theo loại câu
+  class PermutationBuilder {
+    +create(exam, options) Permutation
+    +build(exam, seed, options) Permutation
+    +arrange(exam, permutation) LearnerQuestion[]
+  }
+  PermutationBuilder ..> SeededRandom : shuffleWithLocks(list, seed)
+
+  class ExamsRepository {
+    <<interface>>
+    +findById(id)
+    +replaceItems(examId, items, db)
+    +startedExamIds(ids, now)
+  }
+  class PrismaExamsRepository
+  ExamsRepository <|.. PrismaExamsRepository
+  class ExamsService {
+    +create(actor, input)
+    +update(actor, id, input)
+    +randomPick(actor, id, input)
+    +duplicate(actor, id)
+  }
+  ExamsService --> ExamsRepository
+  ExamsService --> QuestionsService : câu của ngân hàng
+  ExamsService --> LockedShuffle : rút ngẫu nhiên
+  ExamsService --> Clock
 ```
 
 Gói dùng chung `packages/shared` (US-16, dùng cho cả máy chủ và giao diện):

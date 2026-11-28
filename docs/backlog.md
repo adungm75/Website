@@ -14,13 +14,13 @@ Trạng thái: ☐ chưa làm · ◐ đang làm · ☑ xong.
 |---|---|---:|---:|---|
 | 0 | Nền tảng | 8 | 8 | `v0.0` |
 | 1 | Tài khoản | 23 | 23 | `v0.1` |
-| 2 | Học vụ và câu hỏi | 37 | 27 | |
+| 2 | Học vụ và câu hỏi | 37 | 37 | `v0.2` |
 | 3 | Ca thi và làm bài | 45 | 0 | |
 | 4 | Giám sát trình duyệt | 32 | 0 | |
 | 5 | AI camera và đồng ý | 18 | 0 | |
 | 6 | Nhập đề và trợ lý AI | 37 | 0 | |
 | 7 | Hoàn thiện | 13 | 0 | |
-| | **Tổng** | **213** | **58** | |
+| | **Tổng** | **213** | **68** | |
 
 Velocity: ghi sau mỗi bản ở `docs/retro.md`.
 
@@ -59,9 +59,9 @@ Demo: đăng nhập được bằng email, số điện thoại (OTP giả), và
 | US-15 | Nhập danh sách người học bằng Excel; thêm theo lớp gốc | 5 | ☑ |
 | US-16 | Schema câu hỏi chung và quy tắc kiểm tra | 3 | ☑ |
 | US-17 | Ngân hàng câu hỏi 4 loại, trình soạn có xem trước (G3) | 8 | ☑ |
-| US-18 | Chấm điểm bốn loại câu (Strategy) | 3 | ☐ |
-| US-19 | Xáo trộn có khóa vị trí | 2 | ☐ |
-| US-20 | Đề thi: chọn câu, rút ngẫu nhiên, điểm từng câu, nhân bản (G6) | 5 | ☐ |
+| US-18 | Chấm điểm bốn loại câu (Strategy) | 3 | ☑ |
+| US-19 | Xáo trộn có khóa vị trí | 2 | ☑ |
+| US-20 | Đề thi: chọn câu, rút ngẫu nhiên, điểm từng câu, nhân bản (G6) | 5 | ☑ |
 
 Demo: tạo lớp trong kì hiện tại cho cả đại học và phổ thông; tạo đủ 4 loại câu và chấm đúng.
 
