@@ -1,4 +1,4 @@
-import { saveAnswersSchema } from '@app/shared';
+import { saveAnswersSchema, submitSchema } from '@app/shared';
 import { Router } from 'express';
 import { currentUser, type Authz } from '../common/authz';
 import type { AttemptsService } from './attempts.service';
@@ -23,6 +23,10 @@ export function createAttemptsRouter(deps: { service: AttemptsService; authz: Au
   router.put('/attempts/:id/answers', ...learner, async (req, res) => {
     const input = saveAnswersSchema.parse(req.body);
     res.json(await service.saveAnswers(currentUser(res), String(req.params.id), input));
+  });
+  router.post('/attempts/:id/submit', ...learner, async (req, res) => {
+    const input = submitSchema.parse(req.body);
+    res.json(await service.submit(currentUser(res), String(req.params.id), input));
   });
   router.get('/attempts/:id', ...learner, async (req, res) => {
     res.json(await service.get(currentUser(res), String(req.params.id)));

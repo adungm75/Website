@@ -1,6 +1,6 @@
 import type { Device } from '@app/shared';
 import type { PrismaClient } from '../common/prisma';
-import type { Answer, Attempt, Prisma } from '../generated/prisma/client';
+import type { Answer, Attempt, Prisma, SubmitMethod } from '../generated/prisma/client';
 import type { Permutation } from './permutation';
 
 export type AttemptRow = Attempt & { answers: Answer[] };
@@ -16,6 +16,24 @@ export interface AttemptsRepository {
   saveAnswer(
     attemptId: string,
     answer: { questionId: string; response: unknown; savedAt: Date; flagged: boolean },
+    db: Prisma.TransactionClient,
+  ): Promise<void>;
+  setScore(
+    attemptId: string,
+    questionId: string,
+    score: number,
+    db: Prisma.TransactionClient,
+  ): Promise<void>;
+  /** The end of an attempt: submitted (or stopped) and graded. */
+  close(
+    attemptId: string,
+    data: {
+      status: 'da_nop' | 'bi_dung';
+      submittedAt: Date;
+      submitMethod: SubmitMethod;
+      score: number;
+      maxScore: number;
+    },
     db: Prisma.TransactionClient,
   ): Promise<void>;
   transaction<T>(work: (db: Prisma.TransactionClient) => Promise<T>): Promise<T>;
@@ -100,6 +118,32 @@ export class PrismaAttemptsRepository implements AttemptsRepository {
       create: { attemptId, questionId: answer.questionId, ...data },
       update: data,
     });
+  }
+
+  async setScore(
+    attemptId: string,
+    questionId: string,
+    score: number,
+    db: Prisma.TransactionClient,
+  ): Promise<void> {
+    await db.answer.update({
+      where: { attemptId_questionId: { attemptId, questionId } },
+      data: { score },
+    });
+  }
+
+  async close(
+    attemptId: string,
+    data: {
+      status: 'da_nop' | 'bi_dung';
+      submittedAt: Date;
+      submitMethod: SubmitMethod;
+      score: number;
+      maxScore: number;
+    },
+    db: Prisma.TransactionClient,
+  ): Promise<void> {
+    await db.attempt.update({ where: { id: attemptId }, data });
   }
 
   transaction<T>(work: (db: Prisma.TransactionClient) => Promise<T>): Promise<T> {

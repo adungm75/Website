@@ -28,6 +28,7 @@ import { PrismaExamsRepository } from './exams/exams.repository';
 import { ExamsService } from './exams/exams.service';
 import { PrismaAttemptsRepository } from './attempts/attempts.repository';
 import { AttemptsService } from './attempts/attempts.service';
+import { Grader } from './attempts/grading/grader';
 import { PermutationBuilder } from './attempts/permutation';
 import { PrismaSessionsRepository } from './exams/sessions.repository';
 import { SessionsService } from './exams/sessions.service';
@@ -157,6 +158,7 @@ export function buildContainer(base: BaseDeps): Container {
     sessions,
     exams,
     new PermutationBuilder(),
+    new Grader(),
     clock,
   );
 

@@ -457,12 +457,16 @@ classDiagram
     +prepare(actor, sessionId, userAgent)
     +start(actor, sessionId, userAgent)
     +get(actor, attemptId)
+    +saveAnswers(actor, attemptId, input)
+    +submit(actor, attemptId, input)
+    +finish(attempt, content, method, at, db)
     +deviceOf(userAgent)$ Device
   }
   AttemptsService --> AttemptsRepository
   AttemptsService --> SessionsService : forLearner, lockForAttempt
   AttemptsService --> ExamsService : contentForAttempt
   AttemptsService --> PermutationBuilder : hoan_vi
+  AttemptsService --> Grader : chấm khi nộp
   AttemptsService --> Clock
   ExamsService --> QuestionsService : forAttempt
   NotificationsService --> NotificationsRepository
@@ -783,21 +787,20 @@ sequenceDiagram
   participant AT as attempts (service)
   participant GR as grading (Strategy)
   participant DB as MySQL
-  participant G as Trang giám sát G8
-
   NH->>C: Bấm "Nộp bài" và xác nhận
-  C->>R: PUT /answers (đồng bộ lần cuối)
-  C->>R: POST /submit
-  R->>AT: submit(attemptId, nguoi_hoc)
-  AT->>DB: khóa bài: UPDATE ... WHERE trang_thai = dang_lam
-  loop từng câu
-    AT->>GR: grade(content, answerKey, response, points)
-    GR-->>AT: điểm
+  C->>R: POST /submit { method: nguoi_hoc, answers: các câu chưa gửi }
+  R->>AT: submit(attemptId, input)
+  AT->>DB: SELECT ... FROM bai_thi ... FOR UPDATE (vẫn dang_lam?)
+  AT->>DB: lưu các câu mới hơn bản đã có (trước hạn nộp)
+  AT->>AT: finish(attempt, đề, method)
+  loop từng câu của đề
+    AT->>GR: Grader.grade(câu, câu trả lời, điểm trong đề)
+    GR-->>AT: điểm (làm tròn 2 chữ số)
   end
-  AT->>DB: lưu điểm từng câu và tổng điểm
-  AT-->>G: monitor:event (đã nộp)
-  R-->>C: kết quả theo chế độ xem lại
-  Note over C,AT: Hết giờ: trình duyệt tự gọi submit (het_gio).<br/>Trang đã đóng: vòng lặp nền nộp sau hạn + 60 giây (may_chu).
+  AT->>DB: điểm từng câu, tổng điểm, điểm tối đa, nop_luc, cach_nop
+  R-->>C: { status: da_nop, submittedAt }
+  C->>C: xóa bản lưu trên máy, chuyển tới H5
+  Note over C,AT: Hết giờ: trình duyệt tự gọi submit (het_gio), thử lại tới khi được.<br/>Trang đã đóng: vòng lặp nền nộp sau hạn + 60 giây (may_chu) bằng cùng finish().
 ```
 
 ### 7.4 Nhập đề

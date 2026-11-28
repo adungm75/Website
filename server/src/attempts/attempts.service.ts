@@ -8,6 +8,8 @@ import {
   START_BLOCK_MESSAGES,
   type saveAnswersSchema,
   type SaveAnswersResult,
+  type submitSchema,
+  type SubmitResult,
   type AttemptView,
   type Device,
   type PrepareView,
@@ -21,11 +23,13 @@ import type { z } from 'zod';
 import type { ExamsService } from '../exams/exams.service';
 import type { AttemptQuestion } from '../questions/questions.service';
 import type { LearnerSessionAccess, SessionsService } from '../exams/sessions.service';
-import type { Attempt } from '../generated/prisma/client';
+import type { Attempt, Prisma, SubmitMethod } from '../generated/prisma/client';
 import type { AttemptsRepository } from './attempts.repository';
+import type { Grader } from './grading/grader';
 import type { Permutation, PermutationBuilder } from './permutation';
 
 type Actor = Pick<SessionUser, 'id' | 'role'>;
+type ExamContent = Awaited<ReturnType<ExamsService['contentForAttempt']>>;
 
 const invalid = (path: string, message: string) =>
   new AppError(400, 'VALIDATION_ERROR', 'Dữ liệu gửi lên không hợp lệ.', [{ path, message }]);
@@ -60,6 +64,7 @@ export class AttemptsService {
     private readonly sessions: SessionsService,
     private readonly exams: ExamsService,
     private readonly permutations: PermutationBuilder,
+    private readonly grader: Grader,
     private readonly clock: Clock,
   ) {}
 
@@ -207,10 +212,88 @@ export class AttemptsService {
   ): Promise<SaveAnswersResult> {
     const attempt = await this.owned(actor, attemptId);
     this.refuseIfClosed(attempt);
+    const content = await this.contentOf(attempt);
+    this.checkAnswers(content, input.answers);
+    const now = this.clock.now();
+    const stored = await this.repository.transaction(async (db) => {
+      const locked = await this.repository.lock(attemptId, db);
+      this.refuseIfClosed(locked);
+      return this.applyAnswers(locked, input.answers, now, db);
+    });
+    return { savedAt: now.toISOString(), stored };
+  }
+
+  /**
+   * Submitting (US-29): the last answers come along, then the attempt is graded and closed in
+   * the same transaction. When the page submits after the grace minute, only what was saved in
+   * time counts (the background loop would have submitted it by then, section 8.5).
+   */
+  async submit(
+    actor: Actor,
+    attemptId: string,
+    input: z.output<typeof submitSchema>,
+  ): Promise<SubmitResult> {
+    const attempt = await this.owned(actor, attemptId);
+    if (attempt.status !== 'dang_lam') throw this.submittedError();
+    const content = await this.contentOf(attempt);
+    const now = this.clock.now();
+    const answers = this.inGrace(attempt, now) ? (input.answers ?? []) : [];
+    this.checkAnswers(content, answers);
+    await this.repository.transaction(async (db) => {
+      const locked = await this.repository.lock(attemptId, db);
+      if (locked.status !== 'dang_lam') throw this.submittedError();
+      await this.applyAnswers(locked, answers, now, db);
+      await this.finish(locked, content, input.method, now, db);
+    });
+    return { status: 'da_nop', submittedAt: now.toISOString() };
+  }
+
+  /**
+   * Grades every question on what was saved and closes the attempt. Shared with the background
+   * loop (`may_chu`) and the fourth violation (`dung_bai`); the attempt row must be locked.
+   */
+  async finish(
+    attempt: Attempt,
+    content: ExamContent,
+    method: SubmitMethod,
+    at: Date,
+    db: Prisma.TransactionClient,
+  ): Promise<void> {
+    const saved = new Map(
+      (await this.repository.answersOf(attempt.id, db)).map((row) => [row.questionId, row]),
+    );
+    const scores: number[] = [];
+    for (const { question, points } of content) {
+      const answer = saved.get(question.id);
+      const score = this.grader.grade(question, answer?.response, points);
+      scores.push(score);
+      if (answer) await this.repository.setScore(attempt.id, question.id, score, db);
+    }
+    await this.repository.close(
+      attempt.id,
+      {
+        status: method === 'dung_bai' ? 'bi_dung' : 'da_nop',
+        submittedAt: at,
+        submitMethod: method,
+        score: this.grader.total(scores),
+        maxScore: this.grader.total(content.map((item) => item.points)),
+      },
+      db,
+    );
+  }
+
+  private async contentOf(attempt: Attempt): Promise<ExamContent> {
     const session = await this.sessions.ofAttempt(attempt.examSessionId);
-    const content = await this.exams.contentForAttempt(session.examId);
+    return this.exams.contentForAttempt(session.examId);
+  }
+
+  /** Every answer names a question of the exam and has the shape of its kind (section 7.3). */
+  private checkAnswers(
+    content: ExamContent,
+    answers: z.output<typeof saveAnswersSchema>['answers'],
+  ): void {
     const questions = new Map(content.map(({ question }) => [question.id, question]));
-    input.answers.forEach((answer, index) => {
+    answers.forEach((answer, index) => {
       const question = questions.get(answer.questionId);
       if (!question) {
         throw invalid(`answers.${index}.questionId`, 'Câu này không có trong đề.');
@@ -219,39 +302,54 @@ export class AttemptsService {
         throw invalid(`answers.${index}.response`, 'Câu trả lời không đúng dạng của loại câu.');
       }
     });
+  }
 
-    const now = this.clock.now();
-    const stored = await this.repository.transaction(async (db) => {
-      this.refuseIfClosed(await this.repository.lock(attemptId, db));
-      const latest = new Map(
-        (await this.repository.answersOf(attemptId, db)).map((row) => [
-          row.questionId,
-          row.savedAt,
-        ]),
+  /**
+   * Stores the answers newer than what the server has; a time from the future is taken as
+   * now, and nothing given after the deadline counts. The attempt row must be locked.
+   */
+  private async applyAnswers(
+    attempt: Attempt,
+    answers: z.output<typeof saveAnswersSchema>['answers'],
+    now: Date,
+    db: Prisma.TransactionClient,
+  ): Promise<number> {
+    const latest = new Map(
+      (await this.repository.answersOf(attempt.id, db)).map((row) => [row.questionId, row.savedAt]),
+    );
+    let count = 0;
+    for (const answer of answers) {
+      const savedAt = new Date(Math.min(new Date(answer.savedAt).getTime(), now.getTime()));
+      // The grace minute makes up for the network, not for more time to answer.
+      if (savedAt > attempt.deadlineAt) continue;
+      const current = latest.get(answer.questionId);
+      if (current && current >= savedAt) continue;
+      await this.repository.saveAnswer(
+        attempt.id,
+        {
+          questionId: answer.questionId,
+          response: answer.response,
+          savedAt,
+          flagged: answer.flagged,
+        },
+        db,
       );
-      let count = 0;
-      for (const answer of input.answers) {
-        const savedAt = new Date(Math.min(new Date(answer.savedAt).getTime(), now.getTime()));
-        // The grace minute makes up for the network, not for more time to answer.
-        if (savedAt > attempt.deadlineAt) continue;
-        const current = latest.get(answer.questionId);
-        if (current && current >= savedAt) continue;
-        await this.repository.saveAnswer(
-          attemptId,
-          {
-            questionId: answer.questionId,
-            response: answer.response,
-            savedAt,
-            flagged: answer.flagged,
-          },
-          db,
-        );
-        latest.set(answer.questionId, savedAt);
-        count++;
-      }
-      return count;
-    });
-    return { savedAt: now.toISOString(), stored };
+      latest.set(answer.questionId, savedAt);
+      count++;
+    }
+    return count;
+  }
+
+  private inGrace(attempt: Attempt, now: Date): boolean {
+    return now.getTime() <= attempt.deadlineAt.getTime() + SAVE_GRACE_SECONDS * 1000;
+  }
+
+  private submittedError(): AppError {
+    return new AppError(409, 'ATTEMPT_CLOSED', 'Bài làm này đã được nộp.');
+  }
+
+  private closedError(): AppError {
+    return new AppError(409, 'ATTEMPT_CLOSED', 'Bài làm đã kết thúc, không lưu thêm được.');
   }
 
   private async owned(actor: Actor, attemptId: string): Promise<Attempt> {
@@ -265,10 +363,8 @@ export class AttemptsService {
 
   /** Submitted, stopped, or past its deadline and the grace minute (section 8.5). */
   private refuseIfClosed(attempt: Attempt): void {
-    const late =
-      this.clock.now().getTime() > attempt.deadlineAt.getTime() + SAVE_GRACE_SECONDS * 1000;
-    if (attempt.status !== 'dang_lam' || late) {
-      throw new AppError(409, 'ATTEMPT_CLOSED', 'Bài làm đã kết thúc, không lưu thêm được.');
+    if (attempt.status !== 'dang_lam' || !this.inGrace(attempt, this.clock.now())) {
+      throw this.closedError();
     }
   }
 

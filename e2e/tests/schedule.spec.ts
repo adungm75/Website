@@ -189,5 +189,19 @@ test.describe('Bản 3: lịch thi của người học', () => {
     await learner.reload();
     await learner.getByRole('link', { name: 'Làm tiếp' }).click();
     await expect(learner).toHaveURL(attemptUrl);
+
+    // Submitting: asked once, then done; the attempt cannot be taken again.
+    if (testInfo.project.name !== 'Desktop Chrome') {
+      await learner.getByRole('button', { name: /Bảng câu hỏi/ }).click();
+      await learner.getByRole('dialog').getByRole('button', { name: 'Nộp bài' }).click();
+    } else {
+      await learner.getByRole('button', { name: 'Nộp bài' }).click();
+    }
+    const confirm = learner.getByRole('alertdialog', { name: 'Nộp bài?' });
+    await expect(confirm).toContainText('Còn 0 câu chưa làm');
+    await confirm.getByRole('button', { name: 'Nộp bài' }).click();
+    await expect(learner).toHaveURL(/\/ket-qua\//);
+    await learner.goto(attemptUrl);
+    await expect(learner.getByText('Bài làm này đã được nộp.')).toBeVisible();
   });
 });

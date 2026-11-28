@@ -8,6 +8,8 @@ interface ConfirmDialogProps {
   title: string;
   description: ReactNode;
   confirmLabel: string;
+  /** The way out; "Hủy" unless the dialog asks for something else. */
+  cancelLabel?: string;
   onConfirm: () => void;
   /** Disables both buttons while the confirmed action runs. */
   busy?: boolean;
@@ -20,6 +22,7 @@ function ConfirmDialog({
   title,
   description,
   confirmLabel,
+  cancelLabel = 'Hủy',
   onConfirm,
   busy = false,
 }: ConfirmDialogProps) {
@@ -35,7 +38,7 @@ function ConfirmDialog({
           <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <AlertDialog.Cancel asChild>
               <Button variant="outline" disabled={busy}>
-                Hủy
+                {cancelLabel}
               </Button>
             </AlertDialog.Cancel>
             <Button onClick={onConfirm} disabled={busy}>

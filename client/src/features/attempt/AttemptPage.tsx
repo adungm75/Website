@@ -1,6 +1,7 @@
-import type { AttemptView, LearnerAnswer } from '@app/shared';
-import { useQuery } from '@tanstack/react-query';
+import type { AttemptView, LearnerAnswer, SubmitResult } from '@app/shared';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  Info,
   ChevronLeft,
   ChevronRight,
   CircleCheck,
@@ -12,11 +13,12 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 import { ListSkeleton, LoadError } from '@/components/load-error';
 import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
-import { apiFetch, type ApiError } from '@/lib/api';
+import { ApiError, apiFetch } from '@/lib/api';
 import { formatSchoolTime } from '@/lib/school-time';
 import { anchored, serverNowOf, useServerNow, type ServerAnchor } from '@/lib/server-clock';
 import { usePageTitle } from '@/lib/use-page-title';
@@ -71,22 +73,52 @@ function useExamTheme() {
   return [dark, () => setDark((value) => !value)] as const;
 }
 
+const FIVE_MINUTES = 5 * 60_000;
+/** A submit that hangs is given up after this, and tried again. */
+const SUBMIT_TIMEOUT_MS = 10_000;
+/** How often a submit at time-up is tried again until it goes through. */
+const SUBMIT_RETRY_MS = 5_000;
+
 /** Only the timer re-renders every second, not the question under it. */
 function Timer({
   deadlineAt,
   anchor,
   compact,
+  onFiveMinutes,
+  onTimeUp,
 }: {
   deadlineAt: string;
   anchor: ServerAnchor;
   compact?: boolean;
+  onFiveMinutes?: () => void;
+  onTimeUp?: () => void;
 }) {
   const left = new Date(deadlineAt).getTime() - useServerNow(anchor);
+  const short = left <= FIVE_MINUTES;
+  const over = left <= 0;
+  const latest = useRef({ onFiveMinutes, onTimeUp });
+  // Opened with less than 5 minutes left: no "Còn 5 phút", it would not be true.
+  const [shortOnOpen] = useState(short);
+  useEffect(() => {
+    latest.current = { onFiveMinutes, onTimeUp };
+  });
+  // Each once, when the moment comes (US-29 criteria 2 and 3).
+  useEffect(() => {
+    if (short && !over && !shortOnOpen) latest.current.onFiveMinutes?.();
+  }, [short, over, shortOnOpen]);
+  useEffect(() => {
+    if (over) latest.current.onTimeUp?.();
+  }, [over]);
   return (
     <div
       role="timer"
       aria-label="Thời gian còn lại"
-      className="flex flex-col items-center rounded-lg bg-primary-soft px-3 py-1 text-primary-strong"
+      data-warning={short || undefined}
+      className={`flex flex-col items-center rounded-lg px-3 py-1 ${
+        short
+          ? 'border border-warning-border bg-warning-soft text-warning-foreground'
+          : 'bg-primary-soft text-primary-strong'
+      }`}
     >
       <span className="text-[11px] leading-none">Còn lại</span>
       <span
@@ -179,6 +211,72 @@ function ExamScreen({ attempt }: { attempt: AttemptView & ServerAnchor }) {
     () => new Set([...initial].filter(([, item]) => item.flagged).map(([id]) => id)),
   );
   const save = useAutosave(attempt.id, outbox);
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const [confirming, setConfirming] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [phase, setPhase] = useState<'working' | 'time_up_sending' | 'time_up_done'>('working');
+  const done = async (method: 'nguoi_hoc' | 'het_gio') => {
+    outbox.clear();
+    await queryClient.invalidateQueries({ queryKey: ['schedule'] });
+    // Time up: the page says so before anything else (US-29 criterion 3).
+    if (method === 'het_gio') return setPhase('time_up_done');
+    queryClient.removeQueries({ queryKey: ['attempt', attempt.id] });
+    await navigate(`/ket-qua/${attempt.id}`, { replace: true });
+  };
+  const submit = useMutation({
+    mutationFn: async (method: 'nguoi_hoc' | 'het_gio') => {
+      // A half-dead connection must not hold the submit forever.
+      const controller = new AbortController();
+      const timer = window.setTimeout(
+        () => controller.abort(new DOMException('Hết thời gian chờ', 'TimeoutError')),
+        SUBMIT_TIMEOUT_MS,
+      );
+      try {
+        return await apiFetch<SubmitResult>(`/attempts/${attempt.id}/submit`, {
+          method: 'POST',
+          // The answers not sent yet go with it.
+          body: { method, ...(outbox.batch() ?? {}) },
+          signal: controller.signal,
+        });
+      } finally {
+        window.clearTimeout(timer);
+      }
+    },
+    onSuccess: (_result, method) => done(method),
+    onError: (error, method) => {
+      // Already submitted (another tab, or the server after the grace minute): done as well.
+      if (error instanceof ApiError && error.code === 'ATTEMPT_CLOSED') return done(method);
+      setConfirming(false);
+    },
+  });
+  const latestSubmit = useRef(submit);
+  useEffect(() => {
+    latestSubmit.current = submit;
+  });
+  const submitNow = (method: 'nguoi_hoc' | 'het_gio') => {
+    if (!latestSubmit.current.isPending) latestSubmit.current.mutate(method);
+  };
+  const timeIsUp = () => {
+    setPhase('time_up_sending');
+    submitNow('het_gio');
+  };
+  // Time is up and the submit has not gone through: try again every few seconds and as soon as
+  // the network is back, until it does.
+  useEffect(() => {
+    if (phase !== 'time_up_sending') return;
+    const retry = () => {
+      if (!latestSubmit.current.isPending) latestSubmit.current.mutate('het_gio');
+    };
+    const timer = window.setInterval(retry, SUBMIT_RETRY_MS);
+    window.addEventListener('online', retry);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('online', retry);
+    };
+  }, [phase]);
+  const unanswered =
+    questions.length - questions.filter((item) => isAnswered(answers.get(item.id))).length;
   /** Written on the device at once, sent with the next batch. */
   const keep = (questionId: string, response: LearnerAnswer | undefined, isFlagged: boolean) => {
     // A flag alone waits for an answer: the server keeps flags with answers.
@@ -322,15 +420,54 @@ function ExamScreen({ attempt }: { attempt: AttemptView & ServerAnchor }) {
     </Button>
   );
 
+  if (phase === 'time_up_sending') {
+    return (
+      <div className="mx-auto flex max-w-xl flex-col items-start gap-4 p-6">
+        <h1 className="text-xl font-semibold">{attempt.title}</h1>
+        <p role="status" className="text-lg font-medium">
+          Hết giờ. Đang nộp bài…
+        </p>
+        {submit.isError && (
+          <p className="text-subtle">
+            Chưa nộp được ({submit.error.message}). Trang tự thử lại; đáp án vẫn được giữ trên máy.
+          </p>
+        )}
+      </div>
+    );
+  }
+  if (phase === 'time_up_done') {
+    return (
+      <div className="mx-auto flex max-w-xl flex-col items-start gap-4 p-6">
+        <h1 className="text-xl font-semibold">{attempt.title}</h1>
+        <p role="alert" className="text-lg font-medium">
+          Hết giờ, bài đã được nộp tự động.
+        </p>
+        <Button asChild>
+          <Link to={`/ket-qua/${attempt.id}`}>Xem kết quả</Link>
+        </Button>
+      </div>
+    );
+  }
+
   if (phone) {
     return (
       <div className="flex min-h-dvh flex-col bg-background pb-[calc(4.5rem+env(safe-area-inset-bottom))]">
         <header className="sticky top-0 z-10 border-b border-border bg-surface">
           {save.offline && <OfflineBanner />}
           {save.state.kind === 'error' && <SaveError message={save.state.message} />}
+          {submit.isError &&
+            !(submit.error instanceof ApiError && submit.error.code === 'ATTEMPT_CLOSED') && (
+              <SubmitError message={submit.error.message} onRetry={() => setConfirming(true)} />
+            )}
           <h1 className="sr-only">{attempt.title}</h1>
           <div className="flex items-center gap-2 px-3 py-2">
-            <Timer deadlineAt={attempt.deadlineAt} anchor={attempt} compact />
+            <Timer
+              deadlineAt={attempt.deadlineAt}
+              anchor={attempt}
+              compact
+              onFiveMinutes={() => setNotice('Còn 5 phút')}
+              onTimeUp={timeIsUp}
+            />
             <SaveStatus save={save.state} pending={outbox.pendingCount > 0} compact />
             <div className="ml-auto flex items-center gap-1">
               {themeButton}
@@ -399,12 +536,30 @@ function ExamScreen({ attempt }: { attempt: AttemptView & ServerAnchor }) {
               }}
             />
             <hr className="border-border" />
-            <SubmitButton tall />
+            <Button
+              className="h-12 w-full"
+              disabled={submit.isPending}
+              onClick={() => {
+                setPaletteOpen(false);
+                setConfirming(true);
+              }}
+            >
+              Nộp bài
+            </Button>
             <p className="text-center text-[13px] text-subtle">
               Bạn sẽ được hỏi lại một lần trước khi bài được nộp.
             </p>
           </SheetContent>
         </Sheet>
+        <Notice text={notice} onDone={() => setNotice(null)} />
+        <SubmitDialogs
+          confirming={confirming}
+          setConfirming={setConfirming}
+          unanswered={unanswered}
+          flagged={flagged.size}
+          busy={submit.isPending}
+          onSubmit={() => submitNow('nguoi_hoc')}
+        />
       </div>
     );
   }
@@ -414,6 +569,10 @@ function ExamScreen({ attempt }: { attempt: AttemptView & ServerAnchor }) {
       <header className="sticky top-0 z-10 border-b border-border bg-surface">
         {save.offline && <OfflineBanner />}
         {save.state.kind === 'error' && <SaveError message={save.state.message} />}
+        {submit.isError &&
+          !(submit.error instanceof ApiError && submit.error.code === 'ATTEMPT_CLOSED') && (
+            <SubmitError message={submit.error.message} onRetry={() => setConfirming(true)} />
+          )}
         <div className="mx-auto flex max-w-[1280px] flex-wrap items-center gap-3 px-4 py-2">
           <div className="min-w-0 flex-1">
             <h1 className="truncate font-semibold">{attempt.title}</h1>
@@ -425,8 +584,15 @@ function ExamScreen({ attempt }: { attempt: AttemptView & ServerAnchor }) {
           <SaveStatus save={save.state} pending={outbox.pendingCount > 0} />
           <WarningChip count={attempt.violationCount} />
           {themeButton}
-          <Timer deadlineAt={attempt.deadlineAt} anchor={attempt} />
-          <SubmitButton />
+          <Timer
+            deadlineAt={attempt.deadlineAt}
+            anchor={attempt}
+            onFiveMinutes={() => setNotice('Còn 5 phút')}
+            onTimeUp={timeIsUp}
+          />
+          <Button disabled={submit.isPending} onClick={() => setConfirming(true)}>
+            Nộp bài
+          </Button>
         </div>
       </header>
       <div className="mx-auto grid w-full max-w-[1280px] flex-1 gap-4 p-4 min-[900px]:grid-cols-[minmax(0,1fr)_300px]">
@@ -455,6 +621,15 @@ function ExamScreen({ attempt }: { attempt: AttemptView & ServerAnchor }) {
           </section>
         </aside>
       </div>
+      <Notice text={notice} onDone={() => setNotice(null)} />
+      <SubmitDialogs
+        confirming={confirming}
+        setConfirming={setConfirming}
+        unanswered={unanswered}
+        flagged={flagged.size}
+        busy={submit.isPending}
+        onSubmit={() => submitNow('nguoi_hoc')}
+      />
     </div>
   );
 }
@@ -520,9 +695,80 @@ function OfflineBanner() {
   );
 }
 
-/** Submitting comes with US-29; the button is already where the spec puts it. */
-function SubmitButton({ tall = false }: { tall?: boolean }) {
-  return <Button className={tall ? 'h-12 w-full' : ''}>Nộp bài</Button>;
+/** "Còn 5 phút", shown for 5 seconds above the question (section 10.6). */
+function Notice({ text, onDone }: { text: string | null; onDone: () => void }) {
+  const done = useRef(onDone);
+  useEffect(() => {
+    done.current = onDone;
+  });
+  useEffect(() => {
+    if (!text) return;
+    const timer = window.setTimeout(() => done.current(), 5000);
+    return () => window.clearTimeout(timer);
+  }, [text]);
+  // Always in the page, so screen readers hear the text when it appears.
+  return (
+    <div role="status" aria-live="polite" data-testid="notice">
+      {text && (
+        <div className="fixed top-20 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-lg bg-foreground px-4 py-2 text-background shadow-lg">
+          <Info aria-hidden="true" className="size-4" />
+          {text}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A submit that failed: said in the page, with a way to try again. */
+function SubmitError({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <div
+      role="alert"
+      className="flex flex-wrap items-center gap-2 border-b border-danger-border bg-danger-soft px-4 py-2 text-[13px] text-danger-foreground"
+    >
+      <span className="flex-1">Chưa nộp được bài: {message}</span>
+      <Button variant="outline" onClick={onRetry}>
+        Thử nộp lại
+      </Button>
+    </div>
+  );
+}
+
+/** What asks once before an attempt is submitted. */
+function SubmitDialogs({
+  confirming,
+  setConfirming,
+  unanswered,
+  flagged,
+  busy,
+  onSubmit,
+}: {
+  confirming: boolean;
+  setConfirming: (open: boolean) => void;
+  unanswered: number;
+  flagged: number;
+  busy: boolean;
+  onSubmit: () => void;
+}) {
+  return (
+    <>
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title="Nộp bài?"
+        description={
+          <>
+            Còn {unanswered} câu chưa làm · {flagged} câu đánh dấu xem lại. Nộp rồi thì không làm
+            tiếp được.
+          </>
+        }
+        confirmLabel="Nộp bài"
+        cancelLabel="Làm tiếp"
+        busy={busy}
+        onConfirm={onSubmit}
+      />
+    </>
+  );
 }
 
 /** H4 `/lam-bai/:attemptId`. */
@@ -552,9 +798,14 @@ export function AttemptPage() {
       <div className="mx-auto flex max-w-3xl flex-col items-start gap-4 p-4">
         <h1 className="text-xl font-semibold">{attempt.data.title}</h1>
         <p>Bài làm này đã được nộp.</p>
-        <Button asChild variant="outline">
-          <Link to="/lich-thi">Về lịch thi</Link>
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button asChild>
+            <Link to={`/ket-qua/${attempt.data.id}`}>Xem kết quả</Link>
+          </Button>
+          <Button asChild variant="outline">
+            <Link to="/lich-thi">Về lịch thi</Link>
+          </Button>
+        </div>
       </div>
     );
   }

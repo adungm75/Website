@@ -120,3 +120,19 @@ export const saveAnswersResultSchema = z.object({
   stored: z.number().int(),
 });
 export type SaveAnswersResult = z.infer<typeof saveAnswersResultSchema>;
+
+/**
+ * `POST /api/attempts/:id/submit`: by the learner, or by the page when time is up. The last
+ * answers come along, in case the latest autosave has not gone yet.
+ */
+export const submitSchema = z.object({
+  method: z.enum(['nguoi_hoc', 'het_gio']),
+  answers: saveAnswersSchema.shape.answers.optional(),
+});
+export type SubmitInput = z.input<typeof submitSchema>;
+
+export const submitResultSchema = z.object({
+  status: z.enum(ATTEMPT_STATUSES),
+  submittedAt: z.iso.datetime(),
+});
+export type SubmitResult = z.infer<typeof submitResultSchema>;
