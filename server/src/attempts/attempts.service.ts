@@ -314,6 +314,37 @@ export class AttemptsService {
     return submitted;
   }
 
+  /**
+   * A cancelled session (decision of 29/11/2026): every attempt still in progress is submitted
+   * with what was saved (`cach_nop = may_chu`), not thrown away. Each one is checked again under
+   * its lock; one that fails is reported and the rest go on (the deadline loop catches it later).
+   * @returns how many were submitted.
+   */
+  async submitOfSession(
+    sessionId: string,
+    onError: (attemptId: string, error: unknown) => void = () => undefined,
+  ): Promise<number> {
+    const now = this.clock.now();
+    let submitted = 0;
+    for (const id of await this.repository.openIdsOfSession(sessionId)) {
+      try {
+        const attempt = await this.repository.findById(id);
+        if (!attempt) continue;
+        const content = await this.contentOf(attempt);
+        const done = await this.repository.transaction(async (db) => {
+          const locked = await this.repository.lock(id, db);
+          if (locked.status !== 'dang_lam') return false;
+          await this.finish(locked, content, 'may_chu', now, db);
+          return true;
+        });
+        if (done) submitted++;
+      } catch (error) {
+        onError(id, error);
+      }
+    }
+    return submitted;
+  }
+
   private async contentOf(attempt: Attempt): Promise<ExamContent> {
     const session = await this.sessions.ofAttempt(attempt.examSessionId);
     return this.exams.contentForAttempt(session.examId);

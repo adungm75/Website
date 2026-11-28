@@ -44,7 +44,14 @@ export function createApp(container: Container): Express {
   api.use(createClassesRouter({ service: container.classes, authz: container.authz }));
   api.use(createQuestionsRouter({ service: container.questions, authz: container.authz }));
   api.use(createExamsRouter({ service: container.exams, authz: container.authz }));
-  api.use(createSessionsRouter({ service: container.sessions, authz: container.authz }));
+  api.use(
+    createSessionsRouter({
+      service: container.sessions,
+      attempts: container.attempts,
+      authz: container.authz,
+      logger: container.logger,
+    }),
+  );
   api.use(
     createAttemptsRouter({
       service: container.attempts,

@@ -40,6 +40,8 @@ export interface AttemptsRepository {
   submittedOf(learnerId: string): Promise<AttemptRow[]>;
   /** Ids of attempts still in progress whose deadline was before `before`. */
   overdueIds(before: Date): Promise<string[]>;
+  /** Ids of the attempts of one session that are still in progress. */
+  openIdsOfSession(sessionId: string): Promise<string[]>;
   transaction<T>(work: (db: Prisma.TransactionClient) => Promise<T>): Promise<T>;
   create(
     data: {
@@ -163,6 +165,15 @@ export class PrismaAttemptsRepository implements AttemptsRepository {
       where: { status: 'dang_lam', deadlineAt: { lt: before } },
       select: { id: true },
       orderBy: { deadlineAt: 'asc' },
+    });
+    return rows.map((row) => row.id);
+  }
+
+  async openIdsOfSession(sessionId: string): Promise<string[]> {
+    const rows = await this.prisma.attempt.findMany({
+      where: { examSessionId: sessionId, status: 'dang_lam' },
+      select: { id: true },
+      orderBy: { id: 'asc' },
     });
     return rows.map((row) => row.id);
   }

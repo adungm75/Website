@@ -156,3 +156,56 @@ describe('US-29 · submitting and grading', () => {
     await submit(attemptId, { method: 'may_chu' }).expect(400);
   });
 });
+
+describe('cancelling a session with attempts in progress (decision of 29/11/2026)', () => {
+  const save = (attemptId: string) =>
+    fx.learner
+      .put(`/api/attempts/${attemptId}/answers`)
+      .send({
+        answers: [{ questionId: fx.questionIds[0], response: { choice: 'b' }, savedAt: now() }],
+      })
+      .expect(200);
+
+  it('submits what was saved, by the server, and grades it', async () => {
+    const session = await openSession(ctx, fx);
+    const attemptId = await startAttempt(fx, session.id);
+    await save(attemptId);
+
+    await fx.teacher.post(`/api/sessions/${session.id}/cancel`).expect(200);
+
+    const row = await ctx.prisma.attempt.findUniqueOrThrow({ where: { id: attemptId } });
+    expect(row).toMatchObject({
+      status: 'da_nop',
+      submitMethod: 'may_chu',
+      submittedAt: ctx.clock.now(),
+      score: 1,
+      maxScore: 6.5,
+    });
+    // The learner no longer has an attempt to continue, and sees the result by the review mode.
+    await fx.learner.get(`/api/attempts/${attemptId}/result`).expect(200);
+  });
+
+  it('keeps attempts already submitted as they are, and works with none in progress', async () => {
+    const session = await openSession(ctx, fx);
+    const attemptId = await startAttempt(fx, session.id);
+    await submit(attemptId, { method: 'nguoi_hoc', answers: answers() }).expect(200);
+    const before = await ctx.prisma.attempt.findUniqueOrThrow({ where: { id: attemptId } });
+
+    ctx.clock.advance(60_000);
+    await fx.teacher.post(`/api/sessions/${session.id}/cancel`).expect(200);
+
+    const after = await ctx.prisma.attempt.findUniqueOrThrow({ where: { id: attemptId } });
+    expect(after).toMatchObject({ submitMethod: 'nguoi_hoc', score: before.score });
+    expect(after.submittedAt).toEqual(before.submittedAt);
+  });
+
+  it('does not touch the attempts of another session', async () => {
+    const cancelled = await openSession(ctx, fx);
+    const other = await openSession(ctx, fx, { title: 'Ca khác' });
+    const attemptId = await startAttempt(fx, other.id);
+    await fx.teacher.post(`/api/sessions/${cancelled.id}/cancel`).expect(200);
+    expect((await ctx.prisma.attempt.findUniqueOrThrow({ where: { id: attemptId } })).status).toBe(
+      'dang_lam',
+    );
+  });
+});
