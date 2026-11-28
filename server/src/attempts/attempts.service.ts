@@ -1,5 +1,13 @@
 import {
+  fillBlankAnswerSchema,
+  matchingAnswerSchema,
+  multipleChoiceAnswerSchema,
+  orderingAnswerSchema,
+  SAVE_GRACE_SECONDS,
+  singleChoiceAnswerSchema,
   START_BLOCK_MESSAGES,
+  type saveAnswersSchema,
+  type SaveAnswersResult,
   type AttemptView,
   type Device,
   type PrepareView,
@@ -9,13 +17,34 @@ import {
 import type { SessionUser } from '../common/authz';
 import type { Clock } from '../common/clock';
 import { AppError } from '../common/errors';
+import type { z } from 'zod';
 import type { ExamsService } from '../exams/exams.service';
+import type { AttemptQuestion } from '../questions/questions.service';
 import type { LearnerSessionAccess, SessionsService } from '../exams/sessions.service';
 import type { Attempt } from '../generated/prisma/client';
 import type { AttemptsRepository } from './attempts.repository';
 import type { Permutation, PermutationBuilder } from './permutation';
 
 type Actor = Pick<SessionUser, 'id' | 'role'>;
+
+const invalid = (path: string, message: string) =>
+  new AppError(400, 'VALIDATION_ERROR', 'Dữ liệu gửi lên không hợp lệ.', [{ path, message }]);
+
+/** The answer shape of a question's kind (section 7.3). */
+function answerSchemaOf(question: AttemptQuestion) {
+  switch (question.type) {
+    case 'mot_dap_an':
+      return singleChoiceAnswerSchema;
+    case 'nhieu_dap_an':
+      return multipleChoiceAnswerSchema;
+    case 'noi_cap':
+      return matchingAnswerSchema;
+    case 'keo_tha':
+      return (question.content as { mode: string }).mode === 'sap_xep'
+        ? orderingAnswerSchema
+        : fillBlankAnswerSchema;
+  }
+}
 
 /** Phones and tablets that say so in their user agent. */
 const MOBILE = /Mobi|Android|iPhone|iPad|iPod/i;
@@ -164,6 +193,83 @@ export class AttemptsService {
         flagged: answer.flagged,
       })),
     };
+  }
+
+  /**
+   * Autosave (US-28): a batch of answers, each kept only when newer than what is stored, so an
+   * old answer sent after a network loss never overwrites a newer one. A time from the future
+   * (a wrong device clock) is taken as now.
+   */
+  async saveAnswers(
+    actor: Actor,
+    attemptId: string,
+    input: z.output<typeof saveAnswersSchema>,
+  ): Promise<SaveAnswersResult> {
+    const attempt = await this.owned(actor, attemptId);
+    this.refuseIfClosed(attempt);
+    const session = await this.sessions.ofAttempt(attempt.examSessionId);
+    const content = await this.exams.contentForAttempt(session.examId);
+    const questions = new Map(content.map(({ question }) => [question.id, question]));
+    input.answers.forEach((answer, index) => {
+      const question = questions.get(answer.questionId);
+      if (!question) {
+        throw invalid(`answers.${index}.questionId`, 'Câu này không có trong đề.');
+      }
+      if (!answerSchemaOf(question).safeParse(answer.response).success) {
+        throw invalid(`answers.${index}.response`, 'Câu trả lời không đúng dạng của loại câu.');
+      }
+    });
+
+    const now = this.clock.now();
+    const stored = await this.repository.transaction(async (db) => {
+      this.refuseIfClosed(await this.repository.lock(attemptId, db));
+      const latest = new Map(
+        (await this.repository.answersOf(attemptId, db)).map((row) => [
+          row.questionId,
+          row.savedAt,
+        ]),
+      );
+      let count = 0;
+      for (const answer of input.answers) {
+        const savedAt = new Date(Math.min(new Date(answer.savedAt).getTime(), now.getTime()));
+        // The grace minute makes up for the network, not for more time to answer.
+        if (savedAt > attempt.deadlineAt) continue;
+        const current = latest.get(answer.questionId);
+        if (current && current >= savedAt) continue;
+        await this.repository.saveAnswer(
+          attemptId,
+          {
+            questionId: answer.questionId,
+            response: answer.response,
+            savedAt,
+            flagged: answer.flagged,
+          },
+          db,
+        );
+        latest.set(answer.questionId, savedAt);
+        count++;
+      }
+      return count;
+    });
+    return { savedAt: now.toISOString(), stored };
+  }
+
+  private async owned(actor: Actor, attemptId: string): Promise<Attempt> {
+    const attempt = await this.repository.findById(attemptId);
+    if (!attempt) throw new AppError(404, 'NOT_FOUND', 'Không tìm thấy bài làm này.');
+    if (attempt.learnerId !== actor.id) {
+      throw new AppError(403, 'FORBIDDEN', 'Đây không phải bài làm của bạn.');
+    }
+    return attempt;
+  }
+
+  /** Submitted, stopped, or past its deadline and the grace minute (section 8.5). */
+  private refuseIfClosed(attempt: Attempt): void {
+    const late =
+      this.clock.now().getTime() > attempt.deadlineAt.getTime() + SAVE_GRACE_SECONDS * 1000;
+    if (attempt.status !== 'dang_lam' || late) {
+      throw new AppError(409, 'ATTEMPT_CLOSED', 'Bài làm đã kết thúc, không lưu thêm được.');
+    }
   }
 
   /** Why the learner may not start now, or null (section 8.6). */

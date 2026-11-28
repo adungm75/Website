@@ -172,6 +172,18 @@ test.describe('Bản 3: lịch thi của người học', () => {
       await expect(learner.getByRole('button', { name: 'Nộp bài' })).toBeVisible();
     }
 
+    // The network goes: the page says so, the answer stays; it comes back and the answer is sent.
+    await learner.context().setOffline(true);
+    await expect(learner.getByText('Mất kết nối, đáp án vẫn được lưu trên máy.')).toBeVisible();
+    await learner.getByRole('radio', { name: /Sai/ }).check();
+    await learner.context().setOffline(false);
+    await expect(learner.getByText('Mất kết nối, đáp án vẫn được lưu trên máy.')).toHaveCount(0);
+    await expect(learner.getByTestId('save-status').first()).toContainText('Đã lưu');
+    await learner.reload();
+    await expect(learner.getByRole('radio', { name: /Sai/ })).toBeChecked();
+    // Losing the network is never a counted violation (US-28 criterion 3).
+    await expect(learner.getByText('Cảnh báo 0/3')).toBeVisible();
+
     // Back on H3, the attempt in progress is offered again, never a second one.
     await learner.goBack();
     await learner.reload();

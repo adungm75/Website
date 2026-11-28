@@ -1,5 +1,5 @@
 import type { AttemptView } from '@app/shared';
-import { act, screen, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { makeMe, mockApi } from '@/test/api-mock';
@@ -162,6 +162,8 @@ describe('taking the exam on a computer (H4, US-27)', () => {
     await click.keyboard('b');
     expect(screen.getByRole('checkbox', { name: /Lựa chọn b/ })).not.toBeChecked();
     await click.click(cell(5));
+    // Focus moves to the new question first; then the learner goes into the list.
+    await waitFor(() => expect(screen.getByRole('region', { name: 'Câu 5' })).toHaveFocus());
     const list = screen.getByLabelText('Nối "Lựa chọn l1" với');
     list.focus();
     await click.keyboard('{ArrowLeft}');

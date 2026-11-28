@@ -1,5 +1,6 @@
 import {
   attemptViewSchema,
+  saveAnswersResultSchema,
   bankQuestionSchema,
   examDetailSchema,
   prepareSchema,
@@ -358,5 +359,121 @@ describe('US-26 criterion 5 · refusals', () => {
     await tuan.post(`/api/sessions/${open.id}/start`).send({}).expect(403);
     await browser(app).get(`/api/attempts/${attemptId}`).expect(401);
     await an.get('/api/attempts/khong-co').expect(404);
+  });
+});
+
+describe('US-28 · saving answers on the server', () => {
+  async function started() {
+    const open = await session();
+    const { attemptId } = startResultSchema.parse((await start(open.id).expect(201)).body);
+    return attemptId;
+  }
+  const save = (attemptId: string, answers: unknown[], client = an) =>
+    client.put(`/api/attempts/${attemptId}/answers`).send({ answers });
+  const at = (seconds: number) =>
+    new Date(ctx.clock.now().getTime() + seconds * 1000).toISOString();
+  const stored = (attemptId: string) =>
+    ctx.prisma.answer.findMany({ where: { attemptId }, orderBy: { questionId: 'asc' } });
+
+  it('stores a batch of answers and says when (criterion 2)', async () => {
+    const attemptId = await started();
+    const res = await save(attemptId, [
+      { questionId: questionIds[0], response: { choice: 'b' }, savedAt: at(0) },
+      {
+        questionId: questionIds[1],
+        response: { choices: ['a', 'c'] },
+        savedAt: at(0),
+        flagged: true,
+      },
+    ]).expect(200);
+    expect(saveAnswersResultSchema.parse(res.body)).toEqual({
+      savedAt: ctx.clock.now().toISOString(),
+      stored: 2,
+    });
+    const view = attemptViewSchema.parse(
+      (await an.get(`/api/attempts/${attemptId}`).expect(200)).body,
+    );
+    expect(view.answers.find((item) => item.questionId === questionIds[1])).toMatchObject({
+      response: { choices: ['a', 'c'] },
+      flagged: true,
+    });
+  });
+
+  it('keeps the latest answer by its time, whatever order the saves arrive in (criterion 3)', async () => {
+    const attemptId = await started();
+    ctx.clock.advance(120_000);
+    await save(attemptId, [
+      { questionId: questionIds[0], response: { choice: 'c' }, savedAt: at(-10) },
+    ]).expect(200);
+    // An older answer sent after a network loss does not overwrite the newer one.
+    const late = await save(attemptId, [
+      { questionId: questionIds[0], response: { choice: 'a' }, savedAt: at(-60) },
+    ]).expect(200);
+    expect(late.body.stored).toBe(0);
+    expect((await stored(attemptId))[0]?.response).toEqual({ choice: 'c' });
+  });
+
+  it('does not take a time from the future: a wrong device clock cannot win', async () => {
+    const attemptId = await started();
+    await save(attemptId, [
+      { questionId: questionIds[0], response: { choice: 'a' }, savedAt: at(3600) },
+    ]).expect(200);
+    expect((await stored(attemptId))[0]?.savedAt).toEqual(ctx.clock.now());
+    ctx.clock.advance(1000);
+    await save(attemptId, [
+      { questionId: questionIds[0], response: { choice: 'b' }, savedAt: at(0) },
+    ]).expect(200);
+    expect((await stored(attemptId))[0]?.response).toEqual({ choice: 'b' });
+  });
+
+  it('refuses a question not in the exam, or an answer of the wrong shape', async () => {
+    const attemptId = await started();
+    await save(attemptId, [
+      { questionId: 'khong-co', response: { choice: 'a' }, savedAt: at(0) },
+    ]).expect(400);
+    const wrong = await save(attemptId, [
+      { questionId: questionIds[2], response: { choice: 'a' }, savedAt: at(0) },
+    ]).expect(400);
+    expect(wrong.body.error.details[0]).toMatchObject({ path: 'answers.0.response' });
+    expect(await stored(attemptId)).toEqual([]);
+  });
+
+  it('takes saves until a minute after the deadline, then refuses them (US-29 criterion 4)', async () => {
+    const attemptId = await started();
+    ctx.clock.advance(45 * 60_000 + 59_000);
+    await save(attemptId, [
+      { questionId: questionIds[0], response: { choice: 'b' }, savedAt: at(0) },
+    ]).expect(200);
+    ctx.clock.advance(2000);
+    const res = await save(attemptId, [
+      { questionId: questionIds[0], response: { choice: 'a' }, savedAt: at(0) },
+    ]).expect(409);
+    expect(res.body.error.code).toBe('ATTEMPT_CLOSED');
+  });
+
+  it('does not take an answer given after the deadline, even within the grace minute', async () => {
+    const attemptId = await started();
+    ctx.clock.advance(45 * 60_000 + 30_000);
+    const res = await save(attemptId, [
+      { questionId: questionIds[0], response: { choice: 'b' }, savedAt: at(-60) },
+      { questionId: questionIds[1], response: { choices: ['a'] }, savedAt: at(0) },
+    ]).expect(200);
+    expect(res.body.stored).toBe(1);
+    expect((await stored(attemptId)).map((answer) => answer.questionId)).toEqual(
+      [questionIds[0]].sort(),
+    );
+  });
+
+  it('refuses saves to a submitted attempt, and to someone else’s', async () => {
+    const attemptId = await started();
+    await save(
+      attemptId,
+      [{ questionId: questionIds[0], response: { choice: 'b' }, savedAt: at(0) }],
+      binh,
+    ).expect(403);
+    await ctx.prisma.attempt.update({ where: { id: attemptId }, data: { status: 'da_nop' } });
+    await save(attemptId, [
+      { questionId: questionIds[0], response: { choice: 'b' }, savedAt: at(0) },
+    ]).expect(409);
   });
 });

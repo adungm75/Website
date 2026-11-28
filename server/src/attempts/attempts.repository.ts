@@ -10,6 +10,15 @@ export interface AttemptsRepository {
   findById(id: string): Promise<AttemptRow | null>;
   /** The learner's attempts of a session, the latest first. */
   listOf(sessionId: string, learnerId: string, db?: Prisma.TransactionClient): Promise<Attempt[]>;
+  /** Holds the attempt until the transaction ends: saves and the submit never overlap. */
+  lock(id: string, db: Prisma.TransactionClient): Promise<Attempt>;
+  answersOf(attemptId: string, db: Prisma.TransactionClient): Promise<Answer[]>;
+  saveAnswer(
+    attemptId: string,
+    answer: { questionId: string; response: unknown; savedAt: Date; flagged: boolean },
+    db: Prisma.TransactionClient,
+  ): Promise<void>;
+  transaction<T>(work: (db: Prisma.TransactionClient) => Promise<T>): Promise<T>;
   create(
     data: {
       sessionId: string;
@@ -65,5 +74,35 @@ export class PrismaAttemptsRepository implements AttemptsRepository {
         deadlineAt: data.deadlineAt,
       },
     });
+  }
+
+  async lock(id: string, db: Prisma.TransactionClient): Promise<Attempt> {
+    await db.$queryRaw`SELECT id FROM bai_thi WHERE id = ${id} FOR UPDATE`;
+    return db.attempt.findUniqueOrThrow({ where: { id } });
+  }
+
+  answersOf(attemptId: string, db: Prisma.TransactionClient): Promise<Answer[]> {
+    return db.answer.findMany({ where: { attemptId } });
+  }
+
+  async saveAnswer(
+    attemptId: string,
+    answer: { questionId: string; response: unknown; savedAt: Date; flagged: boolean },
+    db: Prisma.TransactionClient,
+  ): Promise<void> {
+    const data = {
+      response: answer.response as Prisma.InputJsonValue,
+      savedAt: answer.savedAt,
+      flagged: answer.flagged,
+    };
+    await db.answer.upsert({
+      where: { attemptId_questionId: { attemptId, questionId: answer.questionId } },
+      create: { attemptId, questionId: answer.questionId, ...data },
+      update: data,
+    });
+  }
+
+  transaction<T>(work: (db: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+    return this.prisma.$transaction(work);
   }
 }

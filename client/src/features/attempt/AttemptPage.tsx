@@ -1,16 +1,29 @@
 import type { AttemptView, LearnerAnswer } from '@app/shared';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, Flag, LayoutGrid, Moon, ShieldAlert, Sun } from 'lucide-react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  CircleCheck,
+  Flag,
+  LayoutGrid,
+  Moon,
+  ShieldAlert,
+  Sun,
+  WifiOff,
+} from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { ListSkeleton, LoadError } from '@/components/load-error';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
 import { apiFetch, type ApiError } from '@/lib/api';
-import { anchored, useServerNow, type ServerAnchor } from '@/lib/server-clock';
+import { formatSchoolTime } from '@/lib/school-time';
+import { anchored, serverNowOf, useServerNow, type ServerAnchor } from '@/lib/server-clock';
 import { usePageTitle } from '@/lib/use-page-title';
 import { QuestionView } from '../questions/QuestionView';
 import { KIND_LABELS, kindOf } from '../questions/editor-model';
+import { AnswerOutbox } from './answer-outbox';
+import { useAutosave, type SaveState } from './use-autosave';
 import {
   cellState,
   formatRemaining,
@@ -155,12 +168,27 @@ function ExamScreen({ attempt }: { attempt: AttemptView & ServerAnchor }) {
   const cardRef = useRef<HTMLElement>(null);
   const [dark, toggleTheme] = useExamTheme();
   const [current, setCurrent] = useState(0);
+  // The device's copy first: answers given offline or not yet sent before a reload win when
+  // they are newer than the server's (US-28 criterion 3).
+  const [outbox] = useState(() => new AnswerOutbox(attempt.id));
+  const [initial] = useState(() => outbox.merge(attempt.answers));
   const [answers, setAnswers] = useState(
-    () => new Map(attempt.answers.map((item) => [item.questionId, item.response as LearnerAnswer])),
+    () => new Map([...initial].map(([id, item]) => [id, item.response])),
   );
   const [flagged, setFlagged] = useState(
-    () => new Set(attempt.answers.filter((item) => item.flagged).map((item) => item.questionId)),
+    () => new Set([...initial].filter(([, item]) => item.flagged).map(([id]) => id)),
   );
+  const save = useAutosave(attempt.id, outbox);
+  /** Written on the device at once, sent with the next batch. */
+  const keep = (questionId: string, response: LearnerAnswer | undefined, isFlagged: boolean) => {
+    // A flag alone waits for an answer: the server keeps flags with answers.
+    if (!response) return;
+    outbox.record(questionId, {
+      response,
+      savedAt: new Date(serverNowOf(attempt)).toISOString(),
+      flagged: isFlagged,
+    });
+  };
   const [paletteOpen, setPaletteOpen] = useState(false);
   const question = questions[current]!;
   const answeredCount = questions.filter((item) => isAnswered(answers.get(item.id))).length;
@@ -168,18 +196,22 @@ function ExamScreen({ attempt }: { attempt: AttemptView & ServerAnchor }) {
   const go = (index: number) => {
     const next = Math.min(questions.length - 1, Math.max(0, index));
     if (next === current) return;
+    // Changing question sends what is pending (section 8.6).
+    void save.flush();
     setCurrent(next);
     // The focused option of the old question is gone: focus goes to the new question.
     requestAnimationFrame(() => cardRef.current?.focus());
   };
-  const answer = (value: LearnerAnswer) =>
+  const answer = (value: LearnerAnswer) => {
     setAnswers((map) => new Map(map).set(question.id, value));
-  const toggleFlag = () =>
-    setFlagged((set) => {
-      const next = new Set(set);
-      if (!next.delete(question.id)) next.add(question.id);
-      return next;
-    });
+    keep(question.id, value, flagged.has(question.id));
+  };
+  const toggleFlag = () => {
+    const next = new Set(flagged);
+    if (!next.delete(question.id)) next.add(question.id);
+    setFlagged(next);
+    keep(question.id, answers.get(question.id), next.has(question.id));
+  };
 
   // Keyboard on a computer (section 10.5): ←/→ move, 1–4 or A–D pick an option. The handler
   // is read through a ref so the listener is added once.
@@ -294,10 +326,12 @@ function ExamScreen({ attempt }: { attempt: AttemptView & ServerAnchor }) {
     return (
       <div className="flex min-h-dvh flex-col bg-background pb-[calc(4.5rem+env(safe-area-inset-bottom))]">
         <header className="sticky top-0 z-10 border-b border-border bg-surface">
+          {save.offline && <OfflineBanner />}
+          {save.state.kind === 'error' && <SaveError message={save.state.message} />}
           <h1 className="sr-only">{attempt.title}</h1>
           <div className="flex items-center gap-2 px-3 py-2">
             <Timer deadlineAt={attempt.deadlineAt} anchor={attempt} compact />
-            <SaveStatus />
+            <SaveStatus save={save.state} pending={outbox.pendingCount > 0} compact />
             <div className="ml-auto flex items-center gap-1">
               {themeButton}
               <WarningChip count={attempt.violationCount} />
@@ -378,6 +412,8 @@ function ExamScreen({ attempt }: { attempt: AttemptView & ServerAnchor }) {
   return (
     <div className="flex min-h-dvh flex-col bg-background">
       <header className="sticky top-0 z-10 border-b border-border bg-surface">
+        {save.offline && <OfflineBanner />}
+        {save.state.kind === 'error' && <SaveError message={save.state.message} />}
         <div className="mx-auto flex max-w-[1280px] flex-wrap items-center gap-3 px-4 py-2">
           <div className="min-w-0 flex-1">
             <h1 className="truncate font-semibold">{attempt.title}</h1>
@@ -386,7 +422,7 @@ function ExamScreen({ attempt }: { attempt: AttemptView & ServerAnchor }) {
               {attempt.maxAttempts}
             </p>
           </div>
-          <SaveStatus />
+          <SaveStatus save={save.state} pending={outbox.pendingCount > 0} />
           <WarningChip count={attempt.violationCount} />
           {themeButton}
           <Timer deadlineAt={attempt.deadlineAt} anchor={attempt} />
@@ -423,9 +459,65 @@ function ExamScreen({ attempt }: { attempt: AttemptView & ServerAnchor }) {
   );
 }
 
-/** Where saving will be shown (US-28 fills it in). */
-function SaveStatus() {
-  return <span className="text-[13px] text-subtle">Chưa lưu</span>;
+/** "Đã lưu lúc hh:mm" next to the timer, or what is going on instead (section 10.6). */
+function SaveStatus({
+  save,
+  pending,
+  compact = false,
+}: {
+  save: SaveState;
+  pending: boolean;
+  compact?: boolean;
+}) {
+  const text =
+    save.kind === 'saving'
+      ? 'Đang lưu…'
+      : save.kind === 'error'
+        ? 'Chưa lưu được'
+        : save.kind === 'closed'
+          ? 'Bài đã kết thúc'
+          : save.kind === 'saved' && !pending
+            ? `${compact ? 'Đã lưu' : 'Đã lưu lúc'} ${formatSchoolTime(save.at).slice(0, 5)}`
+            : pending
+              ? 'Chưa gửi'
+              : 'Chưa có thay đổi';
+  return (
+    // Not a live region: it changes every few seconds while the learner reads.
+    <span
+      data-testid="save-status"
+      className="inline-flex items-center gap-1 text-[13px] text-subtle"
+    >
+      {save.kind === 'saved' && !pending && (
+        <CircleCheck aria-hidden="true" className="size-4 text-success" />
+      )}
+      {text}
+    </span>
+  );
+}
+
+/** A save refused for another reason than the network: said once, with what to do. */
+function SaveError({ message }: { message: string }) {
+  return (
+    <div
+      role="alert"
+      className="border-b border-danger-border bg-danger-soft px-4 py-2 text-[13px] text-danger-foreground"
+    >
+      {message}
+    </div>
+  );
+}
+
+/** At the top of the page while the network is down (US-28 criterion 4). */
+function OfflineBanner() {
+  return (
+    <div
+      role="alert"
+      className="flex items-center gap-2 border-b border-warning-border bg-warning-soft px-4 py-2 text-[13px] text-warning-foreground"
+    >
+      <WifiOff aria-hidden="true" className="size-4 shrink-0" />
+      Mất kết nối, đáp án vẫn được lưu trên máy.
+    </div>
+  );
 }
 
 /** Submitting comes with US-29; the button is already where the spec puts it. */

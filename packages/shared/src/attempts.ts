@@ -91,3 +91,32 @@ export const attemptViewSchema = z.object({
   ),
 });
 export type AttemptView = z.infer<typeof attemptViewSchema>;
+
+/** Late saves are still taken this long after the deadline (network delay, section 8.5). */
+export const SAVE_GRACE_SECONDS = 60;
+
+/** `PUT /api/attempts/:id/answers`: the latest answers, possibly from after a network loss. */
+export const saveAnswersSchema = z.object({
+  answers: z
+    .array(
+      z.object({
+        questionId: z.string().min(1),
+        /** Checked against the shape of the question's kind by the server. */
+        response: z.unknown(),
+        /** When the learner gave it, by the server's clock as the page knows it. */
+        savedAt: z.iso.datetime(),
+        flagged: z.boolean().default(false),
+      }),
+    )
+    .min(1)
+    .max(200),
+});
+export type SaveAnswersInput = z.input<typeof saveAnswersSchema>;
+
+export const saveAnswersResultSchema = z.object({
+  /** The server's time of the save: "Đã lưu lúc hh:mm". */
+  savedAt: z.iso.datetime(),
+  /** Answers stored; older than what the server has are skipped. */
+  stored: z.number().int(),
+});
+export type SaveAnswersResult = z.infer<typeof saveAnswersResultSchema>;
