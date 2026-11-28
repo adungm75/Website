@@ -14,3 +14,4 @@ export * from './question-validator';
 export * from './question.schema';
 export * from './questions';
 export * from './session-schedule';
+export * from './sessions';

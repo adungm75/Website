@@ -150,6 +150,36 @@ export class ExamsService {
     return { questions: ids.map((questionId) => described.get(questionId)!.question) };
   }
 
+  /**
+   * For scheduling (US-22): the exam, owned by the actor, locked until the transaction ends so
+   * its questions cannot change while a session is being created for it (risk 27).
+   */
+  async lockForSession(
+    actor: Actor,
+    id: string,
+    db: Prisma.TransactionClient,
+  ): Promise<{ id: string; title: string; subjectId: string }> {
+    await this.owned(actor, id);
+    await this.repository.lock(id, db);
+    const row = (await this.repository.findById(id, db))!;
+    if (row.status !== 'san_sang' || row.questions.length === 0) {
+      throw new AppError(
+        409,
+        'EXAM_NOT_READY',
+        'Đề còn ở trạng thái nháp. Hãy đánh dấu đề sẵn sàng trước khi giao.',
+      );
+    }
+    return { id: row.id, title: row.title, subjectId: row.subjectId };
+  }
+
+  /**
+   * For a change of schedule that may open a session now: holds the exam like `lockForSession`,
+   * so the exam editor cannot be saving its questions at the same moment.
+   */
+  async lockExam(id: string, db: Prisma.TransactionClient): Promise<void> {
+    await this.repository.lock(id, db);
+  }
+
   /** A new draft with the same questions and points; allowed even when the exam is locked. */
   async duplicate(actor: Actor, id: string): Promise<ExamDetail> {
     const row = await this.owned(actor, id);

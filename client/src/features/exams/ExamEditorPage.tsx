@@ -455,6 +455,11 @@ function ExamEditor({ exam }: { exam: ExamDetail }) {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {exam.status === 'san_sang' && !listChanged && !detailsChanged && (
+            <Button asChild>
+              <Link to={`/gv/ca-thi/moi?examId=${exam.id}`}>Lên lịch ca thi</Link>
+            </Button>
+          )}
           <Button
             variant="outline"
             disabled={listChanged || detailsChanged || setStatus.isPending}

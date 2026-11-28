@@ -1,0 +1,276 @@
+import {
+  sessionConfigSchema,
+  SessionSchedule,
+  VIOLATION_TYPES,
+  type createSessionsSchema,
+  type SessionConfig,
+  type SessionView,
+  type updateSessionSchema,
+} from '@app/shared';
+import type { z } from 'zod';
+import type { AcademicService } from '../academic/academic.service';
+import type { ClassesService } from '../classes/classes.service';
+import type { AuditLog } from '../common/audit';
+import type { SessionUser } from '../common/authz';
+import type { Clock } from '../common/clock';
+import { AppError } from '../common/errors';
+import type { ExamsService } from './exams.service';
+import type {
+  AttemptStats,
+  SessionData,
+  SessionRow,
+  SessionsRepository,
+} from './sessions.repository';
+
+type Actor = Pick<SessionUser, 'id' | 'role'>;
+type CreateSessions = z.output<typeof createSessionsSchema>;
+type UpdateSession = z.output<typeof updateSessionSchema>;
+
+const NO_ATTEMPTS: AttemptStats = { activeAttempts: 0, maxExtraMinutes: 0 };
+
+const invalid = (path: string, message: string) =>
+  new AppError(400, 'VALIDATION_ERROR', 'Dữ liệu gửi lên không hợp lệ.', [{ path, message }]);
+
+/** The same configuration always reads the same: the counted types in their own order. */
+function canonicalConfig(config: SessionConfig): SessionConfig {
+  const counted = new Set(config.proctoring.countedTypes);
+  return {
+    ...config,
+    proctoring: {
+      ...config.proctoring,
+      countedTypes: VIOLATION_TYPES.filter((type) => counted.has(type)),
+    },
+  };
+}
+
+/** What a change compares and the log keeps: every field the teacher sets. */
+function snapshot(data: SessionData) {
+  return {
+    title: data.title,
+    assignAt: data.assignAt?.toISOString() ?? null,
+    openAt: data.openAt.toISOString(),
+    closeAt: data.closeAt.toISOString(),
+    durationMinutes: data.durationMinutes,
+    lateFullTime: data.lateFullTime,
+    maxAttempts: data.maxAttempts,
+    config: data.config,
+  };
+}
+
+/**
+ * Exam sessions (CA_THI, G7, US-22): an exam given to one class with its own schedule and
+ * configuration. A session belongs to the teacher of its class; its state is never stored but
+ * read from the server clock (US-21). Every change is logged (`NHAT_KY`).
+ */
+export class SessionsService {
+  constructor(
+    private readonly repository: SessionsRepository,
+    private readonly exams: ExamsService,
+    private readonly classes: ClassesService,
+    private readonly academic: AcademicService,
+    private readonly audit: AuditLog,
+    private readonly clock: Clock,
+  ) {}
+
+  async list(actor: Actor, termId: string): Promise<SessionView[]> {
+    const classIds = (await this.classes.listClasses(actor, termId)).map((item) => item.id);
+    const rows = await this.repository.list(classIds);
+    const stats = await this.repository.attemptStats(rows.map((row) => row.id));
+    return rows.map((row) => this.view(row, stats.get(row.id)));
+  }
+
+  async get(actor: Actor, id: string): Promise<SessionView> {
+    const row = await this.owned(actor, id);
+    return this.view(row, (await this.repository.attemptStats([id])).get(id));
+  }
+
+  /** One session per class, all or none (section 8.4). */
+  async create(actor: Actor, input: CreateSessions): Promise<SessionView[]> {
+    const now = this.clock.now();
+    if (input.closeAt <= now) throw invalid('closeAt', 'Giờ đóng đã qua.');
+    const classes = await this.classes.classesForSessions(actor, input.classroomIds);
+    for (const termId of new Set(classes.map((item) => item.termId))) {
+      await this.academic.assertTermOpen(termId);
+    }
+    const rows = await this.repository.transaction(async (db) => {
+      const exam = await this.exams.lockForSession(actor, input.examId, db);
+      const other = classes.find((item) => item.subjectId !== exam.subjectId);
+      if (other) {
+        throw invalid('classroomIds', `Lớp "${other.name}" không học môn của đề này.`);
+      }
+      const data: SessionData = {
+        title: input.title || exam.title,
+        assignAt: input.assignAt,
+        openAt: input.openAt,
+        closeAt: input.closeAt,
+        durationMinutes: input.durationMinutes,
+        lateFullTime: input.lateFullTime,
+        maxAttempts: input.maxAttempts,
+        config: canonicalConfig(input.config),
+      };
+      const created: SessionRow[] = [];
+      for (const item of classes) {
+        const row = await this.repository.create(
+          { ...data, examId: exam.id, classroomId: item.id, createdById: actor.id, createdAt: now },
+          db,
+        );
+        await this.audit.record(
+          {
+            actorId: actor.id,
+            action: 'session.create',
+            entity: 'session',
+            entityId: row.id,
+            details: snapshot(data),
+          },
+          db,
+        );
+        created.push(row);
+      }
+      return created;
+    });
+    return rows.map((row) => this.view(row, NO_ATTEMPTS));
+  }
+
+  /** Freely before the open time; after it only a later close time (US-22 criterion 4). */
+  async update(actor: Actor, id: string, input: UpdateSession): Promise<SessionView> {
+    const owned = await this.owned(actor, id);
+    const row = await this.repository.transaction(async (db) => {
+      // Exam first, then session: the same order as creating, so the two never deadlock.
+      await this.exams.lockExam(owned.examId, db);
+      await this.repository.lock(id, db);
+      const current = (await this.repository.findById(id, db))!;
+      const stats = (await this.repository.attemptStats([id], db)).get(id) ?? NO_ATTEMPTS;
+      this.refuseIfOver(current, stats);
+      await this.academic.assertTermOpen(current.classroom.termId);
+
+      const before = snapshot(this.dataOf(current));
+      const next: SessionData = {
+        title: input.title,
+        assignAt: input.assignAt,
+        openAt: input.openAt,
+        closeAt: input.closeAt,
+        durationMinutes: input.durationMinutes,
+        lateFullTime: input.lateFullTime,
+        maxAttempts: input.maxAttempts,
+        config: canonicalConfig(input.config),
+      };
+      const after = snapshot(next);
+      if (after.closeAt !== before.closeAt && next.closeAt <= this.clock.now()) {
+        throw invalid('closeAt', 'Giờ đóng đã qua.');
+      }
+      if (this.clock.now() >= current.openAt) {
+        // Everything but the close time must stay as it is.
+        const fixed = (values: typeof before) => JSON.stringify({ ...values, closeAt: null });
+        if (fixed(before) !== fixed(after) || next.closeAt < current.closeAt) {
+          throw new AppError(
+            409,
+            'SESSION_STARTED',
+            'Ca thi đã mở: chỉ được lùi giờ đóng. Muốn đổi điều khác, hãy hủy ca và lên lịch ca mới.',
+          );
+        }
+      }
+      const updated = await this.repository.update(id, next, db);
+      await this.audit.record(
+        {
+          actorId: actor.id,
+          action: 'session.update',
+          entity: 'session',
+          entityId: id,
+          details: { before, after },
+        },
+        db,
+      );
+      return updated;
+    });
+    return this.get(actor, row.id);
+  }
+
+  /** Learners no longer see the Start button; refused once the session has ended. */
+  async cancel(actor: Actor, id: string): Promise<SessionView> {
+    await this.owned(actor, id);
+    await this.repository.transaction(async (db) => {
+      await this.repository.lock(id, db);
+      const current = (await this.repository.findById(id, db))!;
+      this.refuseIfOver(
+        current,
+        (await this.repository.attemptStats([id], db)).get(id) ?? NO_ATTEMPTS,
+      );
+      await this.repository.cancel(id, this.clock.now(), db);
+      await this.audit.record(
+        {
+          actorId: actor.id,
+          action: 'session.cancel',
+          entity: 'session',
+          entityId: id,
+          details: { title: current.title, classroomId: current.classroomId },
+        },
+        db,
+      );
+    });
+    return this.get(actor, id);
+  }
+
+  private refuseIfOver(row: SessionRow, stats: AttemptStats): void {
+    const state = this.schedule(row).state(this.clock.now(), stats);
+    if (state === 'da_huy') {
+      throw new AppError(409, 'SESSION_CANCELLED', 'Ca thi này đã bị hủy.');
+    }
+    if (state === 'da_ket_thuc') {
+      throw new AppError(409, 'SESSION_ENDED', 'Ca thi này đã kết thúc.');
+    }
+  }
+
+  /** The session, if the actor teaches its class (administrators may open every session). */
+  private async owned(actor: Actor, id: string): Promise<SessionRow> {
+    const row = await this.repository.findById(id);
+    if (!row) throw new AppError(404, 'NOT_FOUND', 'Không tìm thấy ca thi này.');
+    try {
+      await this.classes.classesForSessions(actor, [row.classroomId]);
+    } catch (error) {
+      if (error instanceof AppError && error.status === 403) {
+        throw new AppError(403, 'FORBIDDEN', 'Bạn không có quyền với ca thi này.');
+      }
+      throw error;
+    }
+    return row;
+  }
+
+  private schedule(row: SessionRow): SessionSchedule {
+    return new SessionSchedule(row);
+  }
+
+  private dataOf(row: SessionRow): SessionData {
+    return {
+      title: row.title,
+      assignAt: row.assignAt,
+      openAt: row.openAt,
+      closeAt: row.closeAt,
+      durationMinutes: row.durationMinutes,
+      lateFullTime: row.lateFullTime,
+      maxAttempts: row.maxAttempts,
+      config: canonicalConfig(sessionConfigSchema.parse(row.config)),
+    };
+  }
+
+  private view(row: SessionRow, stats: AttemptStats = NO_ATTEMPTS): SessionView {
+    const schedule = this.schedule(row);
+    const data = this.dataOf(row);
+    return {
+      id: row.id,
+      title: row.title,
+      exam: row.exam,
+      classroom: row.classroom,
+      assignAt: row.assignAt?.toISOString() ?? null,
+      openAt: row.openAt.toISOString(),
+      closeAt: row.closeAt.toISOString(),
+      durationMinutes: row.durationMinutes,
+      lateFullTime: row.lateFullTime,
+      maxAttempts: row.maxAttempts,
+      config: data.config as SessionConfig,
+      cancelledAt: row.cancelledAt?.toISOString() ?? null,
+      state: schedule.state(this.clock.now(), stats),
+      endsAt: schedule.end(stats.maxExtraMinutes).toISOString(),
+      createdAt: row.createdAt.toISOString(),
+    };
+  }
+}

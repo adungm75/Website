@@ -87,6 +87,19 @@ export class ClassesService {
     return rows.map(toSummary);
   }
 
+  /**
+   * For exam sessions (US-22): the classes, each checked like any change of a class — 404 when
+   * it does not exist, 403 when the actor does not teach it.
+   */
+  async classesForSessions(
+    actor: Actor,
+    ids: string[],
+  ): Promise<{ id: string; name: string; termId: string; subjectId: string }[]> {
+    const rows = [];
+    for (const id of ids) rows.push(await this.ownedClass(actor, id));
+    return rows.map(({ id, name, termId, subjectId }) => ({ id, name, termId, subjectId }));
+  }
+
   async getClass(actor: Actor, id: string): Promise<ClassDetail> {
     const row = await this.ownedClass(actor, id);
     const members = await this.repository.listMembers(id);

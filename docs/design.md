@@ -398,6 +398,28 @@ classDiagram
   ExamsService --> QuestionsService : câu của ngân hàng
   ExamsService --> LockedShuffle : rút ngẫu nhiên
   ExamsService --> Clock
+
+  class SessionsRepository {
+    <<interface>>
+    +list(classroomIds)
+    +attemptStats(ids)
+    +create(data, db)
+  }
+  class PrismaSessionsRepository
+  SessionsRepository <|.. PrismaSessionsRepository
+  class SessionsService {
+    +list(actor, termId)
+    +create(actor, input)
+    +update(actor, id, input)
+    +cancel(actor, id)
+  }
+  SessionsService --> SessionsRepository
+  SessionsService --> ExamsService : lockForSession
+  SessionsService --> ClassesService : classesForSessions
+  SessionsService --> AcademicService : assertTermOpen
+  SessionsService --> AuditLog
+  SessionsService --> Clock
+  SessionsService ..> SessionSchedule : trạng thái, mốc kết thúc
 ```
 
 Gói dùng chung `packages/shared` (US-16, dùng cho cả máy chủ và giao diện):
