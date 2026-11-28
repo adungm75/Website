@@ -4,6 +4,7 @@ import {
   multipleChoiceAnswerSchema,
   orderingAnswerSchema,
   SAVE_GRACE_SECONDS,
+  SIGNAL_LOST_SECONDS,
   singleChoiceAnswerSchema,
   START_BLOCK_MESSAGES,
   type saveAnswersSchema,
@@ -13,6 +14,7 @@ import {
   type AttemptView,
   type Device,
   type PrepareView,
+  type SessionConfig,
   type StartBlock,
   type StartResult,
 } from '@app/shared';
@@ -185,6 +187,10 @@ export class AttemptsService {
       deadlineAt: attempt.deadlineAt.toISOString(),
       serverTime: this.clock.now().toISOString(),
       violationCount: attempt.violationCount,
+      proctoring: {
+        enabled: session.config.proctoring.enabled,
+        fullscreen: session.config.proctoring.fullscreen,
+      },
       questions: shown.map((question) => ({
         id: question.id,
         type: question.type,
@@ -343,6 +349,44 @@ export class AttemptsService {
       }
     }
     return submitted;
+  }
+
+  /**
+   * For the proctoring module (US-31): the learner's own attempt with its session's proctoring
+   * settings, or null when it is not theirs or does not exist (events of it are dropped).
+   */
+  async forProctoring(
+    actor: Actor,
+    attemptId: string,
+  ): Promise<{ attempt: Attempt; proctoring: SessionConfig['proctoring'] } | null> {
+    const attempt = await this.ownAttempt(actor, attemptId);
+    if (!attempt) return null;
+    const session = await this.sessions.ofAttempt(attempt.examSessionId);
+    return { attempt, proctoring: session.config.proctoring };
+  }
+
+  /** A heartbeat from the exam page (US-31 criterion 4), dated by the server. */
+  async heartbeat(actor: Actor, attemptId: string): Promise<void> {
+    if (!(await this.ownAttempt(actor, attemptId))) return;
+    await this.repository.heartbeat(attemptId, this.clock.now());
+  }
+
+  /** The learner's own attempt, or null (for messages that are dropped, never answered). */
+  private async ownAttempt(actor: Actor, attemptId: string): Promise<Attempt | null> {
+    const attempt = await this.repository.findById(attemptId);
+    return attempt && attempt.learnerId === actor.id ? attempt : null;
+  }
+
+  /**
+   * Attempts in progress silent for more than SIGNAL_LOST_SECONDS are marked once
+   * (`mat_tin_hieu_luc`). @returns the ids marked now.
+   */
+  markSignalLost(): Promise<string[]> {
+    const now = this.clock.now();
+    return this.repository.markSignalLost(
+      new Date(now.getTime() - SIGNAL_LOST_SECONDS * 1000),
+      now,
+    );
   }
 
   private async contentOf(attempt: Attempt): Promise<ExamContent> {

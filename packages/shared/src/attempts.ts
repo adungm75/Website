@@ -72,6 +72,8 @@ export const attemptViewSchema = z.object({
   deadlineAt: z.iso.datetime(),
   serverTime: z.iso.datetime(),
   violationCount: z.number().int(),
+  /** What the exam page watches (US-31); counting is the server's. */
+  proctoring: z.object({ enabled: z.boolean(), fullscreen: z.boolean() }),
   questions: z.array(
     z.object({
       id: z.string(),

@@ -23,6 +23,7 @@ describe('Socket.IO server', () => {
       logger: pino({ level: 'silent' }),
       auth: { authenticate: async () => ({ id: 'u1' }) as SessionUser },
       env: { APP_URL: 'http://localhost:5173' },
+      proctoring: { receive: async () => false, heartbeat: async () => undefined },
     });
     await new Promise<void>((resolve) => httpServer!.listen(0, '127.0.0.1', resolve));
     const { port } = httpServer.address() as AddressInfo;
@@ -38,6 +39,40 @@ describe('Socket.IO server', () => {
 
     expect(client.connected).toBe(true);
     expect(io.engine.clientsCount).toBe(1);
+    await io.close();
+  });
+
+  it('passes exam events and heartbeats to proctoring, as the signed-in user (US-31)', async () => {
+    const received: unknown[] = [];
+    const beats: unknown[] = [];
+    httpServer = createServer();
+    const io = createSocketServer(httpServer, {
+      logger: pino({ level: 'silent' }),
+      auth: { authenticate: async () => ({ id: 'u1', role: 'nguoi_hoc' }) as SessionUser },
+      env: { APP_URL: 'http://localhost:5173' },
+      proctoring: {
+        receive: async (actor, payload) => {
+          received.push({ actor: actor.id, payload });
+          return true;
+        },
+        heartbeat: async (actor, payload) => {
+          beats.push({ actor: actor.id, payload });
+        },
+      },
+    });
+    await new Promise<void>((resolve) => httpServer!.listen(0, '127.0.0.1', resolve));
+    const { port } = httpServer.address() as AddressInfo;
+    client = connect(`http://127.0.0.1:${port}`, {
+      transports: ['websocket'],
+      reconnection: false,
+    });
+
+    const event = { attemptId: 'a1', type: '04', at: '2026-12-01T01:00:00.000Z' };
+    const ack = await client.timeout(2000).emitWithAck('proctor:event', event);
+    expect(ack).toEqual({ kept: true });
+    client.emit('attempt:heartbeat', { attemptId: 'a1' });
+    await expect.poll(() => beats).toEqual([{ actor: 'u1', payload: { attemptId: 'a1' } }]);
+    expect(received).toEqual([{ actor: 'u1', payload: event }]);
     await io.close();
   });
 });

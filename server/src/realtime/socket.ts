@@ -3,6 +3,7 @@ import { Server as SocketServer } from 'socket.io';
 import { toWebHeaders, type Authenticate, type SessionUser } from '../common/authz';
 import type { Env } from '../common/env';
 import type { Logger } from '../common/logger';
+import type { ProctoringService } from '../proctoring/proctoring.service';
 import { loginRoom, userRoom } from './relay';
 
 /**
@@ -13,7 +14,12 @@ import { loginRoom, userRoom } from './relay';
  */
 export function createSocketServer(
   httpServer: HttpServer,
-  deps: { logger: Logger; auth: { authenticate: Authenticate }; env: Pick<Env, 'APP_URL'> },
+  deps: {
+    logger: Logger;
+    auth: { authenticate: Authenticate };
+    env: Pick<Env, 'APP_URL'>;
+    proctoring: Pick<ProctoringService, 'receive' | 'heartbeat'>;
+  },
 ): SocketServer {
   const io = new SocketServer(httpServer, {
     path: '/socket.io',
@@ -46,6 +52,23 @@ export function createSocketServer(
       user.sessionId ? [userRoom(user.id), loginRoom(user.sessionId)] : userRoom(user.id),
     );
     deps.logger.debug({ socketId: socket.id, userId: user.id }, 'socket connected');
+
+    // The exam page (US-31): browser events and heartbeats. The acknowledgement only says the
+    // message arrived and whether it was kept; nothing about counting goes back this way.
+    socket.on('proctor:event', (payload: unknown, ack?: unknown) => {
+      deps.proctoring
+        .receive(user, payload)
+        .then((kept) => typeof ack === 'function' && ack({ kept }))
+        .catch((error: unknown) => {
+          deps.logger.error({ err: error, userId: user.id }, 'could not record a proctoring event');
+          if (typeof ack === 'function') ack({ kept: false });
+        });
+    });
+    socket.on('attempt:heartbeat', (payload: unknown) => {
+      deps.proctoring.heartbeat(user, payload).catch((error: unknown) => {
+        deps.logger.error({ err: error, userId: user.id }, 'could not record a heartbeat');
+      });
+    });
     socket.on('disconnect', (reason) => {
       deps.logger.debug({ socketId: socket.id, reason }, 'socket disconnected');
     });

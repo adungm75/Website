@@ -42,6 +42,13 @@ export interface AttemptsRepository {
   overdueIds(before: Date): Promise<string[]>;
   /** Ids of the attempts of one session that are still in progress. */
   openIdsOfSession(sessionId: string): Promise<string[]>;
+  /** A heartbeat of an attempt in progress: its time, and the end of a lost signal. */
+  heartbeat(id: string, at: Date): Promise<void>;
+  /**
+   * Marks, once, every attempt in progress whose last heartbeat (or start, before the first)
+   * was before `before`. @returns the ids marked.
+   */
+  markSignalLost(before: Date, at: Date): Promise<string[]>;
   transaction<T>(work: (db: Prisma.TransactionClient) => Promise<T>): Promise<T>;
   create(
     data: {
@@ -176,6 +183,37 @@ export class PrismaAttemptsRepository implements AttemptsRepository {
       orderBy: { id: 'asc' },
     });
     return rows.map((row) => row.id);
+  }
+
+  async heartbeat(id: string, at: Date): Promise<void> {
+    await this.prisma.attempt.updateMany({
+      where: { id, status: 'dang_lam' },
+      data: { lastHeartbeatAt: at, signalLostAt: null },
+    });
+  }
+
+  async markSignalLost(before: Date, at: Date): Promise<string[]> {
+    const silent: Prisma.AttemptWhereInput = {
+      status: 'dang_lam',
+      signalLostAt: null,
+      OR: [
+        { lastHeartbeatAt: { lt: before } },
+        { lastHeartbeatAt: null, startedAt: { lt: before } },
+      ],
+    };
+    const rows = await this.prisma.attempt.findMany({ where: silent, select: { id: true } });
+    if (rows.length === 0) return [];
+    const ids = rows.map((row) => row.id);
+    // Checked again in the update: a heartbeat in between keeps its attempt unmarked.
+    await this.prisma.attempt.updateMany({
+      where: { ...silent, id: { in: ids } },
+      data: { signalLostAt: at },
+    });
+    const marked = await this.prisma.attempt.findMany({
+      where: { id: { in: ids }, signalLostAt: at },
+      select: { id: true },
+    });
+    return marked.map((row) => row.id);
   }
 
   transaction<T>(work: (db: Prisma.TransactionClient) => Promise<T>): Promise<T> {

@@ -25,6 +25,7 @@ const ATTEMPT: AttemptView = {
   deadlineAt: '2026-12-01T01:45:00.000Z',
   serverTime: '2026-12-01T01:10:00.000Z',
   violationCount: 0,
+  proctoring: { enabled: false, fullscreen: false },
   questions: [
     {
       id: 'q1',

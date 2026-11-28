@@ -11,6 +11,7 @@ export * from './demo';
 export * from './exams';
 export * from './notifications';
 export * from './phone';
+export * from './proctoring';
 export * from './question-rules';
 export * from './question-validator';
 export * from './question.schema';

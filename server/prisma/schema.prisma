@@ -423,6 +423,8 @@ model Attempt {
   maxScore        Float?        @map("diem_toi_da")
   extraMinutes    Int           @default(0) @map("phut_cong_them")
   lastHeartbeatAt DateTime?     @map("lan_tin_hieu_cuoi")
+  /// Set by the server once no heartbeat came for 30 seconds; cleared by the next one.
+  signalLostAt    DateTime?     @map("mat_tin_hieu_luc")
 
   examSession ExamSession @relation(fields: [examSessionId], references: [id])
   learner     User        @relation(fields: [learnerId], references: [id])

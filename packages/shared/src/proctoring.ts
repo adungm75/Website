@@ -1,0 +1,47 @@
+import { z } from 'zod';
+import type { Device } from './attempts';
+
+/** Section 8.7: `heartbeat_giay` and `mat_tin_hieu_giay` of CAU_HINH_GIAM_SAT. */
+export const HEARTBEAT_SECONDS = 10;
+export const SIGNAL_LOST_SECONDS = 30;
+
+/** The violation types a browser detects by itself; 01 to 03 come from the camera (Bản 5). */
+export const BROWSER_TYPES = ['04', '05', '07', '08', '09', '10'] as const;
+export type BrowserType = (typeof BROWSER_TYPES)[number];
+
+/**
+ * What a browser can report on each device (section 8.7). On a phone a switched tab and a
+ * switched app both hide the page, so both are 05; there is no window focus, mouse or
+ * PrintScreen. Full screen can be left on Android (iPhone has none, so nothing comes).
+ */
+export function browserTypesOf(device: Device): readonly BrowserType[] {
+  return device === 'dien_thoai' ? ['05', '10'] : BROWSER_TYPES;
+}
+
+/**
+ * `proctor:event` (section 9.2). The browser says only what happened: whether it counts, and
+ * at which level, is for the server alone (US-32 criterion 4), so nothing else is accepted.
+ * `at` is the device's time, kept for the record; the server dates the event by its own clock.
+ */
+export const proctorEventSchema = z
+  .object({
+    attemptId: z.string().min(1).max(64),
+    type: z.enum(BROWSER_TYPES),
+    at: z.iso.datetime(),
+    details: z.record(z.string().max(32), z.string().max(200)).optional(),
+  })
+  .strict()
+  .refine((event) => Object.keys(event.details ?? {}).length <= 8, 'Quá nhiều chi tiết.');
+export type ProctorEvent = z.infer<typeof proctorEventSchema>;
+
+/** `attempt:heartbeat`, every HEARTBEAT_SECONDS while the exam page is open. */
+export const heartbeatSchema = z.object({ attemptId: z.string().min(1).max(64) });
+
+/** No heartbeat for more than SIGNAL_LOST_SECONDS, counting from the start before the first. */
+export function signalLost(
+  attempt: { lastHeartbeatAt: Date | null; startedAt: Date },
+  now: Date,
+): boolean {
+  const since = attempt.lastHeartbeatAt ?? attempt.startedAt;
+  return now.getTime() - since.getTime() > SIGNAL_LOST_SECONDS * 1000;
+}

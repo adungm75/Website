@@ -439,6 +439,7 @@ classDiagram
   Scheduler --> ScheduledJob : mỗi 30 giây
   ScheduledJob ..> SessionsService : sendDueNotices
   ScheduledJob ..> AttemptsService : submitOverdue
+  ScheduledJob ..> ProctoringService : detectLostSignals
 
   class NotificationsRepository {
     <<interface>>
@@ -479,8 +480,29 @@ classDiagram
     +finish(attempt, content, method, at, db)
     +submitOverdue(onError) number
     +submitOfSession(sessionId, onError) number
+    +forProctoring(actor, attemptId)
+    +heartbeat(actor, attemptId)
+    +markSignalLost() string[]
     +deviceOf(userAgent)$ Device
   }
+  class ProctoringRepository {
+    <<interface>>
+    +recordUncounted(attemptId, data)
+  }
+  class PrismaProctoringRepository
+  ProctoringRepository <|.. PrismaProctoringRepository
+  class EventBudget {
+    +take(attemptId) boolean
+  }
+  class ProctoringService {
+    +receive(actor, payload) boolean
+    +heartbeat(actor, payload)
+    +detectLostSignals() number
+  }
+  ProctoringService --> ProctoringRepository
+  ProctoringService --> AttemptsService : forProctoring, heartbeat, markSignalLost
+  ProctoringService --> EventBudget : 30 sự kiện mỗi phút
+  ProctoringService --> Clock
   AttemptsService --> AttemptsRepository
   AttemptsService --> SessionsService : forLearner, lockForAttempt
   AttemptsService --> ExamsService : contentForAttempt
@@ -988,8 +1010,8 @@ Xác thực bằng phiên đăng nhập khi bắt tay.
 | Sự kiện | Hướng | Dữ liệu |
 |---|---|---|
 | `attempt:join` | người học → máy chủ | `{ attemptId }` (vào phòng `attempt:<id>`) |
-| `proctor:event` | người học → máy chủ | `{ attemptId, type: '01'…'10', at, durationMs?, details? }` |
-| `attempt:heartbeat` | người học → máy chủ | `{ attemptId, at, cameraOn, faces? }` mỗi 10 giây |
+| `proctor:event` | người học → máy chủ | `{ attemptId, type, at, details? }`; trình duyệt gửi 04, 05, 07, 08, 09, 10 (điện thoại 05, 10), camera gửi 01 đến 03 ở Bản 5; không có 06. `at` là giờ thiết bị, chỉ để lưu; máy chủ ghi theo giờ của mình. Trả lời (ack) `{ kept }`, không bao giờ mang số đếm |
+| `attempt:heartbeat` | người học → máy chủ | `{ attemptId }` mỗi 10 giây (Bản 5 thêm `cameraOn`, `faces`); máy chủ lưu `lan_tin_hieu_cuoi`, quá 30 giây không có thì vòng nền đặt `mat_tin_hieu_luc` |
 | `attempt:violation` | máy chủ → người học | `{ violationId, type, level, count, counted, reason, at, evidenceUrl? }` |
 | `attempt:updated` | máy chủ → người học | `{ status, count, deadline }` (sau gỡ vi phạm, mở lại, cộng phút, bị dừng) |
 | `monitor:join` | người dạy → máy chủ | `{ sessionId }` (vào phòng `session:<id>`, kiểm tra quyền) |

@@ -12,8 +12,8 @@ export const TICK_MS = 30_000;
 
 /**
  * The background loop (module `scheduler`, US-23). It only does what has side effects: sending
- * notices and submitting overdue attempts. No state of a session is changed by it; states are
- * read from the clock. A job that fails is logged and tried again on the next tick; one
+ * notices, submitting overdue attempts and marking attempts whose signal is lost (US-31). No
+ * state of a session is changed by it; states are read from the clock. A job that fails is logged and tried again on the next tick; one
  * failing job does not stop the others.
  */
 export class Scheduler {

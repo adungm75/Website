@@ -63,10 +63,10 @@ describe('notification bell (US-24)', () => {
 
     expect(await screen.findByRole('button', { name: 'Thông báo' })).toBeInTheDocument();
     expect(screen.queryByTestId('unread-dot')).toBeNull();
-    act(() => socket.emit(NOTIFICATION_EVENT, notice('n9', { title: 'Sắp mở' })));
+    act(() => socket.deliver(NOTIFICATION_EVENT, notice('n9', { title: 'Sắp mở' })));
     expect(await screen.findByTestId('unread-dot')).toBeInTheDocument();
     // The same event twice adds it once.
-    act(() => socket.emit(NOTIFICATION_EVENT, notice('n9', { title: 'Sắp mở' })));
+    act(() => socket.deliver(NOTIFICATION_EVENT, notice('n9', { title: 'Sắp mở' })));
     await click.click(screen.getByRole('button', { name: 'Thông báo, 1 chưa đọc' }));
     expect(within(screen.getByRole('dialog')).getAllByText('Sắp mở')).toHaveLength(1);
   });

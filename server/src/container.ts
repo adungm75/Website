@@ -40,6 +40,9 @@ import { NotificationsService } from './notifications/notifications.service';
 import { AnswerScrambler } from './questions/answer-scrambler';
 import { PrismaQuestionsRepository } from './questions/questions.repository';
 import { QuestionsService } from './questions/questions.service';
+import { EventBudget } from './proctoring/event-budget';
+import { PrismaProctoringRepository } from './proctoring/proctoring.repository';
+import { ProctoringService } from './proctoring/proctoring.service';
 import { SocketRelay } from './realtime/relay';
 import { Scheduler } from './scheduler/scheduler';
 import { PrismaSystemRepository } from './system/system.repository';
@@ -68,6 +71,7 @@ export interface Container extends BaseDeps {
   /** The background loop; server.ts starts it, tests call `tick()`. */
   scheduler: Scheduler;
   attempts: AttemptsService;
+  proctoring: ProctoringService;
   results: ResultsService;
   notifications: NotificationsService;
   /** Attached to the Socket.IO server once it exists (server.ts). */
@@ -168,6 +172,17 @@ export function buildContainer(base: BaseDeps): Container {
     clock,
   );
 
+  const proctoring = new ProctoringService(
+    new PrismaProctoringRepository(prisma),
+    attempts,
+    {
+      attempt: new EventBudget(clock, 30),
+      user: new EventBudget(clock, 60),
+      heartbeat: new EventBudget(clock, 12),
+    },
+    clock,
+  );
+
   const results = new ResultsService(
     new PrismaAttemptsRepository(prisma),
     sessions,
@@ -180,6 +195,7 @@ export function buildContainer(base: BaseDeps): Container {
     [
       { name: 'session notices', run: (onError) => sessions.sendDueNotices(onError) },
       { name: 'overdue attempts', run: (onError) => attempts.submitOverdue(onError) },
+      { name: 'lost signals', run: () => proctoring.detectLostSignals() },
     ],
     logger,
   );
@@ -190,6 +206,7 @@ export function buildContainer(base: BaseDeps): Container {
     results,
     exams,
     attempts,
+    proctoring,
     sessions,
     notifications,
     realtime,

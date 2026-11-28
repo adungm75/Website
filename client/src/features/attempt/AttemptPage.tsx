@@ -26,6 +26,7 @@ import { QuestionView } from '../questions/QuestionView';
 import { KIND_LABELS, kindOf } from '../questions/editor-model';
 import { AnswerOutbox } from './answer-outbox';
 import { useAutosave, type SaveState } from './use-autosave';
+import { useFullscreen, useProctoring } from './use-proctoring';
 import {
   cellState,
   formatRemaining,
@@ -216,6 +217,8 @@ function ExamScreen({ attempt }: { attempt: AttemptView & ServerAnchor }) {
   const [confirming, setConfirming] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [phase, setPhase] = useState<'working' | 'time_up_sending' | 'time_up_done'>('working');
+  useProctoring(attempt, phase === 'working');
+  const fullscreen = useFullscreen(attempt, phase === 'working');
   const done = async (method: 'nguoi_hoc' | 'het_gio') => {
     outbox.clear();
     await queryClient.invalidateQueries({ queryKey: ['schedule'] });
@@ -567,6 +570,9 @@ function ExamScreen({ attempt }: { attempt: AttemptView & ServerAnchor }) {
   return (
     <div className="flex min-h-dvh flex-col bg-background">
       <header className="sticky top-0 z-10 border-b border-border bg-surface">
+        {fullscreen.asking && (
+          <FullscreenPrompt left={fullscreen.left} onEnter={fullscreen.enter} />
+        )}
         {save.offline && <OfflineBanner />}
         {save.state.kind === 'error' && <SaveError message={save.state.message} />}
         {submit.isError &&
@@ -678,6 +684,25 @@ function SaveError({ message }: { message: string }) {
       className="border-b border-danger-border bg-danger-soft px-4 py-2 text-[13px] text-danger-foreground"
     >
       {message}
+    </div>
+  );
+}
+
+/** Section 8.7: the session asks for full screen on a computer (US-31 criterion 3). */
+function FullscreenPrompt({ left, onEnter }: { left: boolean; onEnter: () => void }) {
+  return (
+    <div
+      role="status"
+      className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-warning-border bg-warning-soft px-4 py-2 text-sm text-warning-foreground"
+    >
+      <span>
+        {left
+          ? 'Bạn đã thoát chế độ toàn màn hình. Ca thi này yêu cầu làm bài ở chế độ toàn màn hình.'
+          : 'Ca thi này yêu cầu làm bài ở chế độ toàn màn hình.'}
+      </span>
+      <Button size="sm" className="min-h-11" onClick={onEnter}>
+        {left ? 'Vào lại toàn màn hình' : 'Vào toàn màn hình'}
+      </Button>
     </div>
   );
 }
