@@ -86,7 +86,7 @@ Demo: ca thi tự hiện ra đúng giờ; làm hết một đề trên điện t
 
 | Mã | User story | Điểm | Trạng thái |
 |---|---|---:|:---:|
-| US-31 | Thu sự kiện trình duyệt 04–10, tín hiệu định kỳ, toàn màn hình | 5 | ☐ |
+| US-31 | Thu sự kiện trình duyệt 04–10, tín hiệu định kỳ, toàn màn hình | 5 | ☑ |
 | US-32 | Máy trạng thái vi phạm 4 bước, gộp 3 giây, loại được tính | 5 | ☐ |
 | US-33 | Bốn mức vi phạm trên giao diện người học | 5 | ☐ |
 | US-34 | Giám sát trực tiếp trên máy tính (G8) | 8 | ☐ |
