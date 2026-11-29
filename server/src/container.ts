@@ -45,6 +45,10 @@ import { EventBudget } from './proctoring/event-budget';
 import { MonitorFeed } from './proctoring/monitor-feed';
 import { MonitorService } from './proctoring/monitor.service';
 import { TeacherActionsService } from './proctoring/teacher-actions.service';
+import { TeacherAlerts } from './proctoring/teacher-alerts';
+import { createPushSender, type PushSender } from './push/push-sender';
+import { PrismaPushRepository } from './push/push.repository';
+import { PushService } from './push/push.service';
 import { PrismaProctoringRepository } from './proctoring/proctoring.repository';
 import { ProctoringService } from './proctoring/proctoring.service';
 import { ViolationStateMachine } from './proctoring/violation-state-machine';
@@ -61,6 +65,8 @@ export interface BaseDeps {
   /** Outgoing e-mail and SMS; built from the environment unless a test supplies its own. */
   mailer?: Mailer;
   sms?: SmsSender;
+  /** Web Push; built from the VAPID keys of the environment unless a test supplies its own. */
+  pushSender?: PushSender;
 }
 
 /** Everything the HTTP and socket layers need. Modules reach each other only through services. */
@@ -79,6 +85,7 @@ export interface Container extends BaseDeps {
   proctoring: ProctoringService;
   monitor: MonitorService;
   teacherActions: TeacherActionsService;
+  push: PushService;
   results: ResultsService;
   notifications: NotificationsService;
   /** Attached to the Socket.IO server once it exists (server.ts). */
@@ -170,6 +177,11 @@ export function buildContainer(base: BaseDeps): Container {
     notifications,
   );
 
+  const push = new PushService(
+    new PrismaPushRepository(prisma),
+    base.pushSender ?? createPushSender(env, logger),
+    logger,
+  );
   const feed = new MonitorFeed(realtime);
   const attempts = new AttemptsService(
     new PrismaAttemptsRepository(prisma),
@@ -193,6 +205,7 @@ export function buildContainer(base: BaseDeps): Container {
     new AttemptQueue(),
     realtime,
     feed,
+    new TeacherAlerts(sessions, classes, notifications, push, logger),
     clock,
   );
 
@@ -241,6 +254,7 @@ export function buildContainer(base: BaseDeps): Container {
     proctoring,
     monitor,
     teacherActions,
+    push,
     sessions,
     notifications,
     realtime,

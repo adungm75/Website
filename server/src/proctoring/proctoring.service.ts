@@ -17,6 +17,7 @@ import type { Realtime } from '../realtime/relay';
 import { AttemptQueue } from './attempt-queue';
 import type { EventBudget } from './event-budget';
 import type { MonitorNotifier } from './monitor-feed';
+import type { RedAlerts } from './teacher-alerts';
 import type { ProctoringRepository, RawEvent } from './proctoring.repository';
 import type { ViolationDecision, ViolationStateMachine } from './violation-state-machine';
 
@@ -51,6 +52,7 @@ export class ProctoringService {
     private readonly queue: AttemptQueue,
     private readonly realtime: Realtime,
     private readonly feed: MonitorNotifier,
+    private readonly alerts: RedAlerts,
     private readonly clock: Clock,
   ) {}
 
@@ -174,6 +176,10 @@ export class ProctoringService {
       at: outcome.at.toISOString(),
     };
     this.realtime.toUser(learnerId, 'attempt:violation', notice);
+    // The teacher of the class, even away from G8 (US-37): red alert and stop.
+    if (notice.level >= 3) {
+      this.alerts.raise(attempt, { level: notice.level, reason: notice.reason, at: outcome.at });
+    }
     // And the teachers watching G8 (US-34).
     this.feed.violation(attempt, outcome.at, {
       type: event.type,

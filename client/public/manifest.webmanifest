@@ -1,0 +1,10 @@
+{
+  "name": "Thi trắc nghiệm",
+  "short_name": "Thi trắc nghiệm",
+  "start_url": "/",
+  "display": "standalone",
+  "lang": "vi",
+  "background_color": "#ffffff",
+  "theme_color": "#2563EB",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

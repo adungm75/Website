@@ -92,7 +92,7 @@ Demo: ca thi tự hiện ra đúng giờ; làm hết một đề trên điện t
 | US-34 | Giám sát trực tiếp trên máy tính (G8) | 8 | ☑ |
 | US-35 | Giám sát trên điện thoại | 3 | ☑ |
 | US-36 | Gỡ vi phạm, mở lại bài, cộng thêm phút, nhật ký | 3 | ☑ |
-| US-37 | Âm báo và thông báo đẩy (Web Push) | 3 | ☐ |
+| US-37 | Âm báo và thông báo đẩy (Web Push) | 3 | ☑ |
 
 Demo: lần 3 báo đỏ, lần 4 tự nộp; người dạy thấy ngay trên máy tính và điện thoại, nhận thông báo đẩy.
 

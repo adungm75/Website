@@ -3,7 +3,7 @@ import { FakeClock } from '../src/common/clock';
 import { parseEnv } from '../src/common/env';
 import { createLogger } from '../src/common/logger';
 import { createPrismaClient, type PrismaClient } from '../src/common/prisma';
-import { buildContainer, type Container } from '../src/container';
+import { buildContainer, type BaseDeps, type Container } from '../src/container';
 import type { MailMessage } from '../src/notify/mailer';
 import type { SmsMessage } from '../src/notify/sms';
 import { TEST_DATABASE_URL, assertTestDatabase, resetDatabase } from './test-db';
@@ -30,7 +30,11 @@ export interface TestContext {
  * Wires the real services to the test database with a controllable clock, a silent logger and
  * in-memory outboxes instead of SMTP and SMS. `envOverrides` adds settings such as OAuth keys.
  */
-export function createTestContext(envOverrides: Record<string, string> = {}): TestContext {
+export function createTestContext(
+  envOverrides: Record<string, string> = {},
+  /** Replaces a built dependency, such as the Web Push sender. */
+  extra: Pick<BaseDeps, 'pushSender'> = {},
+): TestContext {
   assertTestDatabase(TEST_DATABASE_URL);
   const env = parseEnv({ NODE_ENV: 'test', DATABASE_URL: TEST_DATABASE_URL, ...envOverrides });
   const prisma = createPrismaClient(env.DATABASE_URL);
@@ -53,6 +57,7 @@ export function createTestContext(envOverrides: Record<string, string> = {}): Te
         sms.push(message);
       },
     },
+    ...extra,
   });
   return {
     container,

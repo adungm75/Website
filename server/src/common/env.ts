@@ -54,6 +54,15 @@ const envSchema = z
 
     SMS_PROVIDER: z.enum(['fake']).default('fake'),
 
+    /** Web Push (US-37): without both keys push is off; sound and in-web notices remain. */
+    VAPID_PUBLIC_KEY: z.string().optional(),
+    VAPID_PRIVATE_KEY: z.string().optional(),
+    VAPID_SUBJECT: z
+      .string()
+      .regex(/^(mailto:|https:\/\/)/, 'must start with mailto: or https://')
+      .optional()
+      .or(z.literal('')),
+
     /** Without SMTP_HOST e-mails are written to the server log instead of being sent. */
     SMTP_HOST: z.string().optional(),
     SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(1025),

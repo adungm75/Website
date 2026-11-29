@@ -44,6 +44,8 @@ export interface ClassesRepository {
   findById(id: string): Promise<ClassWithRefs | null>;
   findByJoinCode(joinCode: string): Promise<ClassWithTerm | null>;
   listMembers(classroomId: string): Promise<MemberRow[]>;
+  /** The name of one learner while a member of the class, or null. */
+  memberName(classroomId: string, learnerId: string): Promise<string | null>;
   create(data: {
     termId: string;
     subjectId: string;
@@ -116,6 +118,14 @@ export class PrismaClassesRepository implements ClassesRepository {
 
   async delete(id: string): Promise<void> {
     await this.prisma.classroom.delete({ where: { id } });
+  }
+
+  async memberName(classroomId: string, learnerId: string): Promise<string | null> {
+    const row = await this.prisma.classroomMember.findUnique({
+      where: { classroomId_learnerId: { classroomId, learnerId } },
+      select: { learner: { select: { name: true } } },
+    });
+    return row?.learner.name ?? null;
   }
 
   async isMember(classroomId: string, learnerId: string): Promise<boolean> {

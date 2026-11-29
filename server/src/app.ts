@@ -9,6 +9,7 @@ import { createExamsRouter } from './exams/exams.routes';
 import { createSessionsRouter } from './exams/sessions.routes';
 import { createNotificationsRouter } from './notifications/notifications.routes';
 import { createProctoringRouter } from './proctoring/proctoring.routes';
+import { createPushRouter } from './push/push.routes';
 import { createQuestionsRouter } from './questions/questions.routes';
 import { createErrorHandler, notFoundHandler } from './common/error-middleware';
 import type { Container } from './container';
@@ -68,6 +69,7 @@ export function createApp(container: Container): Express {
       authz: container.authz,
     }),
   );
+  api.use(createPushRouter({ service: container.push, authz: container.authz }));
   api.use(createNotificationsRouter({ service: container.notifications, authz: container.authz }));
   app.use('/api', api);
 

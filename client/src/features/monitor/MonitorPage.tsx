@@ -13,9 +13,10 @@ import {
   type MonitorSnapshot,
   type MonitorState,
   type MonitorViolation,
+  type PushConfig,
 } from '@app/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bell, List, Users } from 'lucide-react';
+import { Bell, BellOff, List, Users } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useParams } from 'react-router';
 import { ListSkeleton, LoadError } from '@/components/load-error';
@@ -23,6 +24,8 @@ import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
 import { apiFetch, type ApiError } from '@/lib/api';
+import { beep, unlockSound } from '@/lib/beep';
+import { currentPush, disablePush, enablePush, pushSupport } from '@/lib/push';
 import { realtime, useRealtimeEvent } from '@/lib/realtime';
 import { formatSchoolClock } from '@/lib/school-time';
 import { anchored, serverNowOf, type ServerAnchor } from '@/lib/server-clock';
@@ -146,6 +149,17 @@ function MonitorScreen({ id }: { id: string }) {
   });
   usePageTitle(snapshot.data ? `Giám sát · ${snapshot.data.session.title}` : 'Giám sát trực tiếp');
 
+  const [sound, setSound] = useRememberedSound();
+  // Browsers let a page make sound only after a click: the first one on the page unlocks it.
+  useEffect(() => {
+    window.addEventListener('pointerdown', unlockSound, { once: true });
+    return () => window.removeEventListener('pointerdown', unlockSound);
+  }, []);
+  const soundOn = useRef(sound);
+  useEffect(() => {
+    soundOn.current = sound;
+  });
+
   // Events heard live; shown together with the snapshot's, so none is lost after a reconnection.
   const [heard, setHeard] = useState<MonitorEvent[]>([]);
 
@@ -190,6 +204,8 @@ function MonitorScreen({ id }: { id: string }) {
     const parsed = monitorEventSchema.safeParse(payload);
     if (!parsed.success || parsed.data.sessionId !== id) return;
     const event = parsed.data;
+    // A short tone for a red alert or a stop, when the teacher wants it (US-37).
+    if (soundOn.current && ((event.level ?? 0) >= 3 || event.kind === 'stopped')) beep();
     setHeard((before) => mergeEvents(before, [event]));
     refresh(event.attemptId);
   });
@@ -378,6 +394,32 @@ function MonitorScreen({ id }: { id: string }) {
         </p>
       )}
       <h1 className="text-xl font-semibold">{data.session.title}</h1>
+      <div className="flex flex-wrap items-center gap-2">
+        {wide && (
+          <button
+            type="button"
+            aria-pressed={sound}
+            onClick={() => {
+              unlockSound();
+              setSound(!sound);
+            }}
+            className={cn(
+              'inline-flex min-h-11 items-center gap-2 rounded-lg border px-3 text-sm',
+              sound
+                ? 'border-primary bg-primary-soft text-primary-strong'
+                : 'border-border bg-surface',
+            )}
+          >
+            {sound ? (
+              <Bell aria-hidden="true" className="size-4" />
+            ) : (
+              <BellOff aria-hidden="true" className="size-4" />
+            )}
+            Âm báo đỏ
+          </button>
+        )}
+        <PushControl />
+      </div>
       {wide && (
         <p className="text-[13px] text-subtle">
           {data.session.classroomName} · Mở {timeOf(data.session.openAt)} · Hạn vào thi{' '}
@@ -446,9 +488,12 @@ function MonitorScreen({ id }: { id: string }) {
         />
         <BottomTab
           label="Âm báo"
-          icon={<Bell aria-hidden="true" />}
-          active={false}
-          onClick={() => undefined}
+          icon={sound ? <Bell aria-hidden="true" /> : <BellOff aria-hidden="true" />}
+          active={sound}
+          onClick={() => {
+            unlockSound();
+            setSound(!sound);
+          }}
         />
       </nav>
     </div>
@@ -843,5 +888,116 @@ function BottomTab({
       {icon}
       {label}
     </button>
+  );
+}
+
+const SOUND_KEY = 'g8:sound';
+
+/** "Âm báo đỏ": on unless the teacher turned it off on this device (US-37 criterion 4). */
+function useRememberedSound(): [boolean, (on: boolean) => void] {
+  const [on, setOn] = useState(() => {
+    try {
+      return window.localStorage.getItem(SOUND_KEY) !== 'off';
+    } catch {
+      return true;
+    }
+  });
+  const set = (next: boolean) => {
+    setOn(next);
+    try {
+      window.localStorage.setItem(SOUND_KEY, next ? 'on' : 'off');
+    } catch {
+      // Not remembered on this device; the choice still holds while the page is open.
+    }
+  };
+  return [on, set];
+}
+
+/** Web Push on this device (US-37 criteria 1 to 3). */
+function PushControl() {
+  const config = useQuery<PushConfig, ApiError>({
+    queryKey: ['push-config'],
+    queryFn: ({ signal }) => apiFetch<PushConfig>('/push/config', { signal }),
+    staleTime: Infinity,
+  });
+  const usable = config.data?.enabled === true && pushSupport() === 'supported';
+  // Whether this device really has a subscription (sent again to the server), not only
+  // whether the browser once allowed notifications.
+  const current = useQuery({
+    queryKey: ['push-current'],
+    queryFn: () => currentPush(),
+    enabled: usable,
+    retry: false,
+    staleTime: Infinity,
+  });
+  const [state, setState] = useState<'idle' | 'busy' | 'on' | 'off' | 'denied' | 'failed'>('idle');
+  if (!config.data) return null;
+  if (!config.data.enabled || !config.data.publicKey) {
+    return (
+      <p className="text-[13px] text-subtle">
+        Thông báo đẩy chưa được bật trên máy chủ; trang vẫn phát âm báo và hiện thông báo trong web.
+      </p>
+    );
+  }
+  const support = pushSupport();
+  if (support === 'iphone_needs_home_screen') {
+    return (
+      <p className="text-[13px] text-subtle">
+        Trên iPhone hoặc iPad, chọn Chia sẻ → Thêm vào màn hình chính, rồi mở trang từ biểu tượng đó
+        để bật thông báo đẩy.
+      </p>
+    );
+  }
+  if (support === 'unsupported') {
+    return <p className="text-[13px] text-subtle">Trình duyệt này không nhận thông báo đẩy.</p>;
+  }
+  const on = state === 'on' || (state !== 'off' && current.data === true);
+  const key = config.data.publicKey;
+  if (on) {
+    return (
+      <span className="flex flex-wrap items-center gap-2">
+        <span className="text-[13px] text-subtle">Đã bật thông báo đẩy trên thiết bị này.</span>
+        <Button
+          variant="outline"
+          className="min-h-11"
+          disabled={state === 'busy'}
+          onClick={() => {
+            setState('busy');
+            disablePush()
+              .then(() => setState('off'))
+              .catch(() => setState('failed'));
+          }}
+        >
+          Tắt thông báo đẩy
+        </Button>
+      </span>
+    );
+  }
+  return (
+    <span className="flex flex-wrap items-center gap-2">
+      <Button
+        variant="outline"
+        className="min-h-11"
+        disabled={state === 'busy'}
+        onClick={() => {
+          setState('busy');
+          enablePush(key)
+            .then((granted) => setState(granted ? 'on' : 'denied'))
+            .catch(() => setState('failed'));
+        }}
+      >
+        Bật thông báo đẩy
+      </Button>
+      {state === 'denied' && (
+        <span className="text-[13px] text-subtle">
+          Trình duyệt chưa cho phép thông báo; hãy bật lại trong cài đặt của trang.
+        </span>
+      )}
+      {state === 'failed' && (
+        <span role="alert" className="text-[13px] text-danger-foreground">
+          Chưa đổi được thông báo đẩy. Hãy thử lại.
+        </span>
+      )}
+    </span>
   );
 }

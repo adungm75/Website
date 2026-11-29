@@ -5,6 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeRealtime, setRealtimeFactory } from '@/lib/realtime';
 import { apiError, makeMe, mockApi } from '@/test/api-mock';
 import { renderApp } from '@/test/render';
+import { beep } from '@/lib/beep';
+
+vi.mock('@/lib/beep', () => ({ beep: vi.fn(), unlockSound: vi.fn() }));
 
 let socket: FakeRealtime;
 beforeEach(() => {
@@ -111,6 +114,7 @@ function open(snapshot: MonitorSnapshot | Response = SNAPSHOT) {
   const api = mockApi({
     'GET /api/me': TEACHER,
     'GET /api/sessions/ca1/monitor': snapshot,
+    'GET /api/push/config': { enabled: false, publicKey: null },
     'GET /api/monitor/attempts/a2/violations': {
       violations: [
         {
@@ -411,5 +415,118 @@ describe('G8 keeps working through trouble', () => {
       expect(api.callsTo('GET /api/sessions/ca1/monitor').length).toBeGreaterThan(before),
     );
     expect(socket.sent.filter((message) => message.event === 'monitor:join')).toHaveLength(2);
+  });
+});
+
+describe('G8 · sound and push (US-37)', () => {
+  const redEvent = {
+    sessionId: 'ca1',
+    kind: 'violation',
+    attemptId: 'a1',
+    learnerId: 'l1',
+    at: '2026-12-01T03:21:00.000Z',
+    type: '04',
+    level: 3,
+    count: 3,
+    reason: 'Chuyển sang tab khác',
+  };
+
+  it('beeps on a red alert while "Âm báo đỏ" is on, which is remembered (criterion 4)', async () => {
+    vi.mocked(beep).mockClear();
+    open();
+    const click = userEvent.setup();
+    const toggle = await screen.findByRole('button', { name: 'Âm báo đỏ' });
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    act(() => socket.deliver('monitor:event', redEvent));
+    expect(beep).toHaveBeenCalledTimes(1);
+    act(() =>
+      socket.deliver('monitor:event', {
+        ...redEvent,
+        level: 1,
+        count: 1,
+        at: '2026-12-01T03:22:00.000Z',
+      }),
+    );
+    expect(beep).toHaveBeenCalledTimes(1);
+
+    await click.click(toggle);
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    act(() => socket.deliver('monitor:event', { ...redEvent, at: '2026-12-01T03:23:00.000Z' }));
+    expect(beep).toHaveBeenCalledTimes(1);
+    expect(window.localStorage.getItem('g8:sound')).toBe('off');
+  });
+
+  it('says push is off when the server has no VAPID keys, sound and in-web notices remain (criterion 2)', async () => {
+    open();
+    expect(await screen.findByText(/Thông báo đẩy chưa được bật trên máy chủ/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Bật thông báo đẩy' })).toBeNull();
+  });
+
+  it('tells an iPhone to add the site to the home screen first (criterion 3)', async () => {
+    vi.stubGlobal('navigator', {
+      ...window.navigator,
+      userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15',
+      standalone: false,
+    });
+    const api = open();
+    api.reply('GET /api/push/config', { enabled: true, publicKey: 'BKey' });
+    expect(await screen.findByText(/Thêm vào màn hình chính/)).toBeInTheDocument();
+  });
+
+  it('remembers "Âm báo đỏ" off after a reload', async () => {
+    window.localStorage.setItem('g8:sound', 'off');
+    open();
+    expect(await screen.findByRole('button', { name: 'Âm báo đỏ' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+  });
+
+  it('offers to turn push on when permission exists but this device has no subscription', async () => {
+    const getSubscription = vi.fn(async () => null);
+    vi.stubGlobal(
+      'Notification',
+      Object.assign(function Notification() {}, { permission: 'granted' }),
+    );
+    vi.stubGlobal('PushManager', function PushManager() {});
+    Object.defineProperty(window.navigator, 'serviceWorker', {
+      configurable: true,
+      value: { getRegistration: async () => ({ pushManager: { getSubscription } }) },
+    });
+    const api = open();
+    api.reply('GET /api/push/config', { enabled: true, publicKey: 'BKey' });
+    expect(await screen.findByRole('button', { name: 'Bật thông báo đẩy' })).toBeInTheDocument();
+    expect(getSubscription).toHaveBeenCalled();
+    expect(screen.queryByText(/Đã bật thông báo đẩy/)).toBeNull();
+  });
+
+  it('sends an existing subscription again and offers to turn push off', async () => {
+    const subscription = {
+      endpoint: 'https://fcm.googleapis.com/fcm/send/abc',
+      toJSON: () => ({
+        endpoint: 'https://fcm.googleapis.com/fcm/send/abc',
+        keys: { p256dh: 'k', auth: 'a' },
+      }),
+    };
+    vi.stubGlobal(
+      'Notification',
+      Object.assign(function Notification() {}, { permission: 'granted' }),
+    );
+    vi.stubGlobal('PushManager', function PushManager() {});
+    Object.defineProperty(window.navigator, 'serviceWorker', {
+      configurable: true,
+      value: {
+        getRegistration: async () => ({
+          pushManager: { getSubscription: async () => subscription },
+        }),
+      },
+    });
+    const api = open();
+    api.reply('GET /api/push/config', { enabled: true, publicKey: 'BKey' });
+    api.reply('POST /api/push/subscriptions', new Response(null, { status: 204 }));
+    expect(await screen.findByRole('button', { name: 'Tắt thông báo đẩy' })).toBeInTheDocument();
+    expect(api.callsTo('POST /api/push/subscriptions')[0]!.body).toMatchObject({
+      endpoint: 'https://fcm.googleapis.com/fcm/send/abc',
+    });
   });
 });

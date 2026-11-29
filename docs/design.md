@@ -541,6 +541,42 @@ classDiagram
   MonitorService --> ClassesService : thành viên lớp
   MonitorService --> AttemptsService : ofSession, byId
   MonitorService --> ProctoringRepository
+  class RedAlerts {
+    <<interface>>
+    +raise(attempt, alert)
+  }
+  class TeacherAlerts
+  RedAlerts <|.. TeacherAlerts
+  ProctoringService --> RedAlerts : mức 3, mức 4
+  TeacherAlerts --> NotificationsService : thông báo trong web
+  TeacherAlerts --> PushService : thông báo đẩy
+  TeacherAlerts --> ClassesService : người dạy của lớp
+  class PushSender {
+    <<interface>>
+    +enabled boolean
+    +publicKey string
+    +send(subscription, payload)
+  }
+  class WebPushSender
+  class DisabledPushSender
+  PushSender <|.. WebPushSender
+  PushSender <|.. DisabledPushSender
+  class PushRepository {
+    <<interface>>
+    +save(userId, subscription, device)
+    +remove(userId, endpoint)
+    +listFor(userIds)
+  }
+  class PrismaPushRepository
+  PushRepository <|.. PrismaPushRepository
+  class PushService {
+    +config()
+    +subscribe(actor, input, device)
+    +unsubscribe(actor, endpoint)
+    +sendTo(userIds, message)
+  }
+  PushService --> PushSender
+  PushService --> PushRepository
   ProctoringService --> EventBudget : giới hạn tần suất
   ProctoringService --> ViolationStateMachine : gộp 3 giây, mức 1 đến 4
   ProctoringService --> Realtime : attempt:violation, attempt:updated
@@ -995,7 +1031,8 @@ Tiền tố `/api`. Phản hồi lỗi thống nhất `{ error: { code, message,
 | Người học | `GET /api/me/schedule?termId=` (H1), `GET /api/sessions/:id/prepare` (H3), `POST /api/consents`, `POST /api/consents/parent-request`, `GET/POST /api/public/consent/:token` (trang phụ huynh), `DELETE /api/consents/:id` (rút) |
 | Làm bài | `POST /api/sessions/:id/start` → `BAI_THI`, `GET /api/attempts/:id` (đề đã xáo, không đáp án, trả lời đã lưu, giờ máy chủ, hạn nộp, số vi phạm), `PUT /api/attempts/:id/answers` (gói nhiều câu), `POST /api/attempts/:id/submit`, `GET /api/attempts/:id/result` (theo chế độ xem lại), `GET /api/me/results` (H5) |
 | Giám sát | `GET /api/attempts/:id/violations` (người học xem vi phạm được tính của mình), `GET /api/monitor/attempts/:id/violations` (người dạy xem cả nhật ký), `POST /api/attempts/:id/violations/:vid/evidence` (ảnh), `GET /api/evidence/:vid` (URL có chữ ký, cho người dạy của lớp và chính người học), `POST /api/violations/:id/dismiss`, `POST /api/attempts/:id/reopen`, `POST /api/attempts/:id/extra-time` |
-| Thông báo | `GET /api/notifications`, `POST /api/notifications/read`, `POST /api/push/subscribe`, `DELETE /api/push/subscribe` |
+| Thông báo đẩy | `GET /api/push/config` (`{ enabled, publicKey }`; tắt khi thiếu khóa VAPID), `POST /api/push/subscriptions` (đăng ký của trình duyệt), `DELETE /api/push/subscriptions` `{ endpoint }`; chỉ người dạy và quản trị viên (US-37) |
+| Thông báo | `GET /api/notifications`, `POST /api/notifications/read` |
 | Hệ thống | `GET /api/health`, `GET /api/time` (giờ máy chủ) |
 
 Endpoint thêm ở Bản 1 (ngoài danh sách tối thiểu):

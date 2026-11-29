@@ -108,6 +108,19 @@ export class ClassesService {
     }));
   }
 
+  /** For red alerts (US-37): the class's teacher, and the learner's name while a member. */
+  async alertTargets(
+    classroomId: string,
+    learnerId: string,
+  ): Promise<{ teacherId: string; learnerName: string | null }> {
+    const row = await this.repository.findById(classroomId);
+    if (!row) throw new AppError(404, 'NOT_FOUND', 'Không tìm thấy lớp này.');
+    return {
+      teacherId: row.teacherId,
+      learnerName: await this.repository.memberName(classroomId, learnerId),
+    };
+  }
+
   async getClass(actor: Actor, id: string): Promise<ClassDetail> {
     const row = await this.ownedClass(actor, id);
     const members = await this.repository.listMembers(id);

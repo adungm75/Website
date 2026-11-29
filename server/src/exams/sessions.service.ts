@@ -35,6 +35,7 @@ export interface LearnerSessionAccess {
   id: string;
   title: string;
   examId: string;
+  classroomId: string;
   classroomName: string;
   subjectName: string;
   openAt: Date;
@@ -192,6 +193,7 @@ export class SessionsService {
       id: row.id,
       title: row.title,
       examId: row.examId,
+      classroomId: row.classroomId,
       classroomName: row.classroom.name,
       subjectName: row.classroom.subject.name,
       openAt: row.openAt,
