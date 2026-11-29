@@ -10,9 +10,13 @@ type Watched = Pick<AttemptView, 'id' | 'device' | 'proctoring'>;
  * when the session proctors, every browser event sent to the server as it happens. The device's
  * time goes with each event only for the record; the server dates it by its own clock.
  */
-export function useProctoring(attempt: Watched, active: boolean): void {
+export function useProctoring(attempt: Watched, active: boolean, onReport?: () => void): void {
   const { id, device } = attempt;
   const watching = active && attempt.proctoring.enabled;
+  const reported = useRef(onReport);
+  useEffect(() => {
+    reported.current = onReport;
+  });
 
   useEffect(() => {
     if (!active) return;
@@ -25,14 +29,15 @@ export function useProctoring(attempt: Watched, active: boolean): void {
 
   useEffect(() => {
     if (!watching) return;
-    const collector = new BrowserEventCollector(window, document, device, (type, details) =>
+    const collector = new BrowserEventCollector(window, document, device, (type, details) => {
       realtime().emit('proctor:event', {
         attemptId: id,
         type,
         at: new Date().toISOString(),
         ...(details ? { details } : {}),
-      }),
-    );
+      });
+      reported.current?.();
+    });
     collector.start();
     return () => collector.stop();
   }, [id, device, watching]);

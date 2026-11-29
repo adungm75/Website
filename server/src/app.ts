@@ -8,6 +8,7 @@ import { createAttemptsRouter } from './attempts/attempts.routes';
 import { createExamsRouter } from './exams/exams.routes';
 import { createSessionsRouter } from './exams/sessions.routes';
 import { createNotificationsRouter } from './notifications/notifications.routes';
+import { createProctoringRouter } from './proctoring/proctoring.routes';
 import { createQuestionsRouter } from './questions/questions.routes';
 import { createErrorHandler, notFoundHandler } from './common/error-middleware';
 import type { Container } from './container';
@@ -56,6 +57,12 @@ export function createApp(container: Container): Express {
     createAttemptsRouter({
       service: container.attempts,
       results: container.results,
+      authz: container.authz,
+    }),
+  );
+  api.use(
+    createProctoringRouter({
+      service: container.proctoring,
       authz: container.authz,
     }),
   );

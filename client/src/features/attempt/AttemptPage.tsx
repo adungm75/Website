@@ -1,4 +1,13 @@
-import type { AttemptView, LearnerAnswer, SubmitResult } from '@app/shared';
+import {
+  attemptUpdatedSchema,
+  violationNoticeSchema,
+  type AttemptResult,
+  type AttemptView,
+  type AttemptViolations,
+  type LearnerAnswer,
+  type SubmitResult,
+  type ViolationNotice,
+} from '@app/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Info,
@@ -8,7 +17,6 @@ import {
   Flag,
   LayoutGrid,
   Moon,
-  ShieldAlert,
   Sun,
   WifiOff,
 } from 'lucide-react';
@@ -21,12 +29,14 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/
 import { ApiError, apiFetch } from '@/lib/api';
 import { formatSchoolTime } from '@/lib/school-time';
 import { anchored, serverNowOf, useServerNow, type ServerAnchor } from '@/lib/server-clock';
+import { useRealtimeEvent } from '@/lib/realtime';
 import { usePageTitle } from '@/lib/use-page-title';
 import { QuestionView } from '../questions/QuestionView';
 import { KIND_LABELS, kindOf } from '../questions/editor-model';
 import { AnswerOutbox } from './answer-outbox';
 import { useAutosave, type SaveState } from './use-autosave';
 import { useFullscreen, useProctoring } from './use-proctoring';
+import { StoppedPage, ViolationDialog, ViolationToast, WarningChip } from './ViolationAlerts';
 import {
   cellState,
   formatRemaining,
@@ -132,15 +142,6 @@ function Timer({
   );
 }
 
-function WarningChip({ count }: { count: number }) {
-  return (
-    <span className="inline-flex items-center gap-1 rounded-full border border-chip-border bg-chip px-2 py-1 text-xs font-medium text-chip-foreground">
-      <ShieldAlert aria-hidden="true" className="size-4" />
-      Cảnh báo {count}/3
-    </span>
-  );
-}
-
 function Palette({
   questions,
   answers,
@@ -217,8 +218,30 @@ function ExamScreen({ attempt }: { attempt: AttemptView & ServerAnchor }) {
   const [confirming, setConfirming] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [phase, setPhase] = useState<'working' | 'time_up_sending' | 'time_up_done'>('working');
-  useProctoring(attempt, phase === 'working');
-  const fullscreen = useFullscreen(attempt, phase === 'working');
+  // Violations (US-33): counted by the server alone, shown here as they come.
+  const [violationCount, setViolationCount] = useState(attempt.violationCount);
+  const [toast, setToast] = useState<ViolationNotice | null>(null);
+  const [alertNotice, setAlertNotice] = useState<ViolationNotice | null>(null);
+  const [stopped, setStopped] = useState<{ at: string | null } | null>(null);
+  useRealtimeEvent('attempt:violation', (payload) => {
+    const parsed = violationNoticeSchema.safeParse(payload);
+    if (!parsed.success || parsed.data.attemptId !== attempt.id) return;
+    const notice = parsed.data;
+    setViolationCount(notice.count);
+    if (notice.level === 1) setToast(notice);
+    else if (notice.level < 4) setAlertNotice(notice);
+    else setStopped({ at: notice.at });
+  });
+  useRealtimeEvent('attempt:updated', (payload) => {
+    const parsed = attemptUpdatedSchema.safeParse(payload);
+    if (!parsed.success || parsed.data.attemptId !== attempt.id) return;
+    setViolationCount(parsed.data.count);
+    if (parsed.data.status === 'bi_dung') setStopped((before) => before ?? { at: null });
+  });
+  const working = phase === 'working' && !stopped;
+  // Each reported event sends the answers at once: if it is the 4th violation, they are in.
+  useProctoring(attempt, working, () => void save.flush());
+  const fullscreen = useFullscreen(attempt, working);
   const done = async (method: 'nguoi_hoc' | 'het_gio') => {
     outbox.clear();
     await queryClient.invalidateQueries({ queryKey: ['schedule'] });
@@ -318,6 +341,8 @@ function ExamScreen({ attempt }: { attempt: AttemptView & ServerAnchor }) {
   // is read through a ref so the listener is added once.
   const onKey = (event: KeyboardEvent) => {
     const target = event.target as HTMLElement;
+    // A violation dialog holds the exam until the learner says they understood (section 10.7).
+    if (alertNotice) return;
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (
       ['INPUT', 'SELECT', 'TEXTAREA'].includes(target.tagName) &&
@@ -423,6 +448,19 @@ function ExamScreen({ attempt }: { attempt: AttemptView & ServerAnchor }) {
     </Button>
   );
 
+  if (stopped) {
+    return (
+      <StoppedScreen
+        attempt={attempt}
+        stoppedAt={stopped.at}
+        onShown={() => {
+          outbox.clear();
+          void queryClient.invalidateQueries({ queryKey: ['schedule'] });
+        }}
+      />
+    );
+  }
+
   if (phase === 'time_up_sending') {
     return (
       <div className="mx-auto flex max-w-xl flex-col items-start gap-4 p-6">
@@ -474,7 +512,7 @@ function ExamScreen({ attempt }: { attempt: AttemptView & ServerAnchor }) {
             <SaveStatus save={save.state} pending={outbox.pendingCount > 0} compact />
             <div className="ml-auto flex items-center gap-1">
               {themeButton}
-              <WarningChip count={attempt.violationCount} />
+              <WarningChip count={violationCount} />
             </div>
           </div>
           <div
@@ -555,6 +593,8 @@ function ExamScreen({ attempt }: { attempt: AttemptView & ServerAnchor }) {
           </SheetContent>
         </Sheet>
         <Notice text={notice} onDone={() => setNotice(null)} />
+        <ViolationToast notice={toast} onDone={() => setToast(null)} />
+        <ViolationDialog notice={alertNotice} onClose={() => setAlertNotice(null)} />
         <SubmitDialogs
           confirming={confirming}
           setConfirming={setConfirming}
@@ -588,7 +628,7 @@ function ExamScreen({ attempt }: { attempt: AttemptView & ServerAnchor }) {
             </p>
           </div>
           <SaveStatus save={save.state} pending={outbox.pendingCount > 0} />
-          <WarningChip count={attempt.violationCount} />
+          <WarningChip count={violationCount} />
           {themeButton}
           <Timer
             deadlineAt={attempt.deadlineAt}
@@ -628,6 +668,8 @@ function ExamScreen({ attempt }: { attempt: AttemptView & ServerAnchor }) {
         </aside>
       </div>
       <Notice text={notice} onDone={() => setNotice(null)} />
+      <ViolationToast notice={toast} onDone={() => setToast(null)} />
+      <ViolationDialog notice={alertNotice} onClose={() => setAlertNotice(null)} />
       <SubmitDialogs
         confirming={confirming}
         setConfirming={setConfirming}
@@ -796,6 +838,63 @@ function SubmitDialogs({
   );
 }
 
+/** The stopped page with what the server kept: every counted violation and the score. */
+function StoppedScreen({
+  attempt,
+  stoppedAt,
+  onShown,
+}: {
+  attempt: AttemptView;
+  stoppedAt: string | null;
+  onShown: () => void;
+}) {
+  const shown = useRef(onShown);
+  useEffect(() => {
+    shown.current();
+  }, []);
+  // What the server graded, not what the device still held when it stopped.
+  const graded = useQuery<AttemptView, ApiError>({
+    queryKey: ['attempt-stopped', attempt.id],
+    queryFn: ({ signal }) => apiFetch<AttemptView>(`/attempts/${attempt.id}`, { signal }),
+  });
+  const answered = (graded.data ?? attempt).answers.filter((answer) =>
+    isAnswered(answer.response as LearnerAnswer),
+  ).length;
+  const violations = useQuery<AttemptViolations, ApiError>({
+    queryKey: ['attempt-violations', attempt.id],
+    queryFn: ({ signal }) =>
+      apiFetch<AttemptViolations>(`/attempts/${attempt.id}/violations`, { signal }),
+  });
+  const result = useQuery<Pick<AttemptResult, 'score' | 'maxScore' | 'level'>, ApiError>({
+    queryKey: ['result', attempt.id],
+    queryFn: ({ signal }) => apiFetch(`/attempts/${attempt.id}/result`, { signal }),
+    retry: false,
+  });
+  const rows = violations.data?.violations ?? null;
+  const last = rows?.find((row) => row.level === 4);
+  const score =
+    result.data && result.data.score !== null && result.data.maxScore !== null
+      ? { score: result.data.score, maxScore: result.data.maxScore }
+      : null;
+  return (
+    <StoppedPage
+      title={attempt.title}
+      stoppedAt={stoppedAt ?? last?.at ?? null}
+      submittedAt={attempt.submittedAt ?? stoppedAt ?? last?.at ?? null}
+      answered={answered}
+      total={attempt.questions.length}
+      score={score}
+      scoreHidden={result.data?.level === 'khong' && result.data.score === null ? 'never' : 'later'}
+      violations={rows}
+      violationsError={
+        violations.isError
+          ? { message: violations.error.message, retry: () => void violations.refetch() }
+          : null
+      }
+    />
+  );
+}
+
 /** H4 `/lam-bai/:attemptId`. */
 export function AttemptPage() {
   const id = String(useParams().attemptId);
@@ -816,6 +915,15 @@ export function AttemptPage() {
         <h1 className="text-xl font-semibold">Làm bài</h1>
         {attempt.isError ? <LoadError what="bài làm" query={attempt} /> : <ListSkeleton />}
       </div>
+    );
+  }
+  if (attempt.data.status === 'bi_dung') {
+    return (
+      <StoppedScreen
+        attempt={attempt.data}
+        stoppedAt={null}
+        onShown={() => new AnswerOutbox(attempt.data.id).clear()}
+      />
     );
   }
   if (attempt.data.status !== 'dang_lam') {
