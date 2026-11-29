@@ -4,7 +4,7 @@ import { Octagon, ShieldAlert, TriangleAlert } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
-import { formatSchoolTime } from '@/lib/school-time';
+import { formatSchoolClock } from '@/lib/school-time';
 import { lower } from '@/lib/terms';
 import { useTerms } from '@/lib/school-config';
 import { cn } from '@/lib/utils';
@@ -32,7 +32,7 @@ const LEVEL_LABELS: Record<number, string> = {
   4: 'Dừng bài',
 };
 
-const timeOf = (at: string) => formatSchoolTime(at).split(' · ')[0];
+const timeOf = formatSchoolClock;
 
 /** The "Cảnh báo x/3" chip of the top bar, coloured by the current count (section 10.7). */
 export function WarningChip({ count }: { count: number }) {

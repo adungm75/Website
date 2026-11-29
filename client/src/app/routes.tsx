@@ -19,6 +19,7 @@ import { QuestionsPage } from '@/features/questions/QuestionsPage';
 import { ResultPage, ResultsPage } from '@/features/results/ResultPages';
 import { SchedulePage } from '@/features/schedule/SchedulePage';
 import { EditSessionPage, NewSessionPage } from '@/features/sessions/SessionFormPage';
+import { MonitorPage } from '@/features/monitor/MonitorPage';
 import { SessionsPage } from '@/features/sessions/SessionsPage';
 import { GuestOnly, RequireAuth, RoleShell } from './guards';
 import { ExamLayout } from './layouts/ExamLayout';
@@ -59,6 +60,7 @@ const PAGES: Record<string, ReactElement> = {
   '/gv/ca-thi': <SessionsPage />,
   '/gv/ca-thi/moi': <NewSessionPage />,
   '/gv/ca-thi/:id/sua': <EditSessionPage />,
+  '/gv/ca-thi/:id/giam-sat': <MonitorPage />,
 };
 
 function screenRoutes(area: ScreenArea): RouteObject[] {

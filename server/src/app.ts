@@ -63,6 +63,8 @@ export function createApp(container: Container): Express {
   api.use(
     createProctoringRouter({
       service: container.proctoring,
+      monitor: container.monitor,
+      actions: container.teacherActions,
       authz: container.authz,
     }),
   );

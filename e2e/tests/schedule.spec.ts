@@ -141,6 +141,9 @@ test.describe('Bản 3: lịch thi của người học', () => {
           openAt: new Date(now - 60_000).toISOString(),
           closeAt: new Date(now + 3_600_000).toISOString(),
           durationMinutes: 30,
+          // A reload leaves the page, which a proctored session counts (05, ADR 0011): this
+          // scenario is about the attempt surviving the reload, so it is not proctored.
+          config: { proctoring: { enabled: false } },
         },
       }),
     );

@@ -452,6 +452,7 @@ classDiagram
   class Realtime {
     <<interface>>
     +toUser(userId, event, payload)
+    +toSession(examSessionId, event, payload)
     +endSession(sessionId)
   }
   class SocketRelay {
@@ -517,6 +518,29 @@ classDiagram
     +run(key, task)
   }
   ProctoringService --> AttemptQueue : một transaction mỗi bài
+  class AttemptObserver {
+    <<interface>>
+    +started(attempt, at)
+    +submitted(attempt, at)
+  }
+  class MonitorFeed {
+    +signalLost(attempt, at)
+    +violation(attempt, at, detail)
+    +updated(attempt, at)
+  }
+  AttemptObserver <|.. MonitorFeed
+  AttemptsService --> AttemptObserver : sau khi vào thi, nộp bài
+  ProctoringService --> MonitorFeed : vi phạm, mất tín hiệu
+  MonitorFeed --> Realtime : monitor:event
+  class MonitorService {
+    +snapshot(actor, sessionId)
+    +violationsOf(actor, attemptId)
+    +canWatch(actor, sessionId) boolean
+  }
+  MonitorService --> SessionsService : quyền xem ca
+  MonitorService --> ClassesService : thành viên lớp
+  MonitorService --> AttemptsService : ofSession, byId
+  MonitorService --> ProctoringRepository
   ProctoringService --> EventBudget : giới hạn tần suất
   ProctoringService --> ViolationStateMachine : gộp 3 giây, mức 1 đến 4
   ProctoringService --> Realtime : attempt:violation, attempt:updated
@@ -970,7 +994,7 @@ Tiền tố `/api`. Phản hồi lỗi thống nhất `{ error: { code, message,
 | Ca thi | `GET/POST /api/sessions` (nhiều lớp → nhiều ca), `GET/PATCH /api/sessions/:id`, `POST /api/sessions/:id/cancel`, `GET /api/sessions/:id/monitor` (ảnh chụp trạng thái cho trang giám sát), `GET /api/sessions/:id/results`, `GET /api/sessions/:id/results.xlsx`, `GET /api/sessions/:id/stats` |
 | Người học | `GET /api/me/schedule?termId=` (H1), `GET /api/sessions/:id/prepare` (H3), `POST /api/consents`, `POST /api/consents/parent-request`, `GET/POST /api/public/consent/:token` (trang phụ huynh), `DELETE /api/consents/:id` (rút) |
 | Làm bài | `POST /api/sessions/:id/start` → `BAI_THI`, `GET /api/attempts/:id` (đề đã xáo, không đáp án, trả lời đã lưu, giờ máy chủ, hạn nộp, số vi phạm), `PUT /api/attempts/:id/answers` (gói nhiều câu), `POST /api/attempts/:id/submit`, `GET /api/attempts/:id/result` (theo chế độ xem lại), `GET /api/me/results` (H5) |
-| Giám sát | `POST /api/attempts/:id/violations/:vid/evidence` (ảnh), `GET /api/evidence/:vid` (URL có chữ ký, cho người dạy của lớp và chính người học), `POST /api/violations/:id/dismiss`, `POST /api/attempts/:id/reopen`, `POST /api/attempts/:id/extra-time` |
+| Giám sát | `GET /api/attempts/:id/violations` (người học xem vi phạm được tính của mình), `GET /api/monitor/attempts/:id/violations` (người dạy xem cả nhật ký), `POST /api/attempts/:id/violations/:vid/evidence` (ảnh), `GET /api/evidence/:vid` (URL có chữ ký, cho người dạy của lớp và chính người học), `POST /api/violations/:id/dismiss`, `POST /api/attempts/:id/reopen`, `POST /api/attempts/:id/extra-time` |
 | Thông báo | `GET /api/notifications`, `POST /api/notifications/read`, `POST /api/push/subscribe`, `DELETE /api/push/subscribe` |
 | Hệ thống | `GET /api/health`, `GET /api/time` (giờ máy chủ) |
 
@@ -1032,9 +1056,8 @@ Xác thực bằng phiên đăng nhập khi bắt tay.
 | `attempt:heartbeat` | người học → máy chủ | `{ attemptId }` mỗi 10 giây (Bản 5 thêm `cameraOn`, `faces`); máy chủ lưu `lan_tin_hieu_cuoi`, quá 30 giây không có thì vòng nền đặt `mat_tin_hieu_luc` |
 | `attempt:violation` | máy chủ → người học | `{ violationId, type, level, count, counted, reason, at, evidenceUrl? }` |
 | `attempt:updated` | máy chủ → người học | `{ status, count, deadline }` (sau gỡ vi phạm, mở lại, cộng phút, bị dừng) |
-| `monitor:join` | người dạy → máy chủ | `{ sessionId }` (vào phòng `session:<id>`, kiểm tra quyền) |
-| `monitor:snapshot` | máy chủ → người dạy | danh sách người học với trạng thái, số câu đã làm, mức cảnh báo, thiết bị, camera |
-| `monitor:event` | máy chủ → người dạy | sự kiện mới (vi phạm, nộp bài, vào thi, mất kết nối) |
+| `monitor:join` | người dạy → máy chủ | `{ sessionId }` (vào phòng `session:<id>` sau khi kiểm tra quyền; trả `{ ok }`; trang vào lại phòng sau mỗi lần kết nối lại). `monitor:leave` khi rời trang |
+| `monitor:event` | máy chủ → người dạy | `{ sessionId, kind, attemptId, learnerId, at, type?, level?, count?, reason? }`, `kind` là `violation`, `stopped`, `started`, `submitted`, `signal_lost`, `updated`. Chỉ có mã; tên lấy từ ảnh chụp trạng thái `GET /api/sessions/:id/monitor`, trang tải lại ảnh chụp sau mỗi sự kiện và 15 giây một lần |
 | `notification:new` | máy chủ → người dùng | thông báo trong web |
 
 Độ trễ từ lúc phát hiện tới lúc hiện ở trang người dạy phải **dưới 2 giây**; ghi thời điểm phát hiện và hiển thị theo giờ máy chủ để đo.

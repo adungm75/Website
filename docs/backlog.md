@@ -89,9 +89,9 @@ Demo: ca thi tự hiện ra đúng giờ; làm hết một đề trên điện t
 | US-31 | Thu sự kiện trình duyệt 04–10, tín hiệu định kỳ, toàn màn hình | 5 | ☑ |
 | US-32 | Máy trạng thái vi phạm 4 bước, gộp 3 giây, loại được tính | 5 | ☑ |
 | US-33 | Bốn mức vi phạm trên giao diện người học | 5 | ☑ |
-| US-34 | Giám sát trực tiếp trên máy tính (G8) | 8 | ☐ |
-| US-35 | Giám sát trên điện thoại | 3 | ☐ |
-| US-36 | Gỡ vi phạm, mở lại bài, cộng thêm phút, nhật ký | 3 | ☐ |
+| US-34 | Giám sát trực tiếp trên máy tính (G8) | 8 | ☑ |
+| US-35 | Giám sát trên điện thoại | 3 | ☑ |
+| US-36 | Gỡ vi phạm, mở lại bài, cộng thêm phút, nhật ký | 3 | ☑ |
 | US-37 | Âm báo và thông báo đẩy (Web Push) | 3 | ☐ |
 
 Demo: lần 3 báo đỏ, lần 4 tự nộp; người dạy thấy ngay trên máy tính và điện thoại, nhận thông báo đẩy.

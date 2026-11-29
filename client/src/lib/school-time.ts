@@ -64,3 +64,9 @@ export function formatSchoolTime(iso: string | Date, timeZone = SCHOOL_TIMEZONE)
   const wall = wallParts(new Date(iso), timeZone);
   return `${pad(wall.hour)}:${pad(wall.minute)} · ${pad(wall.day)}/${pad(wall.month)}/${wall.year}`;
 }
+
+/** `hh:mm` in the school's timezone. */
+export function formatSchoolClock(iso: string, timeZone = SCHOOL_TIMEZONE): string {
+  const { hour, minute } = wallParts(new Date(iso), timeZone);
+  return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+}

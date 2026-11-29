@@ -16,6 +16,7 @@ import type { Clock } from '../common/clock';
 import type { Realtime } from '../realtime/relay';
 import { AttemptQueue } from './attempt-queue';
 import type { EventBudget } from './event-budget';
+import type { MonitorNotifier } from './monitor-feed';
 import type { ProctoringRepository, RawEvent } from './proctoring.repository';
 import type { ViolationDecision, ViolationStateMachine } from './violation-state-machine';
 
@@ -49,6 +50,7 @@ export class ProctoringService {
     private readonly machine: ViolationStateMachine,
     private readonly queue: AttemptQueue,
     private readonly realtime: Realtime,
+    private readonly feed: MonitorNotifier,
     private readonly clock: Clock,
   ) {}
 
@@ -69,7 +71,7 @@ export class ProctoringService {
     );
     if (outcome === AttemptQueue.DROPPED || !outcome) return false;
     try {
-      this.announce(attempt.learnerId, attempt.id, event, outcome);
+      this.announce(attempt, event, outcome);
     } catch {
       // Best effort: the violation is stored, and the page reads it again over HTTP.
     }
@@ -155,13 +157,13 @@ export class ProctoringService {
 
   /** After the commit: the learner sees each counted violation at once (US-33). */
   private announce(
-    learnerId: string,
-    attemptId: string,
+    attempt: { id: string; examSessionId: string; learnerId: string },
     event: ProctorEvent,
     outcome: { violationId: string; decision: ViolationDecision; at: Date },
   ): void {
     const { decision } = outcome;
     if (!decision.newlyCounted) return;
+    const { id: attemptId, learnerId } = attempt;
     const notice: ViolationNotice = {
       attemptId,
       violationId: outcome.violationId,
@@ -172,6 +174,13 @@ export class ProctoringService {
       at: outcome.at.toISOString(),
     };
     this.realtime.toUser(learnerId, 'attempt:violation', notice);
+    // And the teachers watching G8 (US-34).
+    this.feed.violation(attempt, outcome.at, {
+      type: event.type,
+      level: notice.level,
+      count: notice.count,
+      reason: notice.reason,
+    });
     if (decision.stop) {
       const updated: AttemptUpdated = { attemptId, status: 'bi_dung', count: decision.count };
       this.realtime.toUser(learnerId, 'attempt:updated', updated);
@@ -183,6 +192,9 @@ export class ProctoringService {
    * marked once. @returns how many were marked now.
    */
   async detectLostSignals(): Promise<number> {
-    return (await this.attempts.markSignalLost()).length;
+    const marked = await this.attempts.markSignalLost();
+    const at = this.clock.now();
+    for (const attempt of marked) this.feed.signalLost(attempt, at);
+    return marked.length;
   }
 }

@@ -220,6 +220,8 @@ function ExamScreen({ attempt }: { attempt: AttemptView & ServerAnchor }) {
   const [phase, setPhase] = useState<'working' | 'time_up_sending' | 'time_up_done'>('working');
   // Violations (US-33): counted by the server alone, shown here as they come.
   const [violationCount, setViolationCount] = useState(attempt.violationCount);
+  // Extra minutes from the teacher (US-36) move the deadline while the page is open.
+  const [deadlineAt, setDeadlineAt] = useState(attempt.deadlineAt);
   const [toast, setToast] = useState<ViolationNotice | null>(null);
   const [alertNotice, setAlertNotice] = useState<ViolationNotice | null>(null);
   const [stopped, setStopped] = useState<{ at: string | null } | null>(null);
@@ -237,6 +239,11 @@ function ExamScreen({ attempt }: { attempt: AttemptView & ServerAnchor }) {
     if (!parsed.success || parsed.data.attemptId !== attempt.id) return;
     setViolationCount(parsed.data.count);
     if (parsed.data.status === 'bi_dung') setStopped((before) => before ?? { at: null });
+    if (parsed.data.status === 'dang_lam') {
+      // Reopened by the teacher while the stopped page was shown: back to the exam (US-36).
+      setStopped(null);
+      if (parsed.data.deadlineAt) setDeadlineAt(parsed.data.deadlineAt);
+    }
   });
   const working = phase === 'working' && !stopped;
   // Each reported event sends the answers at once: if it is the 4th violation, they are in.
@@ -503,7 +510,7 @@ function ExamScreen({ attempt }: { attempt: AttemptView & ServerAnchor }) {
           <h1 className="sr-only">{attempt.title}</h1>
           <div className="flex items-center gap-2 px-3 py-2">
             <Timer
-              deadlineAt={attempt.deadlineAt}
+              deadlineAt={deadlineAt}
               anchor={attempt}
               compact
               onFiveMinutes={() => setNotice('Còn 5 phút')}
@@ -631,7 +638,7 @@ function ExamScreen({ attempt }: { attempt: AttemptView & ServerAnchor }) {
           <WarningChip count={violationCount} />
           {themeButton}
           <Timer
-            deadlineAt={attempt.deadlineAt}
+            deadlineAt={deadlineAt}
             anchor={attempt}
             onFiveMinutes={() => setNotice('Còn 5 phút')}
             onTimeUp={timeIsUp}
@@ -852,6 +859,15 @@ function StoppedScreen({
   useEffect(() => {
     shown.current();
   }, []);
+  // Reopened by the teacher (US-36): the exam comes back, read afresh from the server.
+  const queryClient = useQueryClient();
+  useRealtimeEvent('attempt:updated', (payload) => {
+    const parsed = attemptUpdatedSchema.safeParse(payload);
+    if (!parsed.success || parsed.data.attemptId !== attempt.id) return;
+    if (parsed.data.status === 'dang_lam') {
+      void queryClient.invalidateQueries({ queryKey: ['attempt', attempt.id] });
+    }
+  });
   // What the server graded, not what the device still held when it stopped.
   const graded = useQuery<AttemptView, ApiError>({
     queryKey: ['attempt-stopped', attempt.id],
@@ -942,5 +958,8 @@ export function AttemptPage() {
       </div>
     );
   }
-  return <ExamScreen attempt={attempt.data} />;
+  // A new deadline from the server (a reopened attempt) starts the exam screen afresh.
+  return (
+    <ExamScreen key={`${attempt.data.id}:${attempt.data.deadlineAt}`} attempt={attempt.data} />
+  );
 }

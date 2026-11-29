@@ -31,6 +31,46 @@ export interface ProctoringRepository {
     },
     db: Prisma.TransactionClient,
   ): Promise<string>;
+  /** Every violation of an attempt, newest first, for the teacher's log (US-34). */
+  allOf(attemptId: string): Promise<
+    {
+      id: string;
+      type: string;
+      counted: boolean;
+      level: number | null;
+      handling: 'chua' | 'da_go';
+      dismissReason: string | null;
+      occurredAt: Date;
+      details: unknown;
+    }[]
+  >;
+  /** The latest counted violations of a session not dismissed, newest first, with their attempt. */
+  recentOfSession(
+    sessionId: string,
+    limit: number,
+  ): Promise<
+    {
+      id: string;
+      type: string;
+      level: number | null;
+      occurredAt: Date;
+      attempt: { id: string; examSessionId: string; learnerId: string; violationCount: number };
+    }[]
+  >;
+  findViolation(
+    id: string,
+    db?: Prisma.TransactionClient,
+  ): Promise<{
+    id: string;
+    attemptId: string;
+    counted: boolean;
+    handling: 'chua' | 'da_go';
+  } | null>;
+  dismiss(
+    id: string,
+    data: { by: string; at: Date; reason: string | null },
+    db: Prisma.TransactionClient,
+  ): Promise<void>;
   /** Counted violations not dismissed, oldest first. */
   countedOf(
     attemptId: string,
@@ -45,6 +85,63 @@ export interface ProctoringRepository {
 
 export class PrismaProctoringRepository implements ProctoringRepository {
   constructor(private readonly prisma: PrismaClient) {}
+
+  allOf(attemptId: string) {
+    return this.prisma.violation.findMany({
+      where: { attemptId },
+      orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }],
+      select: {
+        id: true,
+        type: true,
+        counted: true,
+        level: true,
+        handling: true,
+        dismissReason: true,
+        occurredAt: true,
+        details: true,
+      },
+    });
+  }
+
+  recentOfSession(sessionId: string, limit: number) {
+    return this.prisma.violation.findMany({
+      where: { counted: true, handling: 'chua', attempt: { examSessionId: sessionId } },
+      orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }],
+      take: limit,
+      select: {
+        id: true,
+        type: true,
+        level: true,
+        occurredAt: true,
+        attempt: {
+          select: { id: true, examSessionId: true, learnerId: true, violationCount: true },
+        },
+      },
+    });
+  }
+
+  findViolation(id: string, db: Prisma.TransactionClient = this.prisma) {
+    return db.violation.findUnique({
+      where: { id },
+      select: { id: true, attemptId: true, counted: true, handling: true },
+    });
+  }
+
+  async dismiss(
+    id: string,
+    data: { by: string; at: Date; reason: string | null },
+    db: Prisma.TransactionClient,
+  ): Promise<void> {
+    await db.violation.update({
+      where: { id },
+      data: {
+        handling: 'da_go',
+        dismissedById: data.by,
+        dismissedAt: data.at,
+        dismissReason: data.reason,
+      },
+    });
+  }
 
   countedOf(attemptId: string) {
     return this.prisma.violation.findMany({

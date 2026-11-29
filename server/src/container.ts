@@ -42,6 +42,9 @@ import { PrismaQuestionsRepository } from './questions/questions.repository';
 import { QuestionsService } from './questions/questions.service';
 import { AttemptQueue } from './proctoring/attempt-queue';
 import { EventBudget } from './proctoring/event-budget';
+import { MonitorFeed } from './proctoring/monitor-feed';
+import { MonitorService } from './proctoring/monitor.service';
+import { TeacherActionsService } from './proctoring/teacher-actions.service';
 import { PrismaProctoringRepository } from './proctoring/proctoring.repository';
 import { ProctoringService } from './proctoring/proctoring.service';
 import { ViolationStateMachine } from './proctoring/violation-state-machine';
@@ -74,6 +77,8 @@ export interface Container extends BaseDeps {
   scheduler: Scheduler;
   attempts: AttemptsService;
   proctoring: ProctoringService;
+  monitor: MonitorService;
+  teacherActions: TeacherActionsService;
   results: ResultsService;
   notifications: NotificationsService;
   /** Attached to the Socket.IO server once it exists (server.ts). */
@@ -165,6 +170,7 @@ export function buildContainer(base: BaseDeps): Container {
     notifications,
   );
 
+  const feed = new MonitorFeed(realtime);
   const attempts = new AttemptsService(
     new PrismaAttemptsRepository(prisma),
     sessions,
@@ -172,6 +178,7 @@ export function buildContainer(base: BaseDeps): Container {
     new PermutationBuilder(),
     new Grader(),
     clock,
+    feed,
   );
 
   const proctoring = new ProctoringService(
@@ -185,6 +192,26 @@ export function buildContainer(base: BaseDeps): Container {
     new ViolationStateMachine(),
     new AttemptQueue(),
     realtime,
+    feed,
+    clock,
+  );
+
+  const monitor = new MonitorService(
+    new PrismaProctoringRepository(prisma),
+    sessions,
+    classes,
+    attempts,
+    exams,
+    clock,
+  );
+
+  const teacherActions = new TeacherActionsService(
+    new PrismaProctoringRepository(prisma),
+    attempts,
+    sessions,
+    audit,
+    realtime,
+    feed,
     clock,
   );
 
@@ -212,6 +239,8 @@ export function buildContainer(base: BaseDeps): Container {
     exams,
     attempts,
     proctoring,
+    monitor,
+    teacherActions,
     sessions,
     notifications,
     realtime,

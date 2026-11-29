@@ -4,12 +4,15 @@ import type { Server as SocketServer } from 'socket.io';
 export interface Realtime {
   /** To every socket of one user (room `user:<id>`). */
   toUser(userId: string, event: string, payload: unknown): void;
+  /** To every teacher watching an exam session on G8 (room `session:<id>`). */
+  toSession(examSessionId: string, event: string, payload: unknown): void;
   /** Closes the sockets opened with one login session, once it has signed out. */
   endSession(sessionId: string): void;
 }
 
 export const userRoom = (userId: string) => `user:${userId}`;
 export const loginRoom = (sessionId: string) => `login:${sessionId}`;
+export const examSessionRoom = (examSessionId: string) => `session:${examSessionId}`;
 
 /**
  * The Socket.IO server is created after the container (it needs the HTTP server), so it is
@@ -25,6 +28,10 @@ export class SocketRelay implements Realtime {
 
   toUser(userId: string, event: string, payload: unknown): void {
     this.io?.to(userRoom(userId)).emit(event, payload);
+  }
+
+  toSession(examSessionId: string, event: string, payload: unknown): void {
+    this.io?.to(examSessionRoom(examSessionId)).emit(event, payload);
   }
 
   endSession(sessionId: string): void {

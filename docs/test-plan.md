@@ -35,8 +35,8 @@ Nguồn: `HUONG_DAN_XAY_DUNG.md` (viết tắt **HD**) mục 11, 12 và 18. Kế
 | 3 | Người dạy dán đề có đáp án (có 1 câu sai định dạng) → thấy lỗi đúng dòng → sửa → Tạo đề → lên lịch ca thi giao sau 1 phút | 6 | ☐ |
 | 4 | Tới giờ giao, ca thi hiện trong Lịch thi của người học; tới giờ mở, nút Vào thi bật | 3 | ☑ |
 | 5 | Người học làm hết đề trên **giả lập iPhone**: đủ 4 loại câu (kéo thả bằng chạm chọn rồi chạm đặt), nộp qua bảng câu hỏi, thấy kết quả theo chế độ xem lại | 3 | ☑ |
-| 6 | Người học trên máy tính rời trang 4 lần (cách nhau > 3 giây): thấy lần lượt thông báo nổi, hộp vàng, hộp đỏ, trang dừng bài; người dạy thấy đúng 4 mức trên G8 trong < 2 giây; bài đã nộp phần đã làm | 4 | ☐ |
-| 7 | Người dạy gỡ một vi phạm → bộ đếm người học giảm; mở lại bài bị dừng + cộng 5 phút → người học làm tiếp, vi phạm tiếp theo lại dừng bài | 4 | ☐ |
+| 6 | Người học trên máy tính rời trang 4 lần (cách nhau > 3 giây): thấy lần lượt thông báo nổi, hộp vàng, hộp đỏ, trang dừng bài; người dạy thấy đúng 4 mức trên G8 trong < 2 giây; bài đã nộp phần đã làm | 4 | ☑ |
+| 7 | Người dạy gỡ một vi phạm → bộ đếm người học giảm; mở lại bài bị dừng + cộng 5 phút → người học làm tiếp, vi phạm tiếp theo lại dừng bài | 4 | ☑ |
 | 8 | Vào thi muộn với `vao_muon_du_gio = true` → đủ thời lượng; với `false` → hạn nộp cắt theo giờ đóng | 3 | ☑ |
 | 9 | Hết giờ không bấm nộp → tự nộp (trình duyệt); đóng trình duyệt giữa chừng → máy chủ tự nộp sau hạn + 60 giây | 3 | ☑ |
 | 10 | Mất mạng 30 giây giữa bài → không mất đáp án, không tính vi phạm | 3 | ☑ |

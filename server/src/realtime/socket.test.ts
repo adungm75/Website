@@ -4,6 +4,7 @@ import pino from 'pino';
 import { io as connect, type Socket as ClientSocket } from 'socket.io-client';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { SessionUser } from '../common/authz';
+import { SocketRelay } from './relay';
 import { createSocketServer } from './socket';
 
 let httpServer: HttpServer | undefined;
@@ -24,6 +25,7 @@ describe('Socket.IO server', () => {
       auth: { authenticate: async () => ({ id: 'u1' }) as SessionUser },
       env: { APP_URL: 'http://localhost:5173' },
       proctoring: { receive: async () => false, heartbeat: async () => undefined },
+      monitor: { canWatch: async () => false },
     });
     await new Promise<void>((resolve) => httpServer!.listen(0, '127.0.0.1', resolve));
     const { port } = httpServer.address() as AddressInfo;
@@ -59,6 +61,7 @@ describe('Socket.IO server', () => {
           beats.push({ actor: actor.id, payload });
         },
       },
+      monitor: { canWatch: async () => false },
     });
     await new Promise<void>((resolve) => httpServer!.listen(0, '127.0.0.1', resolve));
     const { port } = httpServer.address() as AddressInfo;
@@ -74,5 +77,57 @@ describe('Socket.IO server', () => {
     await expect.poll(() => beats).toEqual([{ actor: 'u1', payload: { attemptId: 'a1' } }]);
     expect(received).toEqual([{ actor: 'u1', payload: event }]);
     await io.close();
+  });
+
+  it('lets into a session room only the sockets the monitor allows (US-34 criterion 5)', async () => {
+    httpServer = createServer();
+    const io = createSocketServer(httpServer, {
+      logger: pino({ level: 'silent' }),
+      auth: {
+        authenticate: async (headers) =>
+          ({ id: headers.get('x-user') ?? 'nobody', role: 'nguoi_day' }) as SessionUser,
+      },
+      env: { APP_URL: 'http://localhost:5173' },
+      proctoring: { receive: async () => false, heartbeat: async () => undefined },
+      monitor: { canWatch: async (actor, sessionId) => actor.id === 'gv1' && sessionId === 'ca1' },
+    });
+    const relay = new SocketRelay();
+    relay.attach(io);
+    await new Promise<void>((resolve) => httpServer!.listen(0, '127.0.0.1', resolve));
+    const { port } = httpServer.address() as AddressInfo;
+    const open = (user: string) =>
+      connect(`http://127.0.0.1:${port}`, {
+        transports: ['websocket'],
+        reconnection: false,
+        extraHeaders: { 'x-user': user },
+      });
+    const owner = open('gv1');
+    const stranger = open('gv2');
+    client = owner;
+    try {
+      expect(await owner.timeout(2000).emitWithAck('monitor:join', { sessionId: 'ca1' })).toEqual({
+        ok: true,
+      });
+      expect(
+        await stranger.timeout(2000).emitWithAck('monitor:join', { sessionId: 'ca1' }),
+      ).toEqual({ ok: false });
+      expect(await stranger.timeout(2000).emitWithAck('monitor:join', { sessionId: 42 })).toEqual({
+        ok: false,
+      });
+      expect(
+        await stranger.timeout(2000).emitWithAck('monitor:join', { sessionId: 'x'.repeat(65) }),
+      ).toEqual({ ok: false });
+
+      const seen: string[] = [];
+      owner.on('monitor:event', () => seen.push('gv1'));
+      stranger.on('monitor:event', () => seen.push('gv2'));
+      relay.toSession('ca1', 'monitor:event', { kind: 'started' });
+      await expect.poll(() => seen).toEqual(['gv1']);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(seen).toEqual(['gv1']);
+    } finally {
+      stranger.disconnect();
+      await io.close();
+    }
   });
 });

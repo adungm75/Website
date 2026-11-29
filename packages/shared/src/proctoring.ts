@@ -83,3 +83,30 @@ export function signalLost(
   const since = attempt.lastHeartbeatAt ?? attempt.startedAt;
   return now.getTime() - since.getTime() > SIGNAL_LOST_SECONDS * 1000;
 }
+
+/** `POST /api/violations/:id/dismiss` (US-36). */
+export const dismissViolationSchema = z.object({
+  reason: z.string().trim().max(500, 'Lý do tối đa 500 ký tự.').optional(),
+});
+
+const minutes = (min: number) =>
+  z
+    .number({ error: 'Số phút phải là một số.' })
+    .int('Số phút phải là số nguyên.')
+    .min(min, `Số phút phải từ ${min} trở lên.`)
+    .max(120, 'Cộng thêm tối đa 120 phút mỗi lần.');
+
+/** `POST /api/attempts/:id/reopen`: only a stopped attempt; extra minutes optional. */
+export const reopenAttemptSchema = z.object({ extraMinutes: minutes(0).default(0) });
+
+/** `POST /api/attempts/:id/extra-time`: an attempt in progress. */
+export const extraTimeSchema = z.object({ minutes: minutes(1) });
+
+/** The answer of the three teacher actions: the attempt as it is now. */
+export const attemptActionResultSchema = z.object({
+  attemptId: z.string(),
+  status: z.enum(['dang_lam', 'da_nop', 'bi_dung']),
+  count: z.number().int().min(0).max(3),
+  deadlineAt: z.iso.datetime(),
+});
+export type AttemptActionResult = z.infer<typeof attemptActionResultSchema>;

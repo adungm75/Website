@@ -3,8 +3,9 @@ import { Server as SocketServer } from 'socket.io';
 import { toWebHeaders, type Authenticate, type SessionUser } from '../common/authz';
 import type { Env } from '../common/env';
 import type { Logger } from '../common/logger';
+import type { MonitorService } from '../proctoring/monitor.service';
 import type { ProctoringService } from '../proctoring/proctoring.service';
-import { loginRoom, userRoom } from './relay';
+import { examSessionRoom, loginRoom, userRoom } from './relay';
 
 /**
  * Real-time channel (section 9.2). The browser reaches it on the same origin as the page
@@ -19,6 +20,7 @@ export function createSocketServer(
     auth: { authenticate: Authenticate };
     env: Pick<Env, 'APP_URL'>;
     proctoring: Pick<ProctoringService, 'receive' | 'heartbeat'>;
+    monitor: Pick<MonitorService, 'canWatch'>;
   },
 ): SocketServer {
   const io = new SocketServer(httpServer, {
@@ -63,6 +65,26 @@ export function createSocketServer(
           deps.logger.error({ err: error, userId: user.id }, 'could not record a proctoring event');
           if (typeof ack === 'function') ack({ kept: false });
         });
+    });
+    // G8 (US-34): a teacher joins the room of a session they may watch.
+    socket.on('monitor:join', (payload: unknown, ack?: unknown) => {
+      const sessionId = (payload as { sessionId?: unknown } | null)?.sessionId;
+      const reply = (ok: boolean) => typeof ack === 'function' && ack({ ok });
+      if (typeof sessionId !== 'string' || sessionId.length > 64) return reply(false);
+      deps.monitor
+        .canWatch(user, sessionId)
+        .then(async (ok) => {
+          if (ok) await socket.join(examSessionRoom(sessionId));
+          reply(ok);
+        })
+        .catch((error: unknown) => {
+          deps.logger.error({ err: error, userId: user.id }, 'could not join a monitor room');
+          reply(false);
+        });
+    });
+    socket.on('monitor:leave', (payload: unknown) => {
+      const sessionId = (payload as { sessionId?: unknown } | null)?.sessionId;
+      if (typeof sessionId === 'string') void socket.leave(examSessionRoom(sessionId));
     });
     socket.on('attempt:heartbeat', (payload: unknown) => {
       deps.proctoring.heartbeat(user, payload).catch((error: unknown) => {

@@ -10,6 +10,7 @@ export * from './constants';
 export * from './demo';
 export * from './exams';
 export * from './notifications';
+export * from './monitor';
 export * from './phone';
 export * from './proctoring';
 export * from './question-rules';

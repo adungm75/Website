@@ -225,3 +225,70 @@ describe('the four violation levels on the learner’s page (US-33, section 10.7
     expect(screen.getByText('Cảnh báo 0/3')).toBeInTheDocument();
   });
 });
+
+describe('the learner hears what the teacher did (US-36)', () => {
+  it('sees the new count at once when a violation is dismissed (criterion 1)', async () => {
+    open({ violationCount: 2 });
+    await screen.findByText('Câu 1 / 2');
+    act(() =>
+      socket.deliver('attempt:updated', { attemptId: 'bai1', status: 'dang_lam', count: 1 }),
+    );
+    expect(screen.getByText('Cảnh báo 1/3')).toBeInTheDocument();
+  });
+
+  it('sees the timer move when given extra minutes (criterion 3)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date('2030-01-01T00:00:00.000Z') });
+    open();
+    await screen.findByText('Câu 1 / 2');
+    expect(screen.getByRole('timer')).toHaveTextContent('32:15');
+    act(() =>
+      socket.deliver('attempt:updated', {
+        attemptId: 'bai1',
+        status: 'dang_lam',
+        count: 0,
+        deadlineAt: '2026-12-01T01:50:00.000Z',
+      }),
+    );
+    expect(screen.getByRole('timer')).toHaveTextContent('37:15');
+  });
+
+  it('goes back to the exam when a stopped attempt is reopened (criterion 2)', async () => {
+    const api = mockApi({
+      'GET /api/me': makeMe(),
+      'GET /api/attempts/bai1': { ...ATTEMPT, status: 'bi_dung', violationCount: 3 },
+      'GET /api/attempts/bai1/violations': VIOLATIONS,
+      'GET /api/attempts/bai1/result': { score: null, maxScore: null, level: 'chi_diem' },
+    });
+    renderApp('/lam-bai/bai1');
+    await screen.findByRole('heading', { name: 'Bài thi đã dừng' });
+    api.reply('GET /api/attempts/bai1', {
+      ...ATTEMPT,
+      violationCount: 3,
+      deadlineAt: '2026-12-01T02:00:00.000Z',
+    });
+    act(() =>
+      socket.deliver('attempt:updated', {
+        attemptId: 'bai1',
+        status: 'dang_lam',
+        count: 3,
+        deadlineAt: '2026-12-01T02:00:00.000Z',
+      }),
+    );
+    expect(await screen.findByText('Câu 1 / 2')).toBeInTheDocument();
+    expect(screen.getByText('Cảnh báo 3/3')).toBeInTheDocument();
+  });
+});
+
+describe('reopened while the stopped page is on screen', () => {
+  it('goes back to the exam even when the deadline did not move', async () => {
+    open({ violationCount: 3 });
+    await screen.findByText('Câu 1 / 2');
+    deliver(notice(4));
+    expect(await screen.findByRole('heading', { name: 'Bài thi đã dừng' })).toBeInTheDocument();
+    act(() =>
+      socket.deliver('attempt:updated', { attemptId: 'bai1', status: 'dang_lam', count: 3 }),
+    );
+    expect(await screen.findByText('Câu 1 / 2')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Bài thi đã dừng' })).toBeNull();
+  });
+});

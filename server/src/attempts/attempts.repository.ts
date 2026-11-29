@@ -5,6 +5,9 @@ import type { Permutation } from './permutation';
 
 export type AttemptRow = Attempt & { answers: Answer[] };
 
+/** One attempt as G8 shows it (US-34). */
+export type MonitorAttemptRow = Attempt & { answered: number };
+
 /** BAI_THI and TRA_LOI. */
 export interface AttemptsRepository {
   findById(id: string): Promise<AttemptRow | null>;
@@ -43,13 +46,29 @@ export interface AttemptsRepository {
   /** Ids of the attempts of one session that are still in progress. */
   openIdsOfSession(sessionId: string): Promise<string[]>;
   setViolationCount(id: string, count: number, db: Prisma.TransactionClient): Promise<void>;
+  /** Back in progress: the submit and its grading are undone, the answers kept. */
+  reopen(
+    id: string,
+    data: { deadlineAt: Date; extraMinutes: number; at: Date },
+    db: Prisma.TransactionClient,
+  ): Promise<void>;
+  extend(
+    id: string,
+    data: { deadlineAt: Date; extraMinutes: number },
+    db: Prisma.TransactionClient,
+  ): Promise<void>;
   /** A heartbeat of an attempt in progress: its time, and the end of a lost signal. */
   heartbeat(id: string, at: Date): Promise<void>;
   /**
    * Marks, once, every attempt in progress whose last heartbeat (or start, before the first)
    * was before `before`. @returns the ids marked.
    */
-  markSignalLost(before: Date, at: Date): Promise<string[]>;
+  markSignalLost(
+    before: Date,
+    at: Date,
+  ): Promise<{ id: string; examSessionId: string; learnerId: string }[]>;
+  /** Every attempt of a session, with how many questions each has answered. */
+  ofSession(sessionId: string): Promise<MonitorAttemptRow[]>;
   transaction<T>(work: (db: Prisma.TransactionClient) => Promise<T>): Promise<T>;
   create(
     data: {
@@ -190,6 +209,40 @@ export class PrismaAttemptsRepository implements AttemptsRepository {
     await db.attempt.update({ where: { id }, data: { violationCount: count } });
   }
 
+  async reopen(
+    id: string,
+    data: { deadlineAt: Date; extraMinutes: number; at: Date },
+    db: Prisma.TransactionClient,
+  ): Promise<void> {
+    await db.attempt.update({
+      where: { id },
+      data: {
+        status: 'dang_lam',
+        deadlineAt: data.deadlineAt,
+        extraMinutes: data.extraMinutes,
+        submittedAt: null,
+        submitMethod: null,
+        score: null,
+        maxScore: null,
+        // Counted from the reopening: the old heartbeat would look like a lost signal.
+        lastHeartbeatAt: data.at,
+        signalLostAt: null,
+      },
+    });
+    await db.answer.updateMany({ where: { attemptId: id }, data: { score: null } });
+  }
+
+  async extend(
+    id: string,
+    data: { deadlineAt: Date; extraMinutes: number },
+    db: Prisma.TransactionClient,
+  ): Promise<void> {
+    await db.attempt.update({
+      where: { id },
+      data: { deadlineAt: data.deadlineAt, extraMinutes: data.extraMinutes },
+    });
+  }
+
   async heartbeat(id: string, at: Date): Promise<void> {
     await this.prisma.attempt.updateMany({
       where: { id, status: 'dang_lam' },
@@ -197,7 +250,19 @@ export class PrismaAttemptsRepository implements AttemptsRepository {
     });
   }
 
-  async markSignalLost(before: Date, at: Date): Promise<string[]> {
+  async ofSession(sessionId: string): Promise<MonitorAttemptRow[]> {
+    const rows = await this.prisma.attempt.findMany({
+      where: { examSessionId: sessionId },
+      include: { _count: { select: { answers: true } } },
+      orderBy: [{ learnerId: 'asc' }, { attemptNo: 'asc' }],
+    });
+    return rows.map(({ _count, ...attempt }) => ({ ...attempt, answered: _count.answers }));
+  }
+
+  async markSignalLost(
+    before: Date,
+    at: Date,
+  ): Promise<{ id: string; examSessionId: string; learnerId: string }[]> {
     const silent: Prisma.AttemptWhereInput = {
       status: 'dang_lam',
       signalLostAt: null,
@@ -214,11 +279,10 @@ export class PrismaAttemptsRepository implements AttemptsRepository {
       where: { ...silent, id: { in: ids } },
       data: { signalLostAt: at },
     });
-    const marked = await this.prisma.attempt.findMany({
+    return this.prisma.attempt.findMany({
       where: { id: { in: ids }, signalLostAt: at },
-      select: { id: true },
+      select: { id: true, examSessionId: true, learnerId: true },
     });
-    return marked.map((row) => row.id);
   }
 
   transaction<T>(work: (db: Prisma.TransactionClient) => Promise<T>): Promise<T> {

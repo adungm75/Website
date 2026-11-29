@@ -26,18 +26,25 @@ import type { ExamsService } from '../exams/exams.service';
 import type { AttemptQuestion } from '../questions/questions.service';
 import type { LearnerSessionAccess, SessionsService } from '../exams/sessions.service';
 import type { Attempt, Prisma, SubmitMethod } from '../generated/prisma/client';
-import type { AttemptsRepository } from './attempts.repository';
+import { NoAttemptObserver, type AttemptObserver } from './attempt-observer';
+import type { AttemptsRepository, MonitorAttemptRow } from './attempts.repository';
 import type { Grader } from './grading/grader';
 import type { Permutation, PermutationBuilder } from './permutation';
 
 type Actor = Pick<SessionUser, 'id' | 'role'>;
 type ExamContent = Awaited<ReturnType<ExamsService['contentForAttempt']>>;
 
-/** What the proctoring module may change on a locked attempt (US-32). */
+/** What the proctoring module may change on a locked attempt (US-32, US-36). */
 export interface ViolationControl {
   setViolationCount(count: number): Promise<void>;
   /** The 4th counted violation: what was saved is graded and the attempt is `bi_dung`. */
   stop(at: Date): Promise<void>;
+  /** A stopped attempt back in progress, until `deadlineAt` (US-36 criterion 2). */
+  reopen(deadlineAt: Date, extraMinutes: number, at: Date): Promise<void>;
+  /** Whether the learner has started another attempt of the session after this one. */
+  hasLaterAttempt(): Promise<boolean>;
+  /** More time for an attempt in progress (US-36 criterion 3). */
+  extend(deadlineAt: Date, extraMinutes: number): Promise<void>;
 }
 
 /** Thrown inside the lock when a stop needs the exam that was not read beforehand. */
@@ -78,6 +85,7 @@ export class AttemptsService {
     private readonly permutations: PermutationBuilder,
     private readonly grader: Grader,
     private readonly clock: Clock,
+    private readonly observer: AttemptObserver = new NoAttemptObserver(),
   ) {}
 
   /** The device of a request, from its user agent. */
@@ -130,13 +138,13 @@ export class AttemptsService {
       if (blocked) throw this.blockedError(blocked);
     }
     const exam = await this.exams.contentForAttempt(checked.examId);
-    return this.sessions.transaction(async (db) => {
+    const result = await this.sessions.transaction(async (db) => {
       // Locked: of two Start presses at once, the second sees the attempt of the first.
       await this.sessions.lockForAttempt(sessionId, db);
       const session = await this.sessions.reloadForAttempt(checked, db);
       const attempts = await this.repository.listOf(sessionId, actor.id, db);
       const active = attempts.find((attempt) => attempt.status === 'dang_lam');
-      if (active) return { attemptId: active.id, resumed: true };
+      if (active) return { attemptId: active.id, resumed: true, startedAt: active.startedAt };
       const blocked = this.blockOf(session, attempts, device);
       if (blocked) throw this.blockedError(blocked);
       const now = this.clock.now();
@@ -163,8 +171,15 @@ export class AttemptsService {
         },
         db,
       );
-      return { attemptId: attempt.id, resumed: false };
+      return { attemptId: attempt.id, resumed: false, startedAt: now };
     });
+    if (!result.resumed) {
+      this.observer.started(
+        { id: result.attemptId, examSessionId: sessionId, learnerId: actor.id },
+        result.startedAt,
+      );
+    }
+    return { attemptId: result.attemptId, resumed: result.resumed };
   }
 
   async get(actor: Actor, attemptId: string): Promise<AttemptView> {
@@ -262,6 +277,7 @@ export class AttemptsService {
       await this.applyAnswers(locked, answers, now, db);
       await this.finish(locked, content, input.method, now, db);
     });
+    this.observer.submitted(attempt, now);
     return { status: 'da_nop', submittedAt: now.toISOString() };
   }
 
@@ -323,7 +339,10 @@ export class AttemptsService {
           await this.finish(locked, content, 'may_chu', now, db);
           return true;
         });
-        if (done) submitted++;
+        if (done) {
+          submitted++;
+          this.observer.submitted(attempt, now);
+        }
       } catch (error) {
         onError(id, error);
       }
@@ -354,7 +373,10 @@ export class AttemptsService {
           await this.finish(locked, content, 'may_chu', now, db);
           return true;
         });
-        if (done) submitted++;
+        if (done) {
+          submitted++;
+          this.observer.submitted(attempt, now);
+        }
       } catch (error) {
         onError(id, error);
       }
@@ -402,6 +424,22 @@ export class AttemptsService {
               if (!content) throw new ExamNeeded();
               await this.finish(locked, content, 'dung_bai', at, db);
             },
+            reopen: (deadlineAt, extraMinutes, at) =>
+              this.repository.reopen(
+                attemptId,
+                { deadlineAt, extraMinutes: locked.extraMinutes + extraMinutes, at },
+                db,
+              ),
+            hasLaterAttempt: async () =>
+              (await this.repository.listOf(locked.examSessionId, locked.learnerId, db)).some(
+                (other) => other.attemptNo > locked.attemptNo,
+              ),
+            extend: (deadlineAt, extraMinutes) =>
+              this.repository.extend(
+                attemptId,
+                { deadlineAt, extraMinutes: locked.extraMinutes + extraMinutes },
+                db,
+              ),
           },
           db,
         );
@@ -431,7 +469,7 @@ export class AttemptsService {
    * Attempts in progress silent for more than SIGNAL_LOST_SECONDS are marked once
    * (`mat_tin_hieu_luc`). @returns the ids marked now.
    */
-  markSignalLost(): Promise<string[]> {
+  markSignalLost(): Promise<{ id: string; examSessionId: string; learnerId: string }[]> {
     const now = this.clock.now();
     return this.repository.markSignalLost(
       new Date(now.getTime() - SIGNAL_LOST_SECONDS * 1000),
@@ -507,6 +545,18 @@ export class AttemptsService {
 
   private closedError(): AppError {
     return new AppError(409, 'ATTEMPT_CLOSED', 'Bài làm đã kết thúc, không lưu thêm được.');
+  }
+
+  /** For G8 (US-34): every attempt of the session; the caller checks the teacher may watch. */
+  ofSession(sessionId: string): Promise<MonitorAttemptRow[]> {
+    return this.repository.ofSession(sessionId);
+  }
+
+  /** Any attempt by id, for staff pages that check the session themselves; 404 when none. */
+  async byId(attemptId: string): Promise<Attempt> {
+    const attempt = await this.repository.findById(attemptId);
+    if (!attempt) throw new AppError(404, 'NOT_FOUND', 'Không tìm thấy bài làm này.');
+    return attempt;
   }
 
   /** The learner's own attempt; 404 when there is none, 403 when it is someone else's. */

@@ -110,6 +110,16 @@ export function SessionsPage() {
                   {formatSchoolTime(session.closeAt)} · {session.durationMinutes} phút
                 </p>
               </div>
+              {(session.state === 'dang_mo' || session.state === 'dong_vao_thi') && (
+                <Button asChild>
+                  <Link
+                    to={`/gv/ca-thi/${session.id}/giam-sat`}
+                    aria-label={`Giám sát ${session.title}, ${session.classroom.name}`}
+                  >
+                    Giám sát
+                  </Link>
+                </Button>
+              )}
               {isActive(session) && (
                 <div className="flex flex-wrap gap-2">
                   <Button variant="outline" asChild>
