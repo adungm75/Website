@@ -1,39 +1,105 @@
-import type { BrowserType } from '@app/shared';
+import type { ViolationType } from '@app/shared';
 import type { PrismaClient } from '../common/prisma';
 import type { Prisma } from '../generated/prisma/client';
 
 /** One raw event from the browser, as stored in `VI_PHAM.chi_tiet.events`. */
 export interface RawEvent {
-  type: BrowserType;
+  type: ViolationType;
   /** The device's own time; the server dates the event by its clock. */
   clientAt: string;
   [detail: string]: string;
 }
 
-/** VI_PHAM. */
+/** Raw events kept in one violation; the per-attempt budget keeps groups small anyway. */
+export const MAX_RAW_EVENTS = 20;
+
+/** VI_PHAM. Every write runs inside the transaction that holds the attempt row. */
 export interface ProctoringRepository {
-  /** Stores an event that is recorded but not counted (counting comes with US-32). */
-  recordUncounted(
+  /** The latest violation of the attempt that was not dismissed, which an event may join. */
+  latestOpen(
     attemptId: string,
-    data: { type: BrowserType; occurredAt: Date; event: RawEvent },
+    db: Prisma.TransactionClient,
+  ): Promise<{ id: string; occurredAt: Date; counted: boolean } | null>;
+  create(
+    attemptId: string,
+    data: {
+      type: ViolationType;
+      occurredAt: Date;
+      counted: boolean;
+      level: number | null;
+      event: RawEvent;
+    },
+    db: Prisma.TransactionClient,
+  ): Promise<string>;
+  /** Counted violations not dismissed, oldest first. */
+  countedOf(
+    attemptId: string,
+  ): Promise<{ id: string; type: string; level: number | null; occurredAt: Date }[]>;
+  /** Adds a raw event to a violation; `counts` makes it count from now on, with that type. */
+  merge(
+    id: string,
+    data: { event: RawEvent; counts?: { type: ViolationType; level: number } },
+    db: Prisma.TransactionClient,
   ): Promise<void>;
 }
 
 export class PrismaProctoringRepository implements ProctoringRepository {
   constructor(private readonly prisma: PrismaClient) {}
 
-  async recordUncounted(
+  countedOf(attemptId: string) {
+    return this.prisma.violation.findMany({
+      where: { attemptId, counted: true, handling: 'chua' },
+      orderBy: [{ occurredAt: 'asc' }, { id: 'asc' }],
+      select: { id: true, type: true, level: true, occurredAt: true },
+    });
+  }
+
+  latestOpen(attemptId: string, db: Prisma.TransactionClient) {
+    return db.violation.findFirst({
+      where: { attemptId, handling: 'chua' },
+      orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }],
+      select: { id: true, occurredAt: true, counted: true },
+    });
+  }
+
+  async create(
     attemptId: string,
-    data: { type: BrowserType; occurredAt: Date; event: RawEvent },
-  ): Promise<void> {
-    await this.prisma.violation.create({
+    data: {
+      type: ViolationType;
+      occurredAt: Date;
+      counted: boolean;
+      level: number | null;
+      event: RawEvent;
+    },
+    db: Prisma.TransactionClient,
+  ): Promise<string> {
+    const row = await db.violation.create({
       data: {
         attemptId,
         type: data.type,
-        counted: false,
-        level: null,
+        counted: data.counted,
+        level: data.level,
         occurredAt: data.occurredAt,
         details: { events: [data.event] } as unknown as Prisma.InputJsonValue,
+      },
+      select: { id: true },
+    });
+    return row.id;
+  }
+
+  async merge(
+    id: string,
+    data: { event: RawEvent; counts?: { type: ViolationType; level: number } },
+    db: Prisma.TransactionClient,
+  ): Promise<void> {
+    const row = await db.violation.findUniqueOrThrow({ where: { id }, select: { details: true } });
+    const events = ((row.details as { events?: RawEvent[] } | null)?.events ?? []).slice();
+    if (events.length < MAX_RAW_EVENTS) events.push(data.event);
+    await db.violation.update({
+      where: { id },
+      data: {
+        details: { events } as unknown as Prisma.InputJsonValue,
+        ...(data.counts ? { counted: true, type: data.counts.type, level: data.counts.level } : {}),
       },
     });
   }

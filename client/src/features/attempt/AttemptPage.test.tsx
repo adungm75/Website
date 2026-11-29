@@ -26,6 +26,7 @@ const ATTEMPT: AttemptView = {
   device: 'may_tinh',
   startedAt: '2026-12-01T01:00:00.000Z',
   deadlineAt: '2026-12-01T01:45:00.000Z',
+  submittedAt: null,
   serverTime: '2026-12-01T01:12:45.000Z',
   violationCount: 1,
   proctoring: { enabled: false, fullscreen: false },

@@ -33,6 +33,16 @@ import type { Permutation, PermutationBuilder } from './permutation';
 type Actor = Pick<SessionUser, 'id' | 'role'>;
 type ExamContent = Awaited<ReturnType<ExamsService['contentForAttempt']>>;
 
+/** What the proctoring module may change on a locked attempt (US-32). */
+export interface ViolationControl {
+  setViolationCount(count: number): Promise<void>;
+  /** The 4th counted violation: what was saved is graded and the attempt is `bi_dung`. */
+  stop(at: Date): Promise<void>;
+}
+
+/** Thrown inside the lock when a stop needs the exam that was not read beforehand. */
+class ExamNeeded extends Error {}
+
 const invalid = (path: string, message: string) =>
   new AppError(400, 'VALIDATION_ERROR', 'Dữ liệu gửi lên không hợp lệ.', [{ path, message }]);
 
@@ -185,6 +195,7 @@ export class AttemptsService {
       device: attempt.device,
       startedAt: attempt.startedAt.toISOString(),
       deadlineAt: attempt.deadlineAt.toISOString(),
+      submittedAt: attempt.submittedAt?.toISOString() ?? null,
       serverTime: this.clock.now().toISOString(),
       violationCount: attempt.violationCount,
       proctoring: {
@@ -365,6 +376,45 @@ export class AttemptsService {
     return { attempt, proctoring: session.config.proctoring };
   }
 
+  /**
+   * For the violation state machine (US-32): runs `work` while the attempt row is locked, so
+   * that events of one attempt are counted one after the other, and never after a submit.
+   * `db` is for the caller's own repository (VI_PHAM); BAI_THI changes only through `control`.
+   * A stop grades the exam, which is read before the lock (so the transaction needs no other
+   * connection) only once the count has reached 3; if it got there meanwhile, the work is
+   * rolled back, the exam read, and the work run once more.
+   */
+  async underViolationLock<T>(
+    attemptId: string,
+    work: (attempt: Attempt, control: ViolationControl, db: Prisma.TransactionClient) => Promise<T>,
+  ): Promise<T> {
+    const attempt = await this.repository.findById(attemptId);
+    if (!attempt) throw new AppError(404, 'NOT_FOUND', 'Không tìm thấy bài làm này.');
+    let content = attempt.violationCount >= 3 ? await this.contentOf(attempt) : undefined;
+    const run = () =>
+      this.repository.transaction(async (db) => {
+        const locked = await this.repository.lock(attemptId, db);
+        return work(
+          locked,
+          {
+            setViolationCount: (count) => this.repository.setViolationCount(attemptId, count, db),
+            stop: async (at) => {
+              if (!content) throw new ExamNeeded();
+              await this.finish(locked, content, 'dung_bai', at, db);
+            },
+          },
+          db,
+        );
+      });
+    try {
+      return await run();
+    } catch (error) {
+      if (!(error instanceof ExamNeeded)) throw error;
+      content = await this.contentOf(attempt);
+      return run();
+    }
+  }
+
   /** A heartbeat from the exam page (US-31 criterion 4), dated by the server. */
   async heartbeat(actor: Actor, attemptId: string): Promise<void> {
     if (!(await this.ownAttempt(actor, attemptId))) return;
@@ -457,6 +507,11 @@ export class AttemptsService {
 
   private closedError(): AppError {
     return new AppError(409, 'ATTEMPT_CLOSED', 'Bài làm đã kết thúc, không lưu thêm được.');
+  }
+
+  /** The learner's own attempt; 404 when there is none, 403 when it is someone else's. */
+  requireOwn(actor: Actor, attemptId: string): Promise<Attempt> {
+    return this.owned(actor, attemptId);
   }
 
   private async owned(actor: Actor, attemptId: string): Promise<Attempt> {

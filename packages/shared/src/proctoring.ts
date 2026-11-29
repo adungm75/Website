@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { Device } from './attempts';
+import { VIOLATION_TYPES } from './sessions';
 
 /** Section 8.7: `heartbeat_giay` and `mat_tin_hieu_giay` of CAU_HINH_GIAM_SAT. */
 export const HEARTBEAT_SECONDS = 10;
@@ -33,6 +34,43 @@ export const proctorEventSchema = z
   .strict()
   .refine((event) => Object.keys(event.details ?? {}).length <= 8, 'Quá nhiều chi tiết.');
 export type ProctorEvent = z.infer<typeof proctorEventSchema>;
+
+/** `attempt:violation` (server → learner): a violation that has just started to count. */
+export const violationNoticeSchema = z.object({
+  attemptId: z.string(),
+  violationId: z.string(),
+  type: z.enum(VIOLATION_TYPES),
+  /** 1 reminder, 2 warning, 3 red alert, 4 stopped (section 8.8). */
+  level: z.number().int().min(1).max(4),
+  /** `so_vi_pham` now, 0..3. */
+  count: z.number().int().min(0).max(3),
+  reason: z.string(),
+  at: z.iso.datetime(),
+});
+export type ViolationNotice = z.infer<typeof violationNoticeSchema>;
+
+/** `attempt:updated` (server → learner): the attempt changed outside the page. */
+export const attemptUpdatedSchema = z.object({
+  attemptId: z.string(),
+  status: z.enum(['dang_lam', 'da_nop', 'bi_dung']),
+  count: z.number().int().min(0).max(3),
+  deadlineAt: z.iso.datetime().optional(),
+});
+export type AttemptUpdated = z.infer<typeof attemptUpdatedSchema>;
+
+/** `GET /api/attempts/:id/violations`: the learner's own counted violations, oldest first. */
+export const attemptViolationsSchema = z.object({
+  violations: z.array(
+    z.object({
+      id: z.string(),
+      type: z.enum(VIOLATION_TYPES),
+      level: z.number().int().min(1).max(4),
+      reason: z.string(),
+      at: z.iso.datetime(),
+    }),
+  ),
+});
+export type AttemptViolations = z.infer<typeof attemptViolationsSchema>;
 
 /** `attempt:heartbeat`, every HEARTBEAT_SECONDS while the exam page is open. */
 export const heartbeatSchema = z.object({ attemptId: z.string().min(1).max(64) });

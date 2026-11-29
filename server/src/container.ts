@@ -40,9 +40,11 @@ import { NotificationsService } from './notifications/notifications.service';
 import { AnswerScrambler } from './questions/answer-scrambler';
 import { PrismaQuestionsRepository } from './questions/questions.repository';
 import { QuestionsService } from './questions/questions.service';
+import { AttemptQueue } from './proctoring/attempt-queue';
 import { EventBudget } from './proctoring/event-budget';
 import { PrismaProctoringRepository } from './proctoring/proctoring.repository';
 import { ProctoringService } from './proctoring/proctoring.service';
+import { ViolationStateMachine } from './proctoring/violation-state-machine';
 import { SocketRelay } from './realtime/relay';
 import { Scheduler } from './scheduler/scheduler';
 import { PrismaSystemRepository } from './system/system.repository';
@@ -180,6 +182,9 @@ export function buildContainer(base: BaseDeps): Container {
       user: new EventBudget(clock, 60),
       heartbeat: new EventBudget(clock, 12),
     },
+    new ViolationStateMachine(),
+    new AttemptQueue(),
+    realtime,
     clock,
   );
 

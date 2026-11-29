@@ -42,6 +42,7 @@ export interface AttemptsRepository {
   overdueIds(before: Date): Promise<string[]>;
   /** Ids of the attempts of one session that are still in progress. */
   openIdsOfSession(sessionId: string): Promise<string[]>;
+  setViolationCount(id: string, count: number, db: Prisma.TransactionClient): Promise<void>;
   /** A heartbeat of an attempt in progress: its time, and the end of a lost signal. */
   heartbeat(id: string, at: Date): Promise<void>;
   /**
@@ -183,6 +184,10 @@ export class PrismaAttemptsRepository implements AttemptsRepository {
       orderBy: { id: 'asc' },
     });
     return rows.map((row) => row.id);
+  }
+
+  async setViolationCount(id: string, count: number, db: Prisma.TransactionClient): Promise<void> {
+    await db.attempt.update({ where: { id }, data: { violationCount: count } });
   }
 
   async heartbeat(id: string, at: Date): Promise<void> {

@@ -483,11 +483,17 @@ classDiagram
     +forProctoring(actor, attemptId)
     +heartbeat(actor, attemptId)
     +markSignalLost() string[]
+    +underViolationLock(attemptId, work)
     +deviceOf(userAgent)$ Device
   }
   class ProctoringRepository {
     <<interface>>
-    +recordUncounted(attemptId, data)
+    +latestOpen(attemptId, db)
+    +create(attemptId, data, db) string
+    +merge(id, data, db)
+  }
+  class ViolationStateMachine {
+    +apply(state, event, countedTypes) ViolationDecision
   }
   class PrismaProctoringRepository
   ProctoringRepository <|.. PrismaProctoringRepository
@@ -500,8 +506,20 @@ classDiagram
     +detectLostSignals() number
   }
   ProctoringService --> ProctoringRepository
-  ProctoringService --> AttemptsService : forProctoring, heartbeat, markSignalLost
-  ProctoringService --> EventBudget : 30 sự kiện mỗi phút
+  ProctoringService --> AttemptsService : forProctoring, underViolationLock, heartbeat, markSignalLost
+  class ViolationControl {
+    <<interface>>
+    +setViolationCount(count)
+    +stop(at)
+  }
+  AttemptsService ..> ViolationControl : cấp cho công việc dưới khóa
+  class AttemptQueue {
+    +run(key, task)
+  }
+  ProctoringService --> AttemptQueue : một transaction mỗi bài
+  ProctoringService --> EventBudget : giới hạn tần suất
+  ProctoringService --> ViolationStateMachine : gộp 3 giây, mức 1 đến 4
+  ProctoringService --> Realtime : attempt:violation, attempt:updated
   ProctoringService --> Clock
   AttemptsService --> AttemptsRepository
   AttemptsService --> SessionsService : forLearner, lockForAttempt

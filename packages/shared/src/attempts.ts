@@ -70,6 +70,8 @@ export const attemptViewSchema = z.object({
   device: z.enum(DEVICES),
   startedAt: z.iso.datetime(),
   deadlineAt: z.iso.datetime(),
+  /** Set once submitted or stopped. */
+  submittedAt: z.iso.datetime().nullable(),
   serverTime: z.iso.datetime(),
   violationCount: z.number().int(),
   /** What the exam page watches (US-31); counting is the server's. */

@@ -1,9 +1,23 @@
-import { browserTypesOf, heartbeatSchema, proctorEventSchema } from '@app/shared';
+import {
+  browserTypesOf,
+  heartbeatSchema,
+  proctorEventSchema,
+  VIOLATION_LABELS,
+  type AttemptUpdated,
+  type AttemptViolations,
+  type ProctorEvent,
+  type SessionConfig,
+  type ViolationNotice,
+  type ViolationType,
+} from '@app/shared';
 import type { AttemptsService } from '../attempts/attempts.service';
 import type { SessionUser } from '../common/authz';
 import type { Clock } from '../common/clock';
+import type { Realtime } from '../realtime/relay';
+import { AttemptQueue } from './attempt-queue';
 import type { EventBudget } from './event-budget';
 import type { ProctoringRepository, RawEvent } from './proctoring.repository';
+import type { ViolationDecision, ViolationStateMachine } from './violation-state-machine';
 
 type Actor = Pick<SessionUser, 'id' | 'role'>;
 
@@ -21,16 +35,20 @@ export interface ProctoringBudgets {
 }
 
 /**
- * Browser proctoring (US-31, section 8.7). The page only reports what happened; this service
- * keeps an event when it comes from the learner's own attempt in progress, of a session that
- * proctors, and is a type the attempt's device can detect. Anything else is dropped quietly:
- * the page has nothing to fix, and a forged message learns nothing.
+ * Proctoring (US-31, US-32; sections 8.7, 8.8). The page only reports what happened; this
+ * service keeps an event when it comes from the learner's own attempt in progress, of a session
+ * that proctors, and is a type the attempt's device can detect. Anything else is dropped
+ * quietly: the page has nothing to fix, and a forged message learns nothing. What counts, and
+ * at which level, is decided here alone by the state machine, with the attempt row locked.
  */
 export class ProctoringService {
   constructor(
     private readonly repository: ProctoringRepository,
     private readonly attempts: AttemptsService,
     private readonly budgets: ProctoringBudgets,
+    private readonly machine: ViolationStateMachine,
+    private readonly queue: AttemptQueue,
+    private readonly realtime: Realtime,
     private readonly clock: Clock,
   ) {}
 
@@ -46,13 +64,34 @@ export class ProctoringService {
     if (attempt.status !== 'dang_lam' || !proctoring.enabled) return false;
     if (!browserTypesOf(attempt.device).includes(event.type)) return false;
     if (!this.budgets.attempt.take(attempt.id)) return false;
-    const raw: RawEvent = { ...event.details, type: event.type, clientAt: event.at };
-    await this.repository.recordUncounted(attempt.id, {
-      type: event.type,
-      occurredAt: this.clock.now(),
-      event: raw,
-    });
+    const outcome = await this.queue.run(attempt.id, () =>
+      this.record(attempt.id, event, proctoring),
+    );
+    if (outcome === AttemptQueue.DROPPED || !outcome) return false;
+    try {
+      this.announce(attempt.learnerId, attempt.id, event, outcome);
+    } catch {
+      // Best effort: the violation is stored, and the page reads it again over HTTP.
+    }
     return true;
+  }
+
+  /** `GET /api/attempts/:id/violations`: what the learner was counted for (US-33, H4). */
+  async violationsOf(actor: Actor, attemptId: string): Promise<AttemptViolations> {
+    await this.attempts.requireOwn(actor, attemptId);
+    const rows = await this.repository.countedOf(attemptId);
+    return {
+      violations: rows.map((row) => {
+        const type = row.type as ViolationType;
+        return {
+          id: row.id,
+          type,
+          level: row.level ?? 1,
+          reason: VIOLATION_LABELS[type],
+          at: row.occurredAt.toISOString(),
+        };
+      }),
+    };
   }
 
   /** `attempt:heartbeat`, every 10 seconds while the exam page is open. */
@@ -61,6 +100,82 @@ export class ProctoringService {
     const parsed = heartbeatSchema.safeParse(payload);
     if (!parsed.success) return;
     await this.attempts.heartbeat(actor, parsed.data.attemptId);
+  }
+
+  /**
+   * Applies the state machine under the attempt's lock: checked again there, an attempt that was
+   * submitted, stopped or ran out of time meanwhile takes nothing more.
+   */
+  private record(
+    attemptId: string,
+    event: ProctorEvent,
+    proctoring: SessionConfig['proctoring'],
+  ): Promise<{ violationId: string; decision: ViolationDecision; at: Date } | null> {
+    const raw: RawEvent = { ...event.details, type: event.type, clientAt: event.at };
+    return this.attempts.underViolationLock(attemptId, async (attempt, control, db) => {
+      const now = this.clock.now();
+      if (attempt.status !== 'dang_lam' || now > attempt.deadlineAt) return null;
+      const open = await this.repository.latestOpen(attemptId, db);
+      const decision = this.machine.apply(
+        { count: attempt.violationCount, open },
+        { type: event.type, at: now },
+        proctoring.countedTypes,
+      );
+      let violationId: string;
+      if (decision.mergeInto) {
+        violationId = decision.mergeInto;
+        await this.repository.merge(
+          violationId,
+          {
+            event: raw,
+            ...(decision.newlyCounted
+              ? { counts: { type: event.type, level: decision.level! } }
+              : {}),
+          },
+          db,
+        );
+      } else {
+        violationId = await this.repository.create(
+          attemptId,
+          {
+            type: event.type,
+            occurredAt: now,
+            counted: decision.counted,
+            level: decision.level,
+            event: raw,
+          },
+          db,
+        );
+      }
+      if (decision.newlyCounted) await control.setViolationCount(decision.count);
+      if (decision.stop) await control.stop(now);
+      return { violationId, decision, at: now };
+    });
+  }
+
+  /** After the commit: the learner sees each counted violation at once (US-33). */
+  private announce(
+    learnerId: string,
+    attemptId: string,
+    event: ProctorEvent,
+    outcome: { violationId: string; decision: ViolationDecision; at: Date },
+  ): void {
+    const { decision } = outcome;
+    if (!decision.newlyCounted) return;
+    const notice: ViolationNotice = {
+      attemptId,
+      violationId: outcome.violationId,
+      type: event.type,
+      level: decision.level!,
+      count: decision.count,
+      reason: VIOLATION_LABELS[event.type],
+      at: outcome.at.toISOString(),
+    };
+    this.realtime.toUser(learnerId, 'attempt:violation', notice);
+    if (decision.stop) {
+      const updated: AttemptUpdated = { attemptId, status: 'bi_dung', count: decision.count };
+      this.realtime.toUser(learnerId, 'attempt:updated', updated);
+    }
   }
 
   /**
