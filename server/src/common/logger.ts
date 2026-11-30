@@ -3,6 +3,11 @@ import type { Env } from './env';
 
 export type Logger = pino.Logger;
 
+/** A request's URL as logged: a photo link carries its signature in the query (US-39). */
+export function loggedUrl(url: string): string {
+  return url.startsWith('/api/evidence/') ? url.split('?')[0]! : url;
+}
+
 export function createLogger(env: Pick<Env, 'NODE_ENV' | 'LOG_LEVEL'>): Logger {
   return pino({
     level: env.LOG_LEVEL ?? (env.NODE_ENV === 'test' ? 'silent' : 'info'),

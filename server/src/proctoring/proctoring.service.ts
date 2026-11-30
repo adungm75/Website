@@ -66,28 +66,36 @@ export class ProctoringService {
     private readonly clock: Clock,
   ) {}
 
-  /** `proctor:event`. @returns whether the event was kept. */
+  /** Whether an event was kept, for callers that do not need its violation (tests, tools). */
   async receive(actor: Actor, payload: unknown): Promise<boolean> {
-    if (!this.budgets.user.take(actor.id)) return false;
+    return (await this.accept(actor, payload)) !== null;
+  }
+
+  /**
+   * `proctor:event`, answered with the violation the event went into, so that the page can send
+   * its photo for it (US-39). @returns null when the event was dropped.
+   */
+  async accept(actor: Actor, payload: unknown): Promise<string | null> {
+    if (!this.budgets.user.take(actor.id)) return null;
     const parsed = proctorEventSchema.safeParse(payload);
-    if (!parsed.success) return false;
+    if (!parsed.success) return null;
     const event = parsed.data;
     const found = await this.attempts.forProctoring(actor, event.attemptId);
-    if (!found) return false;
+    if (!found) return null;
     const { attempt, proctoring } = found;
-    if (attempt.status !== 'dang_lam' || !proctoring.enabled) return false;
-    if (!detectable(attempt.device, proctoring).includes(event.type)) return false;
-    if (!this.budgets.attempt.take(attempt.id)) return false;
+    if (attempt.status !== 'dang_lam' || !proctoring.enabled) return null;
+    if (!detectable(attempt.device, proctoring).includes(event.type)) return null;
+    if (!this.budgets.attempt.take(attempt.id)) return null;
     const outcome = await this.queue.run(attempt.id, () =>
       this.record(attempt.id, event, proctoring),
     );
-    if (outcome === AttemptQueue.DROPPED || !outcome) return false;
+    if (outcome === AttemptQueue.DROPPED || !outcome) return null;
     try {
       this.announce(attempt, event, outcome);
     } catch {
       // Best effort: the violation is stored, and the page reads it again over HTTP.
     }
-    return true;
+    return outcome.violationId;
   }
 
   /** `GET /api/attempts/:id/violations`: what the learner was counted for (US-33, H4). */
@@ -103,6 +111,7 @@ export class ProctoringService {
           level: row.level ?? 1,
           reason: VIOLATION_LABELS[type],
           at: row.occurredAt.toISOString(),
+          hasEvidence: row.evidencePath !== null,
         };
       }),
     };

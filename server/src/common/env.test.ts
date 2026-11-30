@@ -11,6 +11,7 @@ describe('parseEnv', () => {
       APP_URL: 'http://localhost:5173',
       BETTER_AUTH_SECRET: 'dev-only-secret-change-me-before-deploying',
       SMS_PROVIDER: 'fake',
+      UPLOAD_DIR: './uploads',
       SMTP_PORT: 1025,
       MAIL_FROM: 'Thi trắc nghiệm <no-reply@demo.local>',
     });

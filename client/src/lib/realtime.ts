@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { io } from 'socket.io-client';
+import { io, type Socket } from 'socket.io-client';
 
 /** The part of a Socket.IO client the pages use: server events, and messages to the server. */
 export interface RealtimeClient {
@@ -9,11 +9,21 @@ export interface RealtimeClient {
   emit(event: string, payload: unknown): void;
   /** Dropped when not connected: for messages that are stale once late, such as heartbeats. */
   emitVolatile(event: string, payload: unknown): void;
+  /**
+   * Like `emit` (kept and sent once connected again, however long that takes), and waits for the
+   * server's answer: the promise rejects after `timeoutMs`, but the message is not dropped.
+   */
+  request(event: string, payload: unknown, timeoutMs: number): Promise<unknown>;
 }
 
 /** The real connection, behind the interface the pages use. */
-class SocketIoRealtime implements RealtimeClient {
-  private readonly socket = io({ path: '/socket.io', transports: ['websocket', 'polling'] });
+export class SocketIoRealtime implements RealtimeClient {
+  constructor(
+    private readonly socket: Pick<Socket, 'on' | 'off' | 'emit' | 'volatile'> = io({
+      path: '/socket.io',
+      transports: ['websocket', 'polling'],
+    }),
+  ) {}
 
   on(event: string, listener: (payload: unknown) => void): void {
     this.socket.on(event, listener);
@@ -29,6 +39,18 @@ class SocketIoRealtime implements RealtimeClient {
 
   emitVolatile(event: string, payload: unknown): void {
     this.socket.volatile.emit(event, payload);
+  }
+
+  request(event: string, payload: unknown, timeoutMs: number): Promise<unknown> {
+    // Not `socket.timeout()`: on timeout it takes the message out of the send buffer, and an
+    // event sent while offline for longer would never reach the server. Here only the wait ends.
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`No answer to ${event}`)), timeoutMs);
+      this.socket.emit(event, payload, (answer: unknown) => {
+        clearTimeout(timer);
+        resolve(answer);
+      });
+    });
   }
 }
 
@@ -85,6 +107,14 @@ export class FakeRealtime implements RealtimeClient {
 
   emitVolatile(event: string, payload: unknown): void {
     this.sent.push({ event, payload });
+  }
+
+  /** The server's answer to `request`; a test may replace it. */
+  answer: (event: string, payload: unknown) => unknown = () => ({ kept: false });
+
+  async request(event: string, payload: unknown): Promise<unknown> {
+    this.sent.push({ event, payload });
+    return this.answer(event, payload);
   }
 
   /** A server event, as if it had come over the socket. */

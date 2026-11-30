@@ -5,6 +5,7 @@ import { createLogger } from '../src/common/logger';
 import { createPrismaClient, type PrismaClient } from '../src/common/prisma';
 import { buildContainer, type BaseDeps, type Container } from '../src/container';
 import type { MailMessage } from '../src/notify/mailer';
+import { MemoryEvidenceStore } from '../src/proctoring/evidence-store';
 import type { SmsMessage } from '../src/notify/sms';
 import { TEST_DATABASE_URL, assertTestDatabase, resetDatabase } from './test-db';
 
@@ -21,6 +22,8 @@ export interface TestContext {
   mail: MailMessage[];
   /** Text messages the system tried to send, oldest first. */
   sms: SmsMessage[];
+  /** Evidence photos kept, in memory. */
+  photos: MemoryEvidenceStore;
   /** Call in `beforeEach`: empty database, empty outboxes, no lock-outs left from other tests. */
   reset(): Promise<void>;
   close(): Promise<void>;
@@ -41,7 +44,9 @@ export function createTestContext(
   const clock = new FakeClock(TEST_NOW);
   const mail: MailMessage[] = [];
   const sms: SmsMessage[] = [];
+  const photos = new MemoryEvidenceStore();
   const container = buildContainer({
+    evidenceStore: photos,
     env,
     // Always the silent test logger, also when a test overrides NODE_ENV.
     logger: createLogger({ NODE_ENV: 'test' }),
@@ -65,10 +70,12 @@ export function createTestContext(
     clock,
     mail,
     sms,
+    photos,
     async reset() {
       await resetDatabase(prisma);
       mail.length = 0;
       sms.length = 0;
+      photos.files.clear();
       container.signUpClaims.clear();
       // Failed sign-in attempts are remembered per e-mail address or phone number; moving past
       // the window keeps one test's wrong passwords from locking out the next test.

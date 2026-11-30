@@ -47,7 +47,8 @@ export function createErrorHandler(logger: Logger): ErrorRequestHandler {
     const known = toAppError(err);
     if (!known) {
       // Unexpected: log everything, tell the client nothing about the cause.
-      logger.error({ err, method: req.method, url: req.originalUrl }, 'unhandled request error');
+      // The path only: a query may carry a signed link (US-39).
+      logger.error({ err, method: req.method, url: req.path }, 'unhandled request error');
     }
     const appError =
       known ?? new AppError(500, 'INTERNAL_ERROR', 'Đã có lỗi xảy ra ở máy chủ. Vui lòng thử lại.');

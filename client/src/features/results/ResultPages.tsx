@@ -1,11 +1,14 @@
-import type { AttemptResult, LearnerAnswer, MyResult } from '@app/shared';
+import type { AttemptResult, AttemptViolations, LearnerAnswer, MyResult } from '@app/shared';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
+import { EvidencePhoto } from '@/components/EvidencePhoto';
 import { ListSkeleton, LoadError } from '@/components/load-error';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { apiFetch, type ApiError } from '@/lib/api';
+import { useTerms } from '@/lib/school-config';
 import { formatSchoolTime } from '@/lib/school-time';
+import { lower } from '@/lib/terms';
 import { usePageTitle } from '@/lib/use-page-title';
 import { KIND_LABELS, kindOf } from '../questions/editor-model';
 import { QuestionView } from '../questions/QuestionView';
@@ -116,6 +119,46 @@ function Work({ result }: { result: AttemptResult }) {
   );
 }
 
+/**
+ * The violations counted against the attempt, each with its photo when one was taken (US-39
+ * criterion 2). Nothing is shown for an attempt without any.
+ */
+function Violations({ attemptId }: { attemptId: string }) {
+  const terms = useTerms();
+  const list = useQuery<AttemptViolations, ApiError>({
+    queryKey: ['attempt-violations', attemptId],
+    queryFn: ({ signal }) =>
+      apiFetch<AttemptViolations>(`/attempts/${attemptId}/violations`, { signal }),
+  });
+  if (list.isPending) return null;
+  if (list.isError) return <LoadError what="danh sách vi phạm" query={list} />;
+  if (list.data.violations.length === 0) return null;
+  return (
+    <section
+      aria-labelledby="result-violations"
+      className="rounded-xl border border-border bg-surface p-4"
+    >
+      <h2 id="result-violations" className="font-semibold">
+        Vi phạm được tính
+      </h2>
+      <ul className="mt-2 flex flex-col divide-y divide-border">
+        {list.data.violations.map((violation) => (
+          <li key={violation.id} className="flex flex-col gap-2 py-2">
+            <p>
+              <span className="tabular-nums text-subtle">{formatSchoolTime(violation.at)}</span> ·{' '}
+              {violation.reason}
+            </p>
+            {violation.hasEvidence && <EvidencePhoto violationId={violation.id} />}
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2 text-[13px] text-subtle">
+        Chỉ bạn và {lower(terms.teacher)} của lớp xem được ảnh bằng chứng.
+      </p>
+    </section>
+  );
+}
+
 /** H5 `/ket-qua/:attemptId`: as much as the session lets the learner see now (US-30). */
 export function ResultPage() {
   const id = String(useParams().attemptId);
@@ -151,6 +194,7 @@ export function ResultPage() {
       </div>
       <Alert tone="info">{visibilityText(view)}</Alert>
       <Score result={view} />
+      <Violations attemptId={id} />
       <Work result={view} />
     </div>
   );

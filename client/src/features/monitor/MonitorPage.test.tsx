@@ -115,6 +115,10 @@ function open(snapshot: MonitorSnapshot | Response = SNAPSHOT) {
     'GET /api/me': TEACHER,
     'GET /api/sessions/ca1/monitor': snapshot,
     'GET /api/push/config': { enabled: false, publicKey: null },
+    'GET /api/evidence/v3': {
+      url: '/api/evidence/v3/image?exp=1&sig=s',
+      expiresAt: '2026-12-01T03:25:00.000Z',
+    },
     'GET /api/monitor/attempts/a2/violations': {
       violations: [
         {
@@ -127,6 +131,7 @@ function open(snapshot: MonitorSnapshot | Response = SNAPSHOT) {
           dismissReason: null,
           at: '2026-12-01T03:15:00.000Z',
           eventCount: 2,
+          hasEvidence: true,
         },
         {
           id: 'v1',
@@ -138,6 +143,7 @@ function open(snapshot: MonitorSnapshot | Response = SNAPSHOT) {
           dismissReason: null,
           at: '2026-12-01T03:08:00.000Z',
           eventCount: 1,
+          hasEvidence: false,
         },
       ],
     },
@@ -234,6 +240,23 @@ describe('G8 · live monitor on a computer (US-34)', () => {
     expect(rows[0]).toHaveTextContent(/10:15.*Rời trang thi hoặc ẩn trang.*Báo đỏ/);
     expect(rows[1]).toHaveTextContent(/10:08.*Chuyển sang tab khác.*Nhắc nhở/);
     expect(card(/Trần Thị Bình/)).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('shows the photo of a violation when asked (US-39)', async () => {
+    open();
+    const click = userEvent.setup();
+    await click.click(
+      await screen.findByRole('list', { name: 'Người học' }).then(() => card(/Trần Thị Bình/)),
+    );
+    const detail = screen.getByRole('region', { name: 'Trần Thị Bình' });
+    const log = await within(detail).findByRole('list', { name: 'Nhật ký vi phạm' });
+    // Only the violation with a photo offers it.
+    const show = within(log).getAllByRole('button', { name: /ảnh bằng chứng/ });
+    expect(show).toHaveLength(1);
+    await click.click(show[0]!);
+    expect(
+      await within(log).findByRole('img', { name: 'Ảnh bằng chứng của vi phạm' }),
+    ).toHaveAttribute('src', '/api/evidence/v3/image?exp=1&sig=s');
   });
 
   it('says plainly when the session belongs to another teacher (criterion 5)', async () => {

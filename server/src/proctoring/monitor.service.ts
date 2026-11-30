@@ -102,6 +102,7 @@ export class MonitorService {
           dismissReason: row.dismissReason,
           at: row.occurredAt.toISOString(),
           eventCount: events.length,
+          hasEvidence: row.evidencePath !== null,
         };
       }),
     };

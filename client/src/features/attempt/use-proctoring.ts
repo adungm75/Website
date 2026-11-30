@@ -1,44 +1,74 @@
 import { HEARTBEAT_SECONDS, type AttemptView, type ProctorType } from '@app/shared';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { realtime } from '@/lib/realtime';
 import { BrowserEventCollector } from './browser-events';
+import { EvidenceSender, EvidenceUploadError } from './camera/evidence';
 
 type Watched = Pick<AttemptView, 'id' | 'device' | 'proctoring'>;
 
-/** `proctor:event`: what happened, with the device's time only for the record. */
-export function sendProctorEvent(
-  attemptId: string,
-  type: ProctorType,
-  details?: Record<string, string>,
-): void {
-  realtime().emit('proctor:event', {
-    attemptId,
-    type,
-    at: new Date().toISOString(),
-    ...(details ? { details } : {}),
+/** What the proctoring needs from the camera, when the session uses it (US-38, US-39). */
+export interface ProctoringCamera {
+  /** Sent with each heartbeat. */
+  state(): { cameraOn: boolean; faces?: number };
+  /** A photo of this moment for a violation, encoded when called; null without a picture. */
+  snapshot(): (() => Promise<Blob | null>) | null;
+}
+
+/** An event waits this long for the server's answer before its photo is given up. */
+const ACK_TIMEOUT_MS = 30_000;
+
+/** The browser behind `EvidenceSender`: the socket, and a bare JPEG body over HTTP. */
+function browserEvidence(): EvidenceSender {
+  return new EvidenceSender({
+    request: (event, payload) => realtime().request(event, payload, ACK_TIMEOUT_MS),
+    upload: async (attemptId, violationId, photo) => {
+      const response = await fetch(
+        `/api/attempts/${encodeURIComponent(attemptId)}/violations/${encodeURIComponent(violationId)}/evidence`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'image/jpeg' },
+          body: photo,
+          credentials: 'same-origin',
+        },
+      );
+      if (!response.ok) throw new EvidenceUploadError(response.status);
+    },
   });
 }
 
 /**
  * While the attempt is being worked on (US-31): a heartbeat at once and every 10 seconds, and,
  * when the session proctors, every browser event sent to the server as it happens. The device's
- * time goes with each event only for the record; the server dates it by its own clock.
+ * time goes with each event only for the record; the server dates it by its own clock. With the
+ * camera on, each event takes a photo of that moment for its violation (US-39).
+ * @returns how the camera reports its own events (01 to 03) the same way.
  */
 export function useProctoring(
   attempt: Watched,
   active: boolean,
   onReport?: () => void,
-  /** When the camera is used: its state, sent with each heartbeat (US-38). */
-  cameraState?: () => { cameraOn: boolean; faces?: number },
-): void {
+  camera?: ProctoringCamera,
+): (type: ProctorType, details?: Record<string, string>) => void {
   const { id, device } = attempt;
   const watching = active && attempt.proctoring.enabled;
   const reported = useRef(onReport);
-  const camera = useRef(cameraState);
+  const cameraRef = useRef(camera);
+  const [evidence] = useState(browserEvidence);
   useEffect(() => {
     reported.current = onReport;
-    camera.current = cameraState;
+    cameraRef.current = camera;
   });
+
+  const report = useCallback(
+    (type: ProctorType, details?: Record<string, string>) => {
+      void evidence.report(
+        { attemptId: id, type, at: new Date().toISOString(), ...(details ? { details } : {}) },
+        cameraRef.current?.snapshot() ?? null,
+      );
+      reported.current?.();
+    },
+    [evidence, id],
+  );
 
   useEffect(() => {
     if (!active) return;
@@ -46,7 +76,7 @@ export function useProctoring(
     const beat = () =>
       realtime().emitVolatile('attempt:heartbeat', {
         attemptId: id,
-        ...camera.current?.(),
+        ...cameraRef.current?.state(),
       });
     beat();
     const timer = window.setInterval(beat, HEARTBEAT_SECONDS * 1000);
@@ -55,13 +85,12 @@ export function useProctoring(
 
   useEffect(() => {
     if (!watching) return;
-    const collector = new BrowserEventCollector(window, document, device, (type, details) => {
-      sendProctorEvent(id, type, details);
-      reported.current?.();
-    });
+    const collector = new BrowserEventCollector(window, document, device, report);
     collector.start();
     return () => collector.stop();
-  }, [id, device, watching]);
+  }, [device, watching, report]);
+
+  return report;
 }
 
 /**

@@ -3,7 +3,7 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { loadEnv } from 'vite';
 import { defineConfig } from 'vitest/config';
-import { mediapipeWasm } from './build/mediapipe-wasm';
+import { mediapipeWasm } from './build/mediapipe-wasm.ts';
 
 const repoRoot = path.resolve(import.meta.dirname, '..');
 

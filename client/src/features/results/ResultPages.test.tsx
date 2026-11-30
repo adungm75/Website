@@ -46,8 +46,16 @@ const WORK: AttemptResult['questions'] = [
   },
 ];
 
-function open(result: AttemptResult) {
-  mockApi({ 'GET /api/me': makeMe(), 'GET /api/attempts/bai1/result': result });
+function open(result: AttemptResult, violations: unknown[] = []) {
+  mockApi({
+    'GET /api/me': makeMe(),
+    'GET /api/attempts/bai1/result': result,
+    'GET /api/attempts/bai1/violations': { violations },
+    'GET /api/evidence/vp1': {
+      url: '/api/evidence/vp1/image?exp=1&sig=s',
+      expiresAt: '2026-12-01T03:10:00.000Z',
+    },
+  });
   renderApp('/ket-qua/bai1');
 }
 
@@ -104,6 +112,39 @@ describe('result and review (H5, US-30)', () => {
     const second = within((await screen.findByText('Câu 2')).closest('li')!);
     expect(second.getByText('Đáp án đúng')).toBeInTheDocument();
     expect(second.getByText('B. Lựa chọn b')).toBeInTheDocument();
+  });
+
+  it('lists the counted violations with the learner’s own photos (US-39 criterion 2)', async () => {
+    open({ ...BASE, review: 'chi_diem', level: 'chi_diem' }, [
+      {
+        id: 'vp1',
+        type: '02',
+        level: 1,
+        reason: 'Có nhiều người trước camera',
+        at: '2026-12-01T01:13:00.000Z',
+        hasEvidence: true,
+      },
+      {
+        id: 'vp2',
+        type: '04',
+        level: 2,
+        reason: 'Chuyển sang tab khác',
+        at: '2026-12-01T01:20:00.000Z',
+        hasEvidence: false,
+      },
+    ]);
+    const section = await screen.findByRole('region', { name: 'Vi phạm được tính' });
+    expect(section).toHaveTextContent('Có nhiều người trước camera');
+    expect(section).toHaveTextContent('Chuyển sang tab khác');
+    expect(await screen.findAllByRole('img', { name: 'Ảnh bằng chứng của vi phạm' })).toHaveLength(
+      1,
+    );
+  });
+
+  it('shows no violation section when there is none', async () => {
+    open({ ...BASE, review: 'chi_diem', level: 'chi_diem' });
+    await screen.findByText('Bạn xem được điểm của bài.');
+    expect(screen.queryByRole('region', { name: 'Vi phạm được tính' })).toBeNull();
   });
 
   it('says plainly when the result is someone else’s (criterion 4)', async () => {

@@ -39,6 +39,7 @@ function ports(overrides: Partial<CameraPorts> = {}): CameraPorts {
     openVideo: () => ({
       ready: () => true,
       grab: () => Promise.resolve({ close: vi.fn() } as unknown as ImageBitmap),
+      capture: () => () => Promise.resolve(new Blob(['jpeg'])),
       close: closeVideo,
     }),
     now: () => Date.now(),
@@ -154,6 +155,15 @@ describe('CameraMonitor (US-38)', () => {
     expect(statuses.at(-1)).toEqual({ kind: 'stopped' });
     await vi.advanceTimersByTimeAsync(1000);
     expect(worker.frames).toHaveLength(0);
+  });
+
+  it('takes a photo while the camera gives a picture, and none once it stopped (US-39)', async () => {
+    const camera = monitor();
+    expect(camera.snapshot()).toBeNull();
+    await camera.start();
+    expect(await camera.snapshot()!()).toBeInstanceOf(Blob);
+    camera.stop();
+    expect(camera.snapshot()).toBeNull();
   });
 
   it('stop() releases the camera and the worker, and sends nothing more', async () => {

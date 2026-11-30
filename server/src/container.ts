@@ -43,6 +43,8 @@ import { QuestionsService } from './questions/questions.service';
 import { AttemptQueue } from './proctoring/attempt-queue';
 import { EventBudget } from './proctoring/event-budget';
 import { MonitorFeed } from './proctoring/monitor-feed';
+import { DiskEvidenceStore, type EvidenceStore } from './proctoring/evidence-store';
+import { EvidenceService } from './proctoring/evidence.service';
 import { MonitorService } from './proctoring/monitor.service';
 import { TeacherActionsService } from './proctoring/teacher-actions.service';
 import { TeacherAlerts } from './proctoring/teacher-alerts';
@@ -50,6 +52,7 @@ import { createPushSender, type PushSender } from './push/push-sender';
 import { PrismaPushRepository } from './push/push.repository';
 import { PushService } from './push/push.service';
 import { PrismaProctoringRepository } from './proctoring/proctoring.repository';
+import { UrlSigner } from './proctoring/url-signer';
 import { ProctoringService } from './proctoring/proctoring.service';
 import { ViolationStateMachine } from './proctoring/violation-state-machine';
 import { SocketRelay } from './realtime/relay';
@@ -67,6 +70,8 @@ export interface BaseDeps {
   sms?: SmsSender;
   /** Web Push; built from the VAPID keys of the environment unless a test supplies its own. */
   pushSender?: PushSender;
+  /** Evidence photos; on disk under UPLOAD_DIR unless a test supplies its own. */
+  evidenceStore?: EvidenceStore;
 }
 
 /** Everything the HTTP and socket layers need. Modules reach each other only through services. */
@@ -83,6 +88,7 @@ export interface Container extends BaseDeps {
   scheduler: Scheduler;
   attempts: AttemptsService;
   proctoring: ProctoringService;
+  evidence: EvidenceService;
   monitor: MonitorService;
   teacherActions: TeacherActionsService;
   push: PushService;
@@ -218,6 +224,15 @@ export function buildContainer(base: BaseDeps): Container {
     clock,
   );
 
+  const evidence = new EvidenceService(
+    new PrismaProctoringRepository(prisma),
+    attempts,
+    sessions,
+    base.evidenceStore ?? new DiskEvidenceStore(env.UPLOAD_DIR),
+    new UrlSigner(env.BETTER_AUTH_SECRET, clock),
+    clock,
+  );
+
   const teacherActions = new TeacherActionsService(
     new PrismaProctoringRepository(prisma),
     attempts,
@@ -252,6 +267,7 @@ export function buildContainer(base: BaseDeps): Container {
     exams,
     attempts,
     proctoring,
+    evidence,
     monitor,
     teacherActions,
     push,

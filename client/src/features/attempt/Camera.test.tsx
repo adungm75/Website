@@ -20,6 +20,7 @@ vi.mock('./camera/use-camera', () => ({
       status: enabled ? camera.status : null,
       stream: null,
       state: () => (enabled ? { cameraOn: true, faces: 1 } : { cameraOn: false }),
+      snapshot: () => null,
       retry: () => undefined,
     };
   },

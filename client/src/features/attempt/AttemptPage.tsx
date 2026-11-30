@@ -1,6 +1,7 @@
 import {
   attemptUpdatedSchema,
   cameraUseOf,
+  type CameraType,
   violationNoticeSchema,
   type AttemptResult,
   type AttemptView,
@@ -38,8 +39,9 @@ import { AnswerOutbox } from './answer-outbox';
 import { useAutosave, type SaveState } from './use-autosave';
 import { cameraChosen } from './camera/camera-choice';
 import { CameraCard, CameraLine } from './camera/CameraPanel';
+import { cameraWorking } from './camera/camera-status';
 import { useCamera } from './camera/use-camera';
-import { sendProctorEvent, useFullscreen, useProctoring } from './use-proctoring';
+import { useFullscreen, useProctoring } from './use-proctoring';
 import { StoppedPage, ViolationDialog, ViolationToast, WarningChip } from './ViolationAlerts';
 import {
   cellState,
@@ -256,16 +258,20 @@ function ExamScreen({ attempt }: { attempt: AttemptView & ServerAnchor }) {
     () => cameraUse === 'required' || (cameraUse === 'optional' && cameraChosen(attempt.sessionId)),
   );
   // Each reported event sends the answers at once: if it is the 4th violation, they are in.
-  const camera = useCamera(attempt.device, working && cameraWanted, (type) => {
-    sendProctorEvent(attempt.id, type);
-    void save.flush();
-  });
-  useProctoring(
+  // The camera's own events (01 to 03) go the way of the browser's, with their photo.
+  const reportRef = useRef<((type: CameraType) => void) | null>(null);
+  const camera = useCamera(attempt.device, working && cameraWanted, (type) =>
+    reportRef.current?.(type),
+  );
+  const report = useProctoring(
     attempt,
     working,
     () => void save.flush(),
-    cameraUse === 'off' ? undefined : camera.state,
+    cameraUse === 'off' ? undefined : camera,
   );
+  useEffect(() => {
+    reportRef.current = report;
+  });
   const fullscreen = useFullscreen(attempt, working);
   const done = async (method: 'nguoi_hoc' | 'het_gio') => {
     outbox.clear();
@@ -622,7 +628,11 @@ function ExamScreen({ attempt }: { attempt: AttemptView & ServerAnchor }) {
         </Sheet>
         <Notice text={notice} onDone={() => setNotice(null)} />
         <ViolationToast notice={toast} onDone={() => setToast(null)} />
-        <ViolationDialog notice={alertNotice} onClose={() => setAlertNotice(null)} />
+        <ViolationDialog
+          notice={alertNotice}
+          onClose={() => setAlertNotice(null)}
+          withPhoto={cameraWorking(camera.status)}
+        />
         <SubmitDialogs
           confirming={confirming}
           setConfirming={setConfirming}
@@ -705,7 +715,11 @@ function ExamScreen({ attempt }: { attempt: AttemptView & ServerAnchor }) {
       </div>
       <Notice text={notice} onDone={() => setNotice(null)} />
       <ViolationToast notice={toast} onDone={() => setToast(null)} />
-      <ViolationDialog notice={alertNotice} onClose={() => setAlertNotice(null)} />
+      <ViolationDialog
+        notice={alertNotice}
+        onClose={() => setAlertNotice(null)}
+        withPhoto={cameraWorking(camera.status)}
+      />
       <SubmitDialogs
         confirming={confirming}
         setConfirming={setConfirming}
@@ -909,6 +923,8 @@ function StoppedScreen({
     queryKey: ['attempt-violations', attempt.id],
     queryFn: ({ signal }) =>
       apiFetch<AttemptViolations>(`/attempts/${attempt.id}/violations`, { signal }),
+    // The photo of the last violation is sent just after it: read the list again a few times.
+    refetchInterval: (query) => (query.state.dataUpdateCount < 3 ? 4000 : false),
   });
   const result = useQuery<Pick<AttemptResult, 'score' | 'maxScore' | 'level'>, ApiError>({
     queryKey: ['result', attempt.id],

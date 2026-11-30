@@ -24,7 +24,7 @@ describe('Socket.IO server', () => {
       logger: pino({ level: 'silent' }),
       auth: { authenticate: async () => ({ id: 'u1' }) as SessionUser },
       env: { APP_URL: 'http://localhost:5173' },
-      proctoring: { receive: async () => false, heartbeat: async () => undefined },
+      proctoring: { accept: async () => null, heartbeat: async () => undefined },
       monitor: { canWatch: async () => false },
     });
     await new Promise<void>((resolve) => httpServer!.listen(0, '127.0.0.1', resolve));
@@ -53,9 +53,9 @@ describe('Socket.IO server', () => {
       auth: { authenticate: async () => ({ id: 'u1', role: 'nguoi_hoc' }) as SessionUser },
       env: { APP_URL: 'http://localhost:5173' },
       proctoring: {
-        receive: async (actor, payload) => {
+        accept: async (actor, payload) => {
           received.push({ actor: actor.id, payload });
-          return true;
+          return 'vp1';
         },
         heartbeat: async (actor, payload) => {
           beats.push({ actor: actor.id, payload });
@@ -72,7 +72,8 @@ describe('Socket.IO server', () => {
 
     const event = { attemptId: 'a1', type: '04', at: '2026-12-01T01:00:00.000Z' };
     const ack = await client.timeout(2000).emitWithAck('proctor:event', event);
-    expect(ack).toEqual({ kept: true });
+    // The violation it went into, for the photo (US-39).
+    expect(ack).toEqual({ kept: true, violationId: 'vp1' });
     client.emit('attempt:heartbeat', { attemptId: 'a1' });
     await expect.poll(() => beats).toEqual([{ actor: 'u1', payload: { attemptId: 'a1' } }]);
     expect(received).toEqual([{ actor: 'u1', payload: event }]);
@@ -88,7 +89,7 @@ describe('Socket.IO server', () => {
           ({ id: headers.get('x-user') ?? 'nobody', role: 'nguoi_day' }) as SessionUser,
       },
       env: { APP_URL: 'http://localhost:5173' },
-      proctoring: { receive: async () => false, heartbeat: async () => undefined },
+      proctoring: { accept: async () => null, heartbeat: async () => undefined },
       monitor: { canWatch: async (actor, sessionId) => actor.id === 'gv1' && sessionId === 'ca1' },
     });
     const relay = new SocketRelay();

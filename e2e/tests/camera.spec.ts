@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { ONE_QUESTION, setUp } from './exam-setup';
 
 test.describe('Bản 5: AI camera', () => {
-  test('US-38: H3 kiểm tra camera bằng AI tải từ chính trang; không thấy mặt quá 3 giây thành vi phạm 01', async ({
+  test('US-38, US-39: H3 kiểm tra camera bằng AI tải từ chính trang; không thấy mặt quá 3 giây thành vi phạm 01 có ảnh bằng chứng', async ({
     browser,
   }, testInfo) => {
     test.skip(testInfo.project.name !== 'Desktop Chrome', 'Camera giả chỉ có trên Chrome máy tính');
@@ -41,6 +41,26 @@ test.describe('Bản 5: AI camera', () => {
     // The page keeps answering while the AI runs (criterion 2).
     await page.getByRole('radio', { name: /Đúng/ }).check();
     await expect(page.getByRole('radio', { name: /Đúng/ })).toBeChecked();
+
+    // US-39: a photo of that moment went with the violation; the learner opens it by its link.
+    const attemptId = page.url().split('/').pop()!;
+    let photoOf = '';
+    await expect
+      .poll(async () => {
+        const list = (await (
+          await page.request.get(`/api/attempts/${attemptId}/violations`)
+        ).json()) as { violations: { id: string; hasEvidence: boolean }[] };
+        photoOf = list.violations.find((row) => row.hasEvidence)?.id ?? '';
+        return photoOf;
+      })
+      .not.toBe('');
+    const link = (await (await page.request.get(`/api/evidence/${photoOf}`)).json()) as {
+      url: string;
+    };
+    const photo = await page.request.get(link.url);
+    expect(photo.status()).toBe(200);
+    expect(photo.headers()['content-type']).toBe('image/jpeg');
+    expect((await photo.body()).length).toBeLessThanOrEqual(100 * 1024);
 
     // Criterion 4: the models and the runtime came from this site, no CDN.
     expect(models).toEqual(

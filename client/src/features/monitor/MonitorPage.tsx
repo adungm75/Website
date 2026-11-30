@@ -19,6 +19,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bell, BellOff, List, Users } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useParams } from 'react-router';
+import { EvidencePhoto } from '@/components/EvidencePhoto';
 import { ListSkeleton, LoadError } from '@/components/load-error';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -130,6 +131,26 @@ function describe(event: MonitorEvent): string {
 }
 
 const eventKey = (event: MonitorEvent) => `${event.kind}:${event.attemptId}:${event.at}`;
+
+/** The photo of a violation, loaded only when the teacher asks for it (US-39). */
+function EvidenceToggle({ violation }: { violation: MonitorViolation }) {
+  const [shown, setShown] = useState(false);
+  return (
+    <span className="mt-1 flex flex-col items-start gap-1">
+      <Button
+        variant="outline"
+        size="sm"
+        className="min-h-11"
+        aria-expanded={shown}
+        aria-label={`${shown ? 'Ẩn' : 'Xem'} ảnh bằng chứng lúc ${timeOf(violation.at)}`}
+        onClick={() => setShown((value) => !value)}
+      >
+        {shown ? 'Ẩn ảnh' : 'Xem ảnh'}
+      </Button>
+      {shown && <EvidencePhoto violationId={violation.id} />}
+    </span>
+  );
+}
 
 /** G8 `/gv/ca-thi/:id/giam-sat` (US-34, US-35); a fresh page for each session. */
 export function MonitorPage() {
@@ -711,6 +732,7 @@ function LearnerDetail({ row, total, now }: { row: MonitorLearner; total: number
                       ? LEVEL[violation.level]
                       : 'Chỉ ghi nhận, không tính'}
                 </span>
+                {violation.hasEvidence && <EvidenceToggle violation={violation} />}
               </span>
               {violation.counted && violation.handling === 'chua' && (
                 <Button

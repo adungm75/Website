@@ -10,6 +10,8 @@ export interface CameraHandle {
   stream: MediaStream | null;
   /** For the heartbeat. */
   state(): { cameraOn: boolean; faces?: number };
+  /** A photo of this moment for a violation (US-39), encoded when called; null without a picture. */
+  snapshot(): (() => Promise<Blob | null>) | null;
   /** Releases the camera and asks for it again (after the learner allowed it, say). */
   retry(): void;
 }
@@ -57,6 +59,7 @@ export function useCamera(
     status,
     stream,
     state: () => monitor.current?.state ?? { cameraOn: false },
+    snapshot: () => monitor.current?.snapshot() ?? null,
     retry: () => setRound((count) => count + 1),
   };
 }

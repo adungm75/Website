@@ -12,6 +12,7 @@ import { createProctoringRouter } from './proctoring/proctoring.routes';
 import { createPushRouter } from './push/push.routes';
 import { createQuestionsRouter } from './questions/questions.routes';
 import { createErrorHandler, notFoundHandler } from './common/error-middleware';
+import { loggedUrl } from './common/logger';
 import type { Container } from './container';
 import { createSystemRouter } from './system/system.routes';
 
@@ -26,7 +27,11 @@ export function createApp(container: Container): Express {
       autoLogging: { ignore: (req) => req.url === '/api/health' },
       // One short line per request: no headers, so cookies and tokens never reach the logs.
       serializers: {
-        req: (req: { method: string; url: string }) => ({ method: req.method, url: req.url }),
+        // A photo link carries its signature in the query (US-39): never written to the log.
+        req: (req: { method: string; url: string }) => ({
+          method: req.method,
+          url: loggedUrl(req.url),
+        }),
         res: (res: { statusCode: number }) => ({ statusCode: res.statusCode }),
       },
     }),
@@ -66,6 +71,7 @@ export function createApp(container: Container): Express {
       service: container.proctoring,
       monitor: container.monitor,
       actions: container.teacherActions,
+      evidence: container.evidence,
       authz: container.authz,
     }),
   );

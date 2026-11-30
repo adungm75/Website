@@ -63,6 +63,9 @@ const envSchema = z
       .optional()
       .or(z.literal('')),
 
+    /** Evidence photos (US-39) are kept under `<UPLOAD_DIR>/evidence/`. */
+    UPLOAD_DIR: z.string().min(1).default('./uploads'),
+
     /** Without SMTP_HOST e-mails are written to the server log instead of being sent. */
     SMTP_HOST: z.string().optional(),
     SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(1025),

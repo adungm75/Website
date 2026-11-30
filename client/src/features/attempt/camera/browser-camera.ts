@@ -1,4 +1,5 @@
 import type { CameraPorts, CameraVideo } from './camera-monitor';
+import { fitJpeg, scaledSize } from './evidence';
 
 /** A video that plays the camera off screen: frames are read from it even on a phone layout. */
 export class HiddenVideo implements CameraVideo {
@@ -31,6 +32,18 @@ export class HiddenVideo implements CameraVideo {
 
   grab(): Promise<ImageBitmap> {
     return createImageBitmap(this.video);
+  }
+
+  capture(): () => Promise<Blob | null> {
+    const { width, height } = scaledSize(this.video.videoWidth, this.video.videoHeight);
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext('2d');
+    if (!context) return () => Promise.resolve(null);
+    context.drawImage(this.video, 0, 0, width, height);
+    return () =>
+      fitJpeg((quality) => new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality)));
   }
 
   close(): void {

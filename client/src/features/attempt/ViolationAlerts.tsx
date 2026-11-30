@@ -3,6 +3,7 @@ import { AlertDialog } from 'radix-ui';
 import { Octagon, ShieldAlert, TriangleAlert } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { Link } from 'react-router';
+import { EvidencePhoto } from '@/components/EvidencePhoto';
 import { Button } from '@/components/ui/button';
 import { formatSchoolClock } from '@/lib/school-time';
 import { lower } from '@/lib/terms';
@@ -90,9 +91,12 @@ export function ViolationToast({
 export function ViolationDialog({
   notice,
   onClose,
+  withPhoto = false,
 }: {
   notice: ViolationNotice | null;
   onClose: () => void;
+  /** The camera was on: a photo of the moment was taken (US-39). */
+  withPhoto?: boolean;
 }) {
   const terms = useTerms();
   const teacher = lower(terms.teacher);
@@ -149,9 +153,12 @@ export function ViolationDialog({
                   <p>Lý do: {lower(notice.reason)}</p>
                   <p>
                     Lúc {timeOf(notice.at)}
+                    {withPhoto ? ' · đã chụp ảnh làm bằng chứng' : ''}
                     {red ? ` · đã báo cho ${teacher}` : ''}
                   </p>
+                  {withPhoto && <p>Chỉ bạn và {teacher} xem được ảnh này.</p>}
                 </div>
+                {withPhoto && <EvidencePhoto violationId={notice.violationId} waitForUpload />}
                 {red && (
                   <p className="text-[13px] text-subtle">
                     Nếu đây là nhầm lẫn, {teacher} có thể gỡ vi phạm này.
@@ -179,6 +186,7 @@ export interface ViolationRow {
   level: number;
   reason: string;
   at: string;
+  hasEvidence: boolean;
 }
 
 /** Level 4 (and a stopped attempt opened again): the page that replaces the exam. */
@@ -274,6 +282,11 @@ export function StoppedPage({
                 >
                   {LEVEL_LABELS[violation.level]}
                 </span>
+                {violation.hasEvidence && (
+                  <div className="basis-full">
+                    <EvidencePhoto violationId={violation.id} />
+                  </div>
+                )}
               </li>
             ))}
           </ul>

@@ -76,6 +76,25 @@ export const proctorEventSchema = z
   .refine((event) => Object.keys(event.details ?? {}).length <= 8, 'Quá nhiều chi tiết.');
 export type ProctorEvent = z.infer<typeof proctorEventSchema>;
 
+/** The answer to `proctor:event`: whether it was kept, and the violation it went into. */
+export const proctorAckSchema = z.object({
+  kept: z.boolean(),
+  violationId: z.string().optional(),
+});
+export type ProctorAck = z.infer<typeof proctorAckSchema>;
+
+/** Evidence photos (US-39, section 8.9): one JPEG per violation. */
+export const EVIDENCE_MAX_BYTES = 100 * 1024;
+export const EVIDENCE_MAX_SIDE = 640;
+/** How long after the violation its photo is still taken. */
+export const EVIDENCE_UPLOAD_SECONDS = 120;
+/** How long a link to a photo works (section 8.10). */
+export const EVIDENCE_LINK_MINUTES = 10;
+
+/** `GET /api/evidence/:vid`. */
+export const evidenceLinkSchema = z.object({ url: z.string(), expiresAt: z.iso.datetime() });
+export type EvidenceLink = z.infer<typeof evidenceLinkSchema>;
+
 /** `attempt:violation` (server → learner): a violation that has just started to count. */
 export const violationNoticeSchema = z.object({
   attemptId: z.string(),
@@ -108,6 +127,8 @@ export const attemptViolationsSchema = z.object({
       level: z.number().int().min(1).max(4),
       reason: z.string(),
       at: z.iso.datetime(),
+      /** A photo was taken (US-39); `GET /api/evidence/:id` gives a link to it. */
+      hasEvidence: z.boolean(),
     }),
   ),
 });

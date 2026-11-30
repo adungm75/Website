@@ -81,6 +81,8 @@ export const monitorViolationSchema = z.object({
   at: z.iso.datetime(),
   /** Raw browser events merged into it. */
   eventCount: z.number().int(),
+  /** A photo was taken (US-39). */
+  hasEvidence: z.boolean(),
 });
 export type MonitorViolation = z.infer<typeof monitorViolationSchema>;
 export const monitorViolationsSchema = z.object({ violations: z.array(monitorViolationSchema) });

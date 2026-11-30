@@ -503,6 +503,7 @@ classDiagram
   }
   class ProctoringService {
     +receive(actor, payload) boolean
+    +accept(actor, payload) violationId
     +heartbeat(actor, payload)
     +detectLostSignals() number
   }
@@ -577,6 +578,30 @@ classDiagram
   }
   PushService --> PushSender
   PushService --> PushRepository
+  class EvidenceStore {
+    <<interface>>
+    +save(key, bytes)
+    +read(key) bytes
+    +remove(key)
+  }
+  class DiskEvidenceStore
+  class MemoryEvidenceStore
+  EvidenceStore <|.. DiskEvidenceStore
+  EvidenceStore <|.. MemoryEvidenceStore
+  class UrlSigner {
+    +sign(id, ttl) exp, sig
+    +verify(id, exp, sig) boolean
+  }
+  class EvidenceService {
+    +upload(actor, attemptId, violationId, bytes)
+    +link(actor, violationId) url, expiresAt
+    +open(violationId, exp, sig) bytes
+  }
+  EvidenceService --> EvidenceStore : uploads/evidence/
+  EvidenceService --> UrlSigner : link 10 phút
+  EvidenceService --> ProctoringRepository : anh_chup
+  EvidenceService --> AttemptsService : requireOwn
+  EvidenceService --> SessionsService : người dạy của lớp
   ProctoringService --> EventBudget : giới hạn tần suất
   ProctoringService --> ViolationStateMachine : gộp 3 giây, mức 1 đến 4
   ProctoringService --> Realtime : attempt:violation, attempt:updated
@@ -1132,9 +1157,9 @@ Xác thực bằng phiên đăng nhập khi bắt tay.
 | Sự kiện | Hướng | Dữ liệu |
 |---|---|---|
 | `attempt:join` | người học → máy chủ | `{ attemptId }` (vào phòng `attempt:<id>`) |
-| `proctor:event` | người học → máy chủ | `{ attemptId, type, at, details? }`; trình duyệt gửi 04, 05, 07, 08, 09, 10 (điện thoại 05, 10), camera gửi 01 đến 03 ở Bản 5; không có 06. `at` là giờ thiết bị, chỉ để lưu; máy chủ ghi theo giờ của mình. Trả lời (ack) `{ kept }`, không bao giờ mang số đếm |
+| `proctor:event` | người học → máy chủ | `{ attemptId, type, at, details? }`; trình duyệt gửi 04, 05, 07, 08, 09, 10 (điện thoại 05, 10), camera gửi 01 đến 03 ở Bản 5; không có 06. `at` là giờ thiết bị, chỉ để lưu; máy chủ ghi theo giờ của mình. Trả lời (ack) `{ kept, violationId? }`: mã vi phạm để trang gửi ảnh bằng chứng (US-39), không bao giờ mang số đếm |
 | `attempt:heartbeat` | người học → máy chủ | `{ attemptId }` mỗi 10 giây (Bản 5 thêm `cameraOn`, `faces`); máy chủ lưu `lan_tin_hieu_cuoi`, quá 30 giây không có thì vòng nền đặt `mat_tin_hieu_luc` |
-| `attempt:violation` | máy chủ → người học | `{ violationId, type, level, count, counted, reason, at, evidenceUrl? }` |
+| `attempt:violation` | máy chủ → người học | `{ attemptId, violationId, type, level, count, reason, at }`; ảnh tới sau, trang hỏi `GET /api/evidence/:vid` |
 | `attempt:updated` | máy chủ → người học | `{ status, count, deadline }` (sau gỡ vi phạm, mở lại, cộng phút, bị dừng) |
 | `monitor:join` | người dạy → máy chủ | `{ sessionId }` (vào phòng `session:<id>` sau khi kiểm tra quyền; trả `{ ok }`; trang vào lại phòng sau mỗi lần kết nối lại). `monitor:leave` khi rời trang |
 | `monitor:event` | máy chủ → người dạy | `{ sessionId, kind, attemptId, learnerId, at, type?, level?, count?, reason? }`, `kind` là `violation`, `stopped`, `started`, `submitted`, `signal_lost`, `updated`. Chỉ có mã; tên lấy từ ảnh chụp trạng thái `GET /api/sessions/:id/monitor`, trang tải lại ảnh chụp sau mỗi sự kiện và 15 giây một lần |

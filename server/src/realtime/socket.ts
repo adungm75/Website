@@ -19,7 +19,7 @@ export function createSocketServer(
     logger: Logger;
     auth: { authenticate: Authenticate };
     env: Pick<Env, 'APP_URL'>;
-    proctoring: Pick<ProctoringService, 'receive' | 'heartbeat'>;
+    proctoring: Pick<ProctoringService, 'accept' | 'heartbeat'>;
     monitor: Pick<MonitorService, 'canWatch'>;
   },
 ): SocketServer {
@@ -56,11 +56,16 @@ export function createSocketServer(
     deps.logger.debug({ socketId: socket.id, userId: user.id }, 'socket connected');
 
     // The exam page (US-31): browser events and heartbeats. The acknowledgement only says the
-    // message arrived and whether it was kept; nothing about counting goes back this way.
+    // message arrived, whether it was kept and in which violation, for its photo (US-39);
+    // nothing about counting goes back this way.
     socket.on('proctor:event', (payload: unknown, ack?: unknown) => {
       deps.proctoring
-        .receive(user, payload)
-        .then((kept) => typeof ack === 'function' && ack({ kept }))
+        .accept(user, payload)
+        .then(
+          (violationId) =>
+            typeof ack === 'function' &&
+            ack(violationId ? { kept: true, violationId } : { kept: false }),
+        )
         .catch((error: unknown) => {
           deps.logger.error({ err: error, userId: user.id }, 'could not record a proctoring event');
           if (typeof ack === 'function') ack({ kept: false });

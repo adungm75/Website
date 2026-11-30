@@ -42,6 +42,7 @@ export interface ProctoringRepository {
       dismissReason: string | null;
       occurredAt: Date;
       details: unknown;
+      evidencePath: string | null;
     }[]
   >;
   /** The latest counted violations of a session not dismissed, newest first, with their attempt. */
@@ -72,9 +73,27 @@ export interface ProctoringRepository {
     db: Prisma.TransactionClient,
   ): Promise<void>;
   /** Counted violations not dismissed, oldest first. */
-  countedOf(
-    attemptId: string,
-  ): Promise<{ id: string; type: string; level: number | null; occurredAt: Date }[]>;
+  countedOf(attemptId: string): Promise<
+    {
+      id: string;
+      type: string;
+      level: number | null;
+      occurredAt: Date;
+      evidencePath: string | null;
+    }[]
+  >;
+  /** A violation with its photo and the session of its attempt (US-39). */
+  evidenceOf(id: string): Promise<{
+    id: string;
+    attemptId: string;
+    occurredAt: Date;
+    evidencePath: string | null;
+    attempt: { learnerId: string; examSessionId: string };
+  } | null>;
+  /** Sets the photo unless one is there already. @returns whether it was set. */
+  setEvidence(id: string, path: string): Promise<boolean>;
+  /** Undoes `setEvidence` when the file could not be written. */
+  clearEvidence(id: string): Promise<void>;
   /** Adds a raw event to a violation; `counts` makes it count from now on, with that type. */
   merge(
     id: string,
@@ -99,8 +118,34 @@ export class PrismaProctoringRepository implements ProctoringRepository {
         dismissReason: true,
         occurredAt: true,
         details: true,
+        evidencePath: true,
       },
     });
+  }
+
+  evidenceOf(id: string) {
+    return this.prisma.violation.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        attemptId: true,
+        occurredAt: true,
+        evidencePath: true,
+        attempt: { select: { learnerId: true, examSessionId: true } },
+      },
+    });
+  }
+
+  async clearEvidence(id: string): Promise<void> {
+    await this.prisma.violation.update({ where: { id }, data: { evidencePath: null } });
+  }
+
+  async setEvidence(id: string, path: string): Promise<boolean> {
+    const { count } = await this.prisma.violation.updateMany({
+      where: { id, evidencePath: null },
+      data: { evidencePath: path },
+    });
+    return count === 1;
   }
 
   recentOfSession(sessionId: string, limit: number) {
@@ -147,7 +192,7 @@ export class PrismaProctoringRepository implements ProctoringRepository {
     return this.prisma.violation.findMany({
       where: { attemptId, counted: true, handling: 'chua' },
       orderBy: [{ occurredAt: 'asc' }, { id: 'asc' }],
-      select: { id: true, type: true, level: true, occurredAt: true },
+      select: { id: true, type: true, level: true, occurredAt: true, evidencePath: true },
     });
   }
 

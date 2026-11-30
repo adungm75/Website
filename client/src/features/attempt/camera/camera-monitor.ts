@@ -21,6 +21,11 @@ export interface CameraVideo {
   /** Whether a frame can be taken now. */
   ready(): boolean;
   grab(): Promise<ImageBitmap>;
+  /**
+   * Keeps the current frame (US-39) and gives a function that encodes it as a JPEG of at most
+   * 640 px and 100 KB: the frame is of this moment, the costly encoding only when needed.
+   */
+  capture(): () => Promise<Blob | null>;
   close(): void;
 }
 
@@ -78,6 +83,17 @@ export class CameraMonitor {
     return on && this.lastFaces !== null
       ? { cameraOn: true, faces: this.lastFaces }
       : { cameraOn: on };
+  }
+
+  /** A photo of this moment, encoded when called (US-39); null while there is no picture. */
+  snapshot(): (() => Promise<Blob | null>) | null {
+    if (!this.video?.ready()) return null;
+    try {
+      const encode = this.video.capture();
+      return () => encode().catch(() => null);
+    } catch {
+      return null;
+    }
   }
 
   async start(): Promise<void> {

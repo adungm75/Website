@@ -21,7 +21,7 @@ function fakePorts() {
       workers.push(worker);
       return worker as unknown as Worker;
     },
-    openVideo: () => ({ ready: () => false, grab: vi.fn(), close: vi.fn() }),
+    openVideo: () => ({ ready: () => false, grab: vi.fn(), capture: vi.fn(), close: vi.fn() }),
     now: () => 0,
   });
   return { ports, tracks, workers };
