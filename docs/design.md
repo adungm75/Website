@@ -671,6 +671,49 @@ Mẫu thiết kế trong sơ đồ:
 - **Factory phía giao diện:** `QuestionView` tra bảng component theo loại câu.
 - **Tiêm phụ thuộc qua constructor:** mọi service.
 
+### 3.2 AI camera phía giao diện (Bản 5, US-38)
+
+Chạy trên máy người học; máy chủ chỉ nhận loại vi phạm 01 đến 03 qua `proctor:event` (ADR 0013).
+
+```mermaid
+classDiagram
+  class CameraMonitor {
+    +stream MediaStream
+    +state cameraOn, faces
+    +start()
+    +stop()
+  }
+  class CameraPorts {
+    <<interface>>
+    +getUserMedia(constraints)
+    +createWorker() Worker
+    +openVideo(stream) CameraVideo
+    +now() number
+  }
+  class CameraRules {
+    +observe(reading, at) CameraType[]
+    +reset()
+  }
+  class Stretch {
+    +step(holds, at) CameraType
+    +reset()
+  }
+  class FaceAnalyzer {
+    +create(device, base)$ FaceAnalyzer
+    +analyze(frame, at) FaceReading
+    +close()
+  }
+  CameraMonitor --> CameraPorts : trình duyệt thật hoặc bản giả khi test
+  CameraMonitor --> CameraRules : số mặt, góc quay
+  CameraRules *-- Stretch : 01, 02, 03
+  CameraMonitor ..> FaceAnalyzer : ImageBitmap qua Web Worker
+```
+
+- `CameraMonitor` gửi một khung hình mỗi lần (5/giây trên máy tính, 2/giây trên điện thoại) và chỉ gửi khung mới khi worker đã trả lời, nên giao diện không phải chờ AI.
+- `FaceAnalyzer` (trong `proctoring.worker.ts`) bọc MediaPipe: Face Detector đếm mặt, Face Landmarker (chỉ máy tính) cho góc quay đầu (`yawDegrees`).
+- `CameraRules` là lớp thuần, nhận giờ theo từng khung hình nên test không cần đồng hồ.
+- `useCamera` (hook React) tạo và dừng `CameraMonitor` theo vòng đời trang H3, H4.
+
 ## 4. Cơ sở dữ liệu
 
 CSDL lưu giờ theo **UTC**; giao diện hiển thị giờ Việt Nam. Nội dung riêng từng loại câu nằm trong cột JSON. Khóa chính là chuỗi `cuid`. Danh sách cột đầy đủ: HD mục 6.1 và `server/prisma/schema.prisma` (model và field đặt tên tiếng Anh, `@@map`/`@map` giữ tên bảng và cột tiếng Việt không dấu; tên bảng trong MySQL viết thường, xem ADR 0002).

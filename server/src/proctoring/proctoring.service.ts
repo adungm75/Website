@@ -1,11 +1,15 @@
 import {
   browserTypesOf,
+  cameraTypesOf,
+  cameraUseOf,
   heartbeatSchema,
   proctorEventSchema,
   VIOLATION_LABELS,
   type AttemptUpdated,
   type AttemptViolations,
+  type Device,
   type ProctorEvent,
+  type ProctorType,
   type SessionConfig,
   type ViolationNotice,
   type ViolationType,
@@ -22,6 +26,12 @@ import type { ProctoringRepository, RawEvent } from './proctoring.repository';
 import type { ViolationDecision, ViolationStateMachine } from './violation-state-machine';
 
 type Actor = Pick<SessionUser, 'id' | 'role'>;
+
+/** What the attempt's page can report: its browser's types, and the camera's when it is used. */
+function detectable(device: Device, proctoring: SessionConfig['proctoring']): ProctorType[] {
+  const camera = cameraUseOf(proctoring, device) === 'off' ? [] : cameraTypesOf(device);
+  return [...camera, ...browserTypesOf(device)];
+}
 
 /**
  * How many messages are let through, in a minute: per attempt to the table, and per account
@@ -66,7 +76,7 @@ export class ProctoringService {
     if (!found) return false;
     const { attempt, proctoring } = found;
     if (attempt.status !== 'dang_lam' || !proctoring.enabled) return false;
-    if (!browserTypesOf(attempt.device).includes(event.type)) return false;
+    if (!detectable(attempt.device, proctoring).includes(event.type)) return false;
     if (!this.budgets.attempt.take(attempt.id)) return false;
     const outcome = await this.queue.run(attempt.id, () =>
       this.record(attempt.id, event, proctoring),

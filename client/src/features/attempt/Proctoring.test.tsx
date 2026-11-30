@@ -45,7 +45,7 @@ const ATTEMPT: AttemptView = {
   submittedAt: null,
   serverTime: '2026-12-01T01:12:45.000Z',
   violationCount: 0,
-  proctoring: { enabled: true, fullscreen: true },
+  proctoring: { enabled: true, fullscreen: true, camera: 'tat' as const },
   questions: [
     {
       id: 'q1',
@@ -78,7 +78,7 @@ describe('the exam page watches the browser (US-31)', () => {
   });
 
   it('sends nothing when the session does not proctor', async () => {
-    open({ proctoring: { enabled: false, fullscreen: false } });
+    open({ proctoring: { enabled: false, fullscreen: false, camera: 'tat' as const } });
     await screen.findByText('Câu 1 / 1');
     window.dispatchEvent(new Event('blur'));
     expect(sent('proctor:event')).toEqual([]);
@@ -87,7 +87,7 @@ describe('the exam page watches the browser (US-31)', () => {
 
   it('sends a heartbeat at once and every 10 seconds (criterion 4)', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    open({ proctoring: { enabled: false, fullscreen: false } });
+    open({ proctoring: { enabled: false, fullscreen: false, camera: 'tat' as const } });
     await screen.findByText('Câu 1 / 1');
     expect(sent('attempt:heartbeat')).toHaveLength(1);
     await act(() => vi.advanceTimersByTimeAsync(10_000));

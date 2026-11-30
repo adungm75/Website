@@ -1,7 +1,25 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
 import { API_PORT, API_URL, DATABASE_URL, WEB_PORT, WEB_URL } from './env';
 
 const isCI = Boolean(process.env.CI);
+
+/**
+ * The fake camera of Desktop Chrome (US-38): one plain grey frame, played over and over, so the
+ * camera's AI surely sees no face (Chrome's own test pattern is sometimes taken for one).
+ */
+function greyCamera(): string {
+  const file = path.join(os.tmpdir(), 'e2e-grey-camera.y4m');
+  const [width, height] = [320, 240];
+  const header = `YUV4MPEG2 W${width} H${height} F5:1 Ip A1:1 C420jpeg
+FRAME
+`;
+  const frame = Buffer.alloc((width * height * 3) / 2, 128);
+  fs.writeFileSync(file, Buffer.concat([Buffer.from(header, 'ascii'), frame]));
+  return file;
+}
 
 // Playwright's WebKit build is unsigned, so Windows Smart App Control refuses to start it.
 // On such a machine set E2E_WEBKIT=off: the iPhone profile then runs on Chromium with the same
@@ -29,7 +47,20 @@ export default defineConfig({
     trace: 'on-first-retry',
   },
   projects: [
-    { name: 'Desktop Chrome', use: { ...devices['Desktop Chrome'] } },
+    {
+      name: 'Desktop Chrome',
+      use: {
+        ...devices['Desktop Chrome'],
+        // A fake camera that needs no permission prompt (US-38), showing no face.
+        launchOptions: {
+          args: [
+            '--use-fake-device-for-media-stream',
+            '--use-fake-ui-for-media-stream',
+            `--use-file-for-fake-video-capture=${greyCamera()}`,
+          ],
+        },
+      },
+    },
     { name: 'iPhone 13', use: { ...devices['iPhone 13'], ...iPhoneBrowser } },
     { name: 'Pixel 7', use: { ...devices['Pixel 7'] } },
   ],

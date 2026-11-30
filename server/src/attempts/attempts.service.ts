@@ -216,6 +216,7 @@ export class AttemptsService {
       proctoring: {
         enabled: session.config.proctoring.enabled,
         fullscreen: session.config.proctoring.fullscreen,
+        camera: session.config.proctoring.camera,
       },
       questions: shown.map((question) => ({
         id: question.id,

@@ -3,6 +3,7 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { loadEnv } from 'vite';
 import { defineConfig } from 'vitest/config';
+import { mediapipeWasm } from './build/mediapipe-wasm';
 
 const repoRoot = path.resolve(import.meta.dirname, '..');
 
@@ -13,7 +14,9 @@ export default defineConfig(({ mode }) => {
   const apiTarget = env.API_URL || 'http://localhost:3000';
 
   return {
-    plugins: [react(), tailwindcss()],
+    plugins: [react(), tailwindcss(), mediapipeWasm()],
+    // The camera worker (US-38) is loaded as a module worker.
+    worker: { format: 'es' },
     resolve: {
       alias: { '@': path.resolve(import.meta.dirname, 'src') },
     },

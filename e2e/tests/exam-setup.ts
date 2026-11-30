@@ -88,7 +88,14 @@ export async function setUp(
           closeAt: at(times.closeIn),
           durationMinutes: times.durationMinutes,
           lateFullTime: times.lateFullTime ?? true,
-          config: times.config ?? {},
+          // No camera unless a test asks for it: the fake camera shows no face, which counts.
+          config: {
+            ...times.config,
+            proctoring: {
+              camera: 'tat',
+              ...(times.config?.proctoring as Record<string, unknown> | undefined),
+            },
+          },
         },
       }),
     );

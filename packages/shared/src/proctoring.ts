@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { Device } from './attempts';
-import { VIOLATION_TYPES } from './sessions';
+import { VIOLATION_TYPES, type SessionConfig } from './sessions';
 
 /** Section 8.7: `heartbeat_giay` and `mat_tin_hieu_giay` of CAU_HINH_GIAM_SAT. */
 export const HEARTBEAT_SECONDS = 10;
@@ -19,6 +19,47 @@ export function browserTypesOf(device: Device): readonly BrowserType[] {
   return device === 'dien_thoai' ? ['05', '10'] : BROWSER_TYPES;
 }
 
+/** The violation types the camera detects (section 8.9, US-38). */
+export const CAMERA_TYPES = ['01', '02', '03'] as const;
+export type CameraType = (typeof CAMERA_TYPES)[number];
+
+/** Every type a page may report: never 06 (US-32). */
+export const PROCTOR_TYPES = [...CAMERA_TYPES, ...BROWSER_TYPES] as const;
+export type ProctorType = (typeof PROCTOR_TYPES)[number];
+
+/** A turned head (03) is told only on a computer: a phone is held, and turns with the head. */
+export function cameraTypesOf(device: Device): readonly CameraType[] {
+  return device === 'dien_thoai' ? ['01', '02'] : CAMERA_TYPES;
+}
+
+/**
+ * Whether the camera runs for an attempt on this device. `bat_buoc_may_tinh` requires it on a
+ * computer and leaves it to the learner on a phone (section 8.9: "điện thoại (nếu bật camera)").
+ */
+export type CameraUse = 'off' | 'optional' | 'required';
+export function cameraUseOf(
+  proctoring: Pick<SessionConfig['proctoring'], 'enabled' | 'camera'>,
+  device: Device,
+): CameraUse {
+  if (!proctoring.enabled || proctoring.camera === 'tat') return 'off';
+  if (proctoring.camera === 'bat_buoc_may_tinh' && device === 'may_tinh') return 'required';
+  return 'optional';
+}
+
+/** Frames looked at each second (section 8.9): fewer on a phone, to spare its battery. */
+export const CAMERA_FPS: Record<Device, number> = { may_tinh: 5, dien_thoai: 2 };
+
+/** US-38 criterion 1. */
+export const CAMERA_LIMITS = {
+  /** 01: no face for more than this. */
+  noFaceMs: 3000,
+  /** 02: two faces or more for at least this. */
+  manyFacesMs: 1000,
+  /** 03: head turned past `turnDegrees` for more than this. */
+  turnedMs: 3000,
+  turnDegrees: 35,
+} as const;
+
 /**
  * `proctor:event` (section 9.2). The browser says only what happened: whether it counts, and
  * at which level, is for the server alone (US-32 criterion 4), so nothing else is accepted.
@@ -27,7 +68,7 @@ export function browserTypesOf(device: Device): readonly BrowserType[] {
 export const proctorEventSchema = z
   .object({
     attemptId: z.string().min(1).max(64),
-    type: z.enum(BROWSER_TYPES),
+    type: z.enum(PROCTOR_TYPES),
     at: z.iso.datetime(),
     details: z.record(z.string().max(32), z.string().max(200)).optional(),
   })
@@ -72,8 +113,15 @@ export const attemptViolationsSchema = z.object({
 });
 export type AttemptViolations = z.infer<typeof attemptViolationsSchema>;
 
-/** `attempt:heartbeat`, every HEARTBEAT_SECONDS while the exam page is open. */
-export const heartbeatSchema = z.object({ attemptId: z.string().min(1).max(64) });
+/**
+ * `attempt:heartbeat`, every HEARTBEAT_SECONDS while the exam page is open; with the camera's
+ * state when the session uses it (section 9.2).
+ */
+export const heartbeatSchema = z.object({
+  attemptId: z.string().min(1).max(64),
+  cameraOn: z.boolean().optional(),
+  faces: z.number().int().min(0).max(20).optional(),
+});
 
 /** No heartbeat for more than SIGNAL_LOST_SECONDS, counting from the start before the first. */
 export function signalLost(

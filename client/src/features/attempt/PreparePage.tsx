@@ -1,6 +1,13 @@
-import { START_BLOCK_MESSAGES, type PrepareView, type StartResult } from '@app/shared';
+import {
+  cameraUseOf,
+  START_BLOCK_MESSAGES,
+  type CameraUse,
+  type Device,
+  type PrepareView,
+  type StartResult,
+} from '@app/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { ListSkeleton, LoadError } from '@/components/load-error';
 import { Alert } from '@/components/ui/alert';
@@ -9,6 +16,10 @@ import { apiFetch, type ApiError } from '@/lib/api';
 import { formatSchoolTime } from '@/lib/school-time';
 import { anchored, useServerNow, type ServerAnchor } from '@/lib/server-clock';
 import { usePageTitle } from '@/lib/use-page-title';
+import { cameraChosen, chooseCamera } from './camera/camera-choice';
+import { CameraPreview, CameraStatusText } from './camera/CameraPanel';
+import { cameraWorking, PRIVACY_NOTE } from './camera/camera-status';
+import { useCamera } from './camera/use-camera';
 
 const CAMERA_TEXT = {
   tat: 'Không dùng camera',
@@ -57,6 +68,85 @@ function Countdown({ view, onOpen }: { view: PrepareView & ServerAnchor; onOpen:
   );
 }
 
+/**
+ * The camera check of H3 (US-38 criterion 3): a preview and how many faces the AI sees. A camera
+ * the session requires opens at once; an optional one waits for the learner, whose choice the
+ * exam page follows. @param onWorking whether the camera gives a picture now.
+ */
+function CameraCheck({
+  sessionId,
+  device,
+  use,
+  onWorking,
+}: {
+  sessionId: string;
+  device: Device;
+  use: Exclude<CameraUse, 'off'>;
+  onWorking: (working: boolean) => void;
+}) {
+  const [chosen, setChosen] = useState(() => cameraChosen(sessionId));
+  const on = use === 'required' || chosen;
+  const camera = useCamera(device, on);
+  const working = cameraWorking(camera.status);
+  const report = useRef(onWorking);
+  useEffect(() => {
+    report.current = onWorking;
+  });
+  useEffect(() => report.current(working), [working]);
+  const failed =
+    camera.status?.kind === 'denied' ||
+    camera.status?.kind === 'unavailable' ||
+    camera.status?.kind === 'stopped';
+  const choose = (next: boolean) => {
+    chooseCamera(sessionId, next);
+    setChosen(next);
+  };
+
+  return (
+    <section
+      aria-labelledby="camera-check-title"
+      className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-4"
+    >
+      <h2 id="camera-check-title" className="font-semibold">
+        Kiểm tra camera
+      </h2>
+      {use === 'required' ? (
+        <p className="text-[13px] text-subtle">Ca thi này yêu cầu bật camera trên máy tính.</p>
+      ) : (
+        <p className="text-[13px] text-subtle">
+          Ca thi này cho phép bạn chọn có dùng camera hay không.
+        </p>
+      )}
+      {on && (
+        <>
+          <CameraStatusText status={camera.status} />
+          <div className="w-full max-w-sm">
+            <CameraPreview stream={camera.stream} />
+          </div>
+        </>
+      )}
+      <p className="text-[13px] text-subtle">{PRIVACY_NOTE}</p>
+      <div className="flex flex-wrap gap-2">
+        {on && failed && (
+          <Button variant="outline" onClick={camera.retry}>
+            Thử lại
+          </Button>
+        )}
+        {use === 'optional' &&
+          (chosen ? (
+            <Button variant="outline" onClick={() => choose(false)}>
+              Tắt camera
+            </Button>
+          ) : (
+            <Button variant="outline" onClick={() => choose(true)}>
+              Bật camera
+            </Button>
+          ))}
+      </div>
+    </section>
+  );
+}
+
 /** H3: what the session is, and the Start button once it may be pressed (US-26). */
 export function PreparePage() {
   const id = String(useParams().id);
@@ -68,6 +158,7 @@ export function PreparePage() {
       anchored(await apiFetch<PrepareView>(`/sessions/${id}/prepare`, { signal })),
   });
   usePageTitle(prepare.data?.session.title ?? 'Chuẩn bị vào thi');
+  const [cameraOk, setCameraOk] = useState(false);
   const start = useMutation({
     mutationFn: () => apiFetch<StartResult>(`/sessions/${id}/start`, { method: 'POST', body: {} }),
     onSuccess: async (result) => {
@@ -88,6 +179,7 @@ export function PreparePage() {
 
   const view = prepare.data;
   const { session } = view;
+  const cameraUse = cameraUseOf(session.proctoring, view.device);
   const facts = [
     ['Lớp', `${session.classroomName} · ${session.subjectName}`],
     ['Số câu', `${session.questionCount} câu`],
@@ -141,10 +233,21 @@ export function PreparePage() {
           {view.blocked && view.blocked !== 'chua_mo' && (
             <Alert tone="info">{START_BLOCK_MESSAGES[view.blocked]}</Alert>
           )}
+          {/* Only while the learner may still start: a closed session needs no camera. */}
+          {cameraUse !== 'off' && (view.blocked === null || view.blocked === 'chua_mo') && (
+            <CameraCheck
+              sessionId={session.id}
+              device={view.device}
+              use={cameraUse}
+              onWorking={setCameraOk}
+            />
+          )}
           {start.isError && <Alert tone="danger">{start.error.message}</Alert>}
           <Button
             className="self-start"
-            disabled={view.blocked !== null || start.isPending}
+            disabled={
+              view.blocked !== null || start.isPending || (cameraUse === 'required' && !cameraOk)
+            }
             onClick={() => start.mutate()}
           >
             Vào thi

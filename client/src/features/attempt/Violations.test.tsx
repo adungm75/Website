@@ -30,7 +30,7 @@ const ATTEMPT: AttemptView = {
   submittedAt: null,
   serverTime: '2026-12-01T01:12:45.000Z',
   violationCount: 0,
-  proctoring: { enabled: true, fullscreen: false },
+  proctoring: { enabled: true, fullscreen: false, camera: 'tat' as const },
   questions: [
     {
       id: 'q1',

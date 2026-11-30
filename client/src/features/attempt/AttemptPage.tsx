@@ -1,5 +1,6 @@
 import {
   attemptUpdatedSchema,
+  cameraUseOf,
   violationNoticeSchema,
   type AttemptResult,
   type AttemptView,
@@ -35,7 +36,10 @@ import { QuestionView } from '../questions/QuestionView';
 import { KIND_LABELS, kindOf } from '../questions/editor-model';
 import { AnswerOutbox } from './answer-outbox';
 import { useAutosave, type SaveState } from './use-autosave';
-import { useFullscreen, useProctoring } from './use-proctoring';
+import { cameraChosen } from './camera/camera-choice';
+import { CameraCard, CameraLine } from './camera/CameraPanel';
+import { useCamera } from './camera/use-camera';
+import { sendProctorEvent, useFullscreen, useProctoring } from './use-proctoring';
 import { StoppedPage, ViolationDialog, ViolationToast, WarningChip } from './ViolationAlerts';
 import {
   cellState,
@@ -246,8 +250,22 @@ function ExamScreen({ attempt }: { attempt: AttemptView & ServerAnchor }) {
     }
   });
   const working = phase === 'working' && !stopped;
+  // The camera (US-38): required on a computer, or turned on by the learner at H3.
+  const cameraUse = cameraUseOf(attempt.proctoring, attempt.device);
+  const [cameraWanted] = useState(
+    () => cameraUse === 'required' || (cameraUse === 'optional' && cameraChosen(attempt.sessionId)),
+  );
   // Each reported event sends the answers at once: if it is the 4th violation, they are in.
-  useProctoring(attempt, working, () => void save.flush());
+  const camera = useCamera(attempt.device, working && cameraWanted, (type) => {
+    sendProctorEvent(attempt.id, type);
+    void save.flush();
+  });
+  useProctoring(
+    attempt,
+    working,
+    () => void save.flush(),
+    cameraUse === 'off' ? undefined : camera.state,
+  );
   const fullscreen = useFullscreen(attempt, working);
   const done = async (method: 'nguoi_hoc' | 'het_gio') => {
     outbox.clear();
@@ -536,7 +554,10 @@ function ExamScreen({ attempt }: { attempt: AttemptView & ServerAnchor }) {
             />
           </div>
         </header>
-        <div className="flex-1 p-3">{questionCard}</div>
+        <div className="flex-1 p-3">
+          {questionCard}
+          {cameraUse !== 'off' && <CameraLine status={camera.status} onRetry={camera.retry} />}
+        </div>
         <nav
           aria-label="Chuyển câu"
           className="fixed inset-x-0 bottom-0 z-10 flex items-center gap-2 border-t border-border bg-surface px-3 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]"
@@ -672,6 +693,14 @@ function ExamScreen({ attempt }: { attempt: AttemptView & ServerAnchor }) {
               onPick={go}
             />
           </section>
+          {cameraWanted && (
+            <CameraCard
+              status={camera.status}
+              stream={camera.stream}
+              online={!save.offline}
+              onRetry={camera.retry}
+            />
+          )}
         </aside>
       </div>
       <Notice text={notice} onDone={() => setNotice(null)} />

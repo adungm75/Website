@@ -106,6 +106,38 @@ describe('US-31 · receiving browser events', () => {
   });
 });
 
+describe('US-38 · camera events', () => {
+  it('accepts 01 to 03 from a computer when the session uses the camera', async () => {
+    for (const type of ['01', '02', '03']) {
+      expect(await proctoring.receive(learner(), event(type))).toBe(true);
+    }
+    expect(rawTypes((await violations())[0]!)).toEqual(['01', '02', '03']);
+  });
+
+  it('accepts 01 and 02 but not 03 from a phone (turned head: computer only)', async () => {
+    await useSession({ proctoring: { camera: 'tuy_chon' } });
+    await ctx.prisma.attempt.update({ where: { id: attemptId }, data: { device: 'dien_thoai' } });
+    expect(await proctoring.receive(learner(), event('01'))).toBe(true);
+    expect(await proctoring.receive(learner(), event('02'))).toBe(true);
+    expect(await proctoring.receive(learner(), event('03'))).toBe(false);
+    expect(rawTypes((await violations())[0]!)).toEqual(['01', '02']);
+  });
+
+  it('drops camera events when the session turns the camera off', async () => {
+    await useSession({ proctoring: { camera: 'tat' } });
+    for (const type of ['01', '02', '03']) {
+      expect(await proctoring.receive(learner(), event(type))).toBe(false);
+    }
+    expect(await proctoring.receive(learner(), event('04'))).toBe(true);
+    expect(rawTypes((await violations())[0]!)).toEqual(['04']);
+  });
+
+  it('takes a heartbeat that says whether the camera is on', async () => {
+    await proctoring.heartbeat(learner(), { attemptId, cameraOn: true, faces: 1 });
+    expect((await attempt()).lastHeartbeatAt).toEqual(ctx.clock.now());
+  });
+});
+
 describe('US-32 · the four-step state machine on the server', () => {
   it('counts four events more than 3 seconds apart as levels 1 to 4, and stops the attempt at 4 (criterion 1)', async () => {
     const toUser = vi.spyOn(ctx.container.realtime, 'toUser');

@@ -1,27 +1,53 @@
-import { HEARTBEAT_SECONDS, type AttemptView } from '@app/shared';
+import { HEARTBEAT_SECONDS, type AttemptView, type ProctorType } from '@app/shared';
 import { useEffect, useRef, useState } from 'react';
 import { realtime } from '@/lib/realtime';
 import { BrowserEventCollector } from './browser-events';
 
 type Watched = Pick<AttemptView, 'id' | 'device' | 'proctoring'>;
 
+/** `proctor:event`: what happened, with the device's time only for the record. */
+export function sendProctorEvent(
+  attemptId: string,
+  type: ProctorType,
+  details?: Record<string, string>,
+): void {
+  realtime().emit('proctor:event', {
+    attemptId,
+    type,
+    at: new Date().toISOString(),
+    ...(details ? { details } : {}),
+  });
+}
+
 /**
  * While the attempt is being worked on (US-31): a heartbeat at once and every 10 seconds, and,
  * when the session proctors, every browser event sent to the server as it happens. The device's
  * time goes with each event only for the record; the server dates it by its own clock.
  */
-export function useProctoring(attempt: Watched, active: boolean, onReport?: () => void): void {
+export function useProctoring(
+  attempt: Watched,
+  active: boolean,
+  onReport?: () => void,
+  /** When the camera is used: its state, sent with each heartbeat (US-38). */
+  cameraState?: () => { cameraOn: boolean; faces?: number },
+): void {
   const { id, device } = attempt;
   const watching = active && attempt.proctoring.enabled;
   const reported = useRef(onReport);
+  const camera = useRef(cameraState);
   useEffect(() => {
     reported.current = onReport;
+    camera.current = cameraState;
   });
 
   useEffect(() => {
     if (!active) return;
     // Volatile: a heartbeat held through a network loss says nothing once it arrives late.
-    const beat = () => realtime().emitVolatile('attempt:heartbeat', { attemptId: id });
+    const beat = () =>
+      realtime().emitVolatile('attempt:heartbeat', {
+        attemptId: id,
+        ...camera.current?.(),
+      });
     beat();
     const timer = window.setInterval(beat, HEARTBEAT_SECONDS * 1000);
     return () => window.clearInterval(timer);
@@ -30,12 +56,7 @@ export function useProctoring(attempt: Watched, active: boolean, onReport?: () =
   useEffect(() => {
     if (!watching) return;
     const collector = new BrowserEventCollector(window, document, device, (type, details) => {
-      realtime().emit('proctor:event', {
-        attemptId: id,
-        type,
-        at: new Date().toISOString(),
-        ...(details ? { details } : {}),
-      });
+      sendProctorEvent(id, type, details);
       reported.current?.();
     });
     collector.start();

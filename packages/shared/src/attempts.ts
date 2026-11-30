@@ -75,7 +75,12 @@ export const attemptViewSchema = z.object({
   serverTime: z.iso.datetime(),
   violationCount: z.number().int(),
   /** What the exam page watches (US-31); counting is the server's. */
-  proctoring: z.object({ enabled: z.boolean(), fullscreen: z.boolean() }),
+  proctoring: z.object({
+    enabled: z.boolean(),
+    fullscreen: z.boolean(),
+    /** Whether the camera runs is `cameraUseOf(proctoring, device)` (US-38). */
+    camera: z.enum(CAMERA_MODES),
+  }),
   questions: z.array(
     z.object({
       id: z.string(),

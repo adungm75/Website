@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   browserTypesOf,
+  cameraTypesOf,
+  cameraUseOf,
   heartbeatSchema,
   proctorEventSchema,
   signalLost,
@@ -19,6 +21,36 @@ describe('what the browser reports on each device (US-31, section 8.7)', () => {
   });
 });
 
+describe('what the camera reports on each device (US-38 criterion 1)', () => {
+  it('a computer reports no face, several faces and a turned head', () => {
+    expect(cameraTypesOf('may_tinh')).toEqual(['01', '02', '03']);
+  });
+
+  it('a phone does not report a turned head (computer only)', () => {
+    expect(cameraTypesOf('dien_thoai')).toEqual(['01', '02']);
+  });
+});
+
+describe('cameraUseOf: whether the camera runs on this device (US-38)', () => {
+  const on = (camera: 'tat' | 'tuy_chon' | 'bat_buoc_may_tinh') => ({ enabled: true, camera });
+
+  it('is off when the session does not proctor or turns the camera off', () => {
+    expect(cameraUseOf({ enabled: false, camera: 'bat_buoc_may_tinh' }, 'may_tinh')).toBe('off');
+    expect(cameraUseOf(on('tat'), 'may_tinh')).toBe('off');
+    expect(cameraUseOf(on('tat'), 'dien_thoai')).toBe('off');
+  });
+
+  it('is optional when the session leaves it to the learner', () => {
+    expect(cameraUseOf(on('tuy_chon'), 'may_tinh')).toBe('optional');
+    expect(cameraUseOf(on('tuy_chon'), 'dien_thoai')).toBe('optional');
+  });
+
+  it('is required on a computer only; a phone may still turn it on', () => {
+    expect(cameraUseOf(on('bat_buoc_may_tinh'), 'may_tinh')).toBe('required');
+    expect(cameraUseOf(on('bat_buoc_may_tinh'), 'dien_thoai')).toBe('optional');
+  });
+});
+
 describe('the event and heartbeat messages', () => {
   it('accepts a browser event of a known type', () => {
     expect(
@@ -26,8 +58,16 @@ describe('the event and heartbeat messages', () => {
     ).toEqual({ attemptId: 'a1', type: '04', at: at(0).toISOString() });
   });
 
-  it('refuses a camera type, type 06 and an unknown type, which the browser never sends', () => {
-    for (const type of ['01', '06', '11', 4]) {
+  it('accepts the camera types 01 to 03 (US-38)', () => {
+    for (const type of ['01', '02', '03']) {
+      expect(
+        proctorEventSchema.safeParse({ attemptId: 'a1', type, at: at(0).toISOString() }).success,
+      ).toBe(true);
+    }
+  });
+
+  it('refuses type 06 and an unknown type, which the page never sends', () => {
+    for (const type of ['06', '11', 4]) {
       expect(
         proctorEventSchema.safeParse({ attemptId: 'a1', type, at: at(0).toISOString() }),
       ).toMatchObject({ success: false });
@@ -48,6 +88,16 @@ describe('the event and heartbeat messages', () => {
   it('a heartbeat names its attempt', () => {
     expect(heartbeatSchema.safeParse({ attemptId: 'a1' }).success).toBe(true);
     expect(heartbeatSchema.safeParse({}).success).toBe(false);
+  });
+
+  it('a heartbeat may say whether the camera is on and how many faces it sees (US-38)', () => {
+    expect(heartbeatSchema.parse({ attemptId: 'a1', cameraOn: true, faces: 1 })).toEqual({
+      attemptId: 'a1',
+      cameraOn: true,
+      faces: 1,
+    });
+    expect(heartbeatSchema.safeParse({ attemptId: 'a1', faces: -1 }).success).toBe(false);
+    expect(heartbeatSchema.safeParse({ attemptId: 'a1', faces: 1.5 }).success).toBe(false);
   });
 });
 
