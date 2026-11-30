@@ -92,8 +92,13 @@ export interface ProctoringRepository {
   } | null>;
   /** Sets the photo unless one is there already. @returns whether it was set. */
   setEvidence(id: string, path: string): Promise<boolean>;
-  /** Undoes `setEvidence` when the file could not be written. */
+  /** Undoes `setEvidence` when the file could not be written; forgets a deleted photo. */
   clearEvidence(id: string): Promise<void>;
+  /** Photos of violations of terms that have ended (US-42), by id after `afterId`, a batch at a time. */
+  evidenceOfEndedTerms(
+    limit: number,
+    afterId: string | null,
+  ): Promise<{ id: string; evidencePath: string }[]>;
   /** Adds a raw event to a violation; `counts` makes it count from now on, with that type. */
   merge(
     id: string,
@@ -134,6 +139,23 @@ export class PrismaProctoringRepository implements ProctoringRepository {
         attempt: { select: { learnerId: true, examSessionId: true } },
       },
     });
+  }
+
+  async evidenceOfEndedTerms(
+    limit: number,
+    afterId: string | null,
+  ): Promise<{ id: string; evidencePath: string }[]> {
+    const rows = await this.prisma.violation.findMany({
+      where: {
+        evidencePath: { not: null },
+        attempt: { examSession: { classroom: { term: { status: 'da_ket_thuc' } } } },
+        ...(afterId ? { id: { gt: afterId } } : {}),
+      },
+      orderBy: { id: 'asc' },
+      select: { id: true, evidencePath: true },
+      take: limit,
+    });
+    return rows.map((row) => ({ id: row.id, evidencePath: row.evidencePath! }));
   }
 
   async clearEvidence(id: string): Promise<void> {

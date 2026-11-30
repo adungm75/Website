@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { ONE_QUESTION, setUp } from './exam-setup';
+import { ONE_QUESTION, SECOND_LEARNER, setUp } from './exam-setup';
+import { LEARNER } from './support';
 
 test.describe('Bản 5: AI camera', () => {
   test('US-38, US-39: H3 kiểm tra camera bằng AI tải từ chính trang; không thấy mặt quá 3 giây thành vi phạm 01 có ảnh bằng chứng', async ({
@@ -7,7 +8,10 @@ test.describe('Bản 5: AI camera', () => {
   }, testInfo) => {
     test.skip(testInfo.project.name !== 'Desktop Chrome', 'Camera giả chỉ có trên Chrome máy tính');
     test.setTimeout(120_000);
-    const { learners, schedule } = await setUp(browser, testInfo, ONE_QUESTION);
+    const { learners, schedule } = await setUp(browser, testInfo, ONE_QUESTION, [
+      LEARNER,
+      SECOND_LEARNER,
+    ]);
     const page = learners[0]!;
     const session = await schedule('Camera', {
       openIn: -5,
@@ -61,6 +65,8 @@ test.describe('Bản 5: AI camera', () => {
     expect(photo.status()).toBe(200);
     expect(photo.headers()['content-type']).toBe('image/jpeg');
     expect((await photo.body()).length).toBeLessThanOrEqual(100 * 1024);
+    // Scenario 12: another learner of the same class may not ask for it.
+    expect((await learners[1]!.request.get(`/api/evidence/${photoOf}`)).status()).toBe(403);
 
     // Criterion 4: the models and the runtime came from this site, no CDN.
     expect(models).toEqual(

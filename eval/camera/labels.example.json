@@ -1,0 +1,18 @@
+{
+  "videos": [
+    {
+      "file": "an-anh-sang-tot.webm",
+      "condition": "Ánh sáng tốt",
+      "device": "may_tinh",
+      "events": [
+        { "type": "01", "start": 42.0, "end": 49.5 },
+        { "type": "03", "start": 75.0, "end": 81.0 }
+      ]
+    },
+    {
+      "file": "binh-anh-sang-yeu.webm",
+      "condition": "Ánh sáng yếu",
+      "events": [{ "type": "02", "start": 30.0, "end": 34.0 }]
+    }
+  ]
+}

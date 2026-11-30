@@ -105,6 +105,31 @@ export class EvidenceService {
     return { bytes, maxAgeSeconds: Math.max(0, left) };
   }
 
+  /**
+   * The background loop, once a day (US-42 criterion 1; section 8.10): the photos of terms that
+   * have ended are deleted, file then path; the violations, scores and history stay. A photo
+   * that fails is logged and tried again the next day. @returns how many were deleted.
+   */
+  async deleteOfEndedTerms(onError: (id: string, error: unknown) => void): Promise<number> {
+    let deleted = 0;
+    // Through the ids once: a photo that fails is not met again before the next day.
+    let afterId: string | null = null;
+    for (;;) {
+      const batch = await this.repository.evidenceOfEndedTerms(200, afterId);
+      for (const photo of batch) {
+        try {
+          await this.store.remove(photo.evidencePath);
+          await this.repository.clearEvidence(photo.id);
+          deleted += 1;
+        } catch (error) {
+          onError(photo.id, error);
+        }
+      }
+      if (batch.length < 200) return deleted;
+      afterId = batch.at(-1)!.id;
+    }
+  }
+
   /** The learner of the attempt; otherwise a teacher of the class or an administrator. */
   private async mayView(
     actor: Actor,

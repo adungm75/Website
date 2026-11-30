@@ -1,5 +1,5 @@
 import { attemptViolationsSchema, evidenceLinkSchema, monitorViolationsSchema } from '@app/shared';
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestContext } from '../../test/context';
 import { examFixture, openSession, startAttempt, type ExamFixture } from '../../test/exam-fixture';
 import { browser, signUpVerified, type Browser } from '../../test/http';
@@ -151,5 +151,60 @@ describe('GET /api/evidence/:vid (US-39 criteria 2 to 4)', () => {
     const other = await report('04');
     expect(other).not.toBe(violationId);
     await fx.learner.get(`/api/evidence/${other}`).expect(404);
+  });
+});
+
+describe('photos are deleted once the term has ended (US-42 criterion 1)', () => {
+  beforeEach(async () => {
+    await upload(tinyJpeg(320, 240)).expect(204);
+  });
+
+  const termOf = async () => {
+    const attempt = await ctx.prisma.attempt.findUniqueOrThrow({
+      where: { id: attemptId },
+      include: { examSession: { include: { classroom: true } } },
+    });
+    return attempt.examSession.classroom.termId;
+  };
+
+  it('leaves the photos of a term in progress', async () => {
+    expect(await ctx.container.evidence.deleteOfEndedTerms(() => undefined)).toBe(0);
+    expect(ctx.photos.files.size).toBe(1);
+  });
+
+  it('deletes the file and its path, keeping the violation and the attempt', async () => {
+    await ctx.prisma.term.update({
+      where: { id: await termOf() },
+      data: { status: 'da_ket_thuc' },
+    });
+    expect(await ctx.container.evidence.deleteOfEndedTerms(() => undefined)).toBe(1);
+    expect(ctx.photos.files.size).toBe(0);
+    const violation = await ctx.prisma.violation.findUniqueOrThrow({ where: { id: violationId } });
+    expect(violation).toMatchObject({ evidencePath: null, type: '01' });
+    expect(await ctx.prisma.attempt.findUnique({ where: { id: attemptId } })).not.toBeNull();
+    // Nothing left to do the next time.
+    expect(await ctx.container.evidence.deleteOfEndedTerms(() => undefined)).toBe(0);
+    await fx.learner.get(`/api/evidence/${violationId}`).expect(404);
+  });
+
+  const endTerm = async () =>
+    ctx.prisma.term.update({ where: { id: await termOf() }, data: { status: 'da_ket_thuc' } });
+
+  it('is a job of the background loop', async () => {
+    await endTerm();
+    // A new day for the loop, whatever ran before in this file.
+    ctx.clock.advance(86_400_000);
+    await ctx.container.scheduler.tick();
+    expect(ctx.photos.files.size).toBe(0);
+  });
+
+  it('tries a photo that fails once per run, and goes on with the others', async () => {
+    await endTerm();
+    const remove = vi.spyOn(ctx.photos, 'remove').mockRejectedValue(new Error('disk'));
+    const failed: string[] = [];
+    expect(await ctx.container.evidence.deleteOfEndedTerms((id) => failed.push(id))).toBe(0);
+    expect(failed).toEqual([violationId]);
+    expect(remove).toHaveBeenCalledTimes(1);
+    remove.mockRestore();
   });
 });

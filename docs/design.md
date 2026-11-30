@@ -628,7 +628,12 @@ classDiagram
     +upload(actor, attemptId, violationId, bytes)
     +link(actor, violationId) url, expiresAt
     +open(violationId, exp, sig) bytes
+    +deleteOfEndedTerms(onError) number
   }
+  class OncePerDay {
+    +run(onError) number
+  }
+  OncePerDay ..> EvidenceService : mỗi ngày, xóa ảnh của kì đã kết thúc
   EvidenceService --> EvidenceStore : uploads/evidence/
   EvidenceService --> UrlSigner : link 10 phút
   EvidenceService --> ProctoringRepository : anh_chup

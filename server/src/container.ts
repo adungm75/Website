@@ -1,3 +1,4 @@
+import { DEFAULT_TIMEZONE } from '@app/shared';
 import {
   QuestionValidator,
   FAILED_ATTEMPT_WINDOW_MINUTES,
@@ -58,6 +59,7 @@ import { UrlSigner } from './proctoring/url-signer';
 import { ProctoringService } from './proctoring/proctoring.service';
 import { ViolationStateMachine } from './proctoring/violation-state-machine';
 import { SocketRelay } from './realtime/relay';
+import { OncePerDay } from './scheduler/once-per-day';
 import { Scheduler } from './scheduler/scheduler';
 import { PrismaSystemRepository } from './system/system.repository';
 import { SystemService } from './system/system.service';
@@ -262,11 +264,19 @@ export function buildContainer(base: BaseDeps): Container {
     clock,
   );
 
+  // Once a day (section 8.5, step 4); the day as at the school.
+  const deleteEndedPhotos = new OncePerDay(DEFAULT_TIMEZONE, clock, (onError) =>
+    evidence.deleteOfEndedTerms(onError),
+  );
   const scheduler = new Scheduler(
     [
       { name: 'session notices', run: (onError) => sessions.sendDueNotices(onError) },
       { name: 'overdue attempts', run: (onError) => attempts.submitOverdue(onError) },
       { name: 'lost signals', run: () => proctoring.detectLostSignals() },
+      {
+        name: 'photos of ended terms',
+        run: (onError) => deleteEndedPhotos.run(onError),
+      },
     ],
     logger,
   );

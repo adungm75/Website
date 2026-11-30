@@ -14,6 +14,10 @@ server/src/generated/
 
 # Runtime data
 uploads/
+# Videos of people for the camera evaluation (US-42): personal data, never committed
+eval/camera/*
+!eval/camera/README.md
+!eval/camera/labels.example.json
 *.log
 
 # Playwright

@@ -23,5 +23,5 @@ US-39 yêu cầu: khi camera bật và có vi phạm, một khung hình JPEG (�
 
 - Ai có đường dẫn (ví dụ được chuyển tiếp) xem được ảnh trong tối đa 10 phút. Chấp nhận được theo HD 8.10, và đường dẫn chỉ cấp cho người có quyền.
 - Đổi `BETTER_AUTH_SECRET` làm mọi đường dẫn đang có hết hiệu lực, không ảnh hưởng ảnh đã lưu.
-- Ảnh chưa bị xóa khi hết kì: US-42 làm việc này trong vòng lặp nền.
+- Ảnh bị xóa khi kì học kết thúc (US-42): `EvidenceService.deleteOfEndedTerms`, mỗi ngày một lần trong vòng lặp nền.
 - Mất mạng lúc sự kiện thì sự kiện vẫn được Socket.IO gửi lại, nhưng ảnh có thể mất nếu ack quá 30 giây.

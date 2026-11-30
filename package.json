@@ -27,7 +27,8 @@
     "db:migrate": "npm run db:migrate -w @app/server",
     "db:deploy": "npm run db:deploy -w @app/server",
     "seed": "npm run seed -w @app/server",
-    "seed:pho-thong": "npm run seed:pho-thong -w @app/server"
+    "seed:pho-thong": "npm run seed:pho-thong -w @app/server",
+    "eval:camera": "tsx client/eval/eval-camera.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
