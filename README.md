@@ -4,7 +4,7 @@ Website quản lý thi trắc nghiệm tích hợp AI giám sát, dùng cho mộ
 
 Người dạy tạo đề (soạn tay, dán văn bản, tải Word/Excel, hoặc nhờ trợ lý AI) và lên lịch ca thi. Người học làm bài trên máy tính hoặc điện thoại. Hệ thống giám sát bằng sự kiện trình duyệt và webcam, cảnh báo 3 lần, dừng bài ở lần vi phạm thứ 4, chấm điểm tự động.
 
-> **Trạng thái:** đã xong Bản 0 (nền tảng) và Bản 1 (tài khoản: email, số điện thoại, Google, Microsoft, vai trò, trang tài khoản). Đăng nhập Google và Microsoft chưa thử với khóa thật. Tiến độ chi tiết và các phần chưa kiểm thử: [PROGRESS.md](PROGRESS.md).
+> **Trạng thái:** đã xong Bản 0 (nền tảng) và Bản 1 (tài khoản: email, số điện thoại, Google, Microsoft, vai trò, trang tài khoản). Đăng nhập Google và Microsoft chưa thử với khóa thật.
 
 ## Yêu cầu
 
@@ -42,7 +42,7 @@ dev.cmd exec npm test    :: chạy một lệnh bất kỳ với Node.js portabl
 dev.cmd stop             :: tắt MySQL + Mailpit
 ```
 
-Không cần quyền quản trị và không sửa PATH của hệ thống. Thư mục `.tools\` không được commit.
+Không cần quyền quản trị và không sửa PATH của hệ thống.
 
 ### Địa chỉ
 
@@ -53,10 +53,6 @@ Không cần quyền quản trị và không sửa PATH của hệ thống. Thư
 | Hộp thư thử (Mailpit) | http://localhost:8025 |
 
 Tài khoản mẫu (mật khẩu chung `Demo@1234`) do `npm run seed` tạo; quản trị viên là `admin@demo.local` (khớp `ADMIN_EMAIL`). Khi chạy dev, trang `/dev/dang-nhap-nhanh` liệt kê và đăng nhập nhanh bằng các tài khoản này; bản production không có trang đó. Thư xác minh và đặt lại mật khẩu xem ở Mailpit; mã OTP số điện thoại được ghi ra log của máy chủ.
-
-## Cấu hình
-
-Không có file `.env` thì hệ thống vẫn chạy ở chế độ phát triển với các dịch vụ giả (OTP ghi ra log, AI giả, thư vào Mailpit). Muốn dùng khóa thật thì chép `.env.example` thành `.env` rồi điền giá trị. **Không commit `.env`.**
 
 ## Lệnh thường dùng
 
@@ -74,15 +70,13 @@ Không có file `.env` thì hệ thống vẫn chạy ở chế độ phát tri�
 | `npm run db:deploy` | Áp migration vào CSDL |
 | `npm run seed` | Nạp dữ liệu mẫu |
 
-Trước khi commit: `npm run lint && npm run typecheck && npm test`.
 
 Lần đầu chạy test đầu cuối cần tải trình duyệt: `npx playwright install chromium webkit`. Trên máy Windows bật Smart App Control, WebKit của Playwright bị chặn: đặt biến `E2E_WEBKIT=off` (`dev.cmd exec` tự đặt) để profile iPhone chạy bằng Chromium.
 
 ## Cấu trúc
 
 ```text
-├── HUONG_DAN_XAY_DUNG.md   đặc tả đầy đủ của dự án
-├── PROGRESS.md             tiến độ
+
 ├── docs/                   yêu cầu, thiết kế, giao diện, kiểm thử, backlog, rủi ro, quyết định
 ├── packages/shared/        schema Zod, kiểu dữ liệu, hằng số dùng chung
 ├── client/                 giao diện React + Vite + Tailwind + shadcn/ui
