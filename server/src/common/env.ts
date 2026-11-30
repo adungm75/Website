@@ -1,5 +1,8 @@
 import { z } from 'zod';
 
+/** Providers of the AI assistant (section 8.12). */
+export const AI_PROVIDERS = ['mock', 'groq', 'openrouter', 'ollama'] as const;
+
 /** The public origin of the web app, without a trailing slash. */
 const originSchema = z.string().transform((value, ctx) => {
   const url = URL.canParse(value) ? new URL(value) : undefined;
@@ -63,6 +66,22 @@ const envSchema = z
       .optional()
       .or(z.literal('')),
 
+    /**
+     * The teacher's AI assistant (section 8.12). `mock` needs no key and never calls the
+     * network; a real provider needs its key (Ollama only its address and model).
+     */
+    AI_PROVIDER: z.enum(AI_PROVIDERS).default('mock'),
+    AI_FALLBACK_PROVIDER: z.enum(AI_PROVIDERS).optional(),
+    GROQ_API_KEY: z.string().optional(),
+    GROQ_MODEL: z.string().default('openai/gpt-oss-120b'),
+    OPENROUTER_API_KEY: z.string().optional(),
+    OPENROUTER_MODEL: z.string().default('openai/gpt-oss-20b'),
+    OLLAMA_BASE_URL: z.url().default('http://localhost:11434'),
+    OLLAMA_MODEL: z.string().optional(),
+    AI_DAILY_LIMIT_PER_TEACHER: z.coerce.number().int().min(0).default(50),
+    /** A provider silent for this long is given up, and the fallback is tried. */
+    AI_TIMEOUT_MS: z.coerce.number().int().min(1000).default(60_000),
+
     /** Evidence photos (US-39) are kept under `<UPLOAD_DIR>/evidence/`. */
     UPLOAD_DIR: z.string().min(1).default('./uploads'),
 
@@ -88,6 +107,25 @@ const envSchema = z
     requireTogether('MICROSOFT_CLIENT_ID', 'MICROSOFT_CLIENT_SECRET');
     requireTogether('MICROSOFT_CLIENT_SECRET', 'MICROSOFT_CLIENT_ID');
     requireTogether('MICROSOFT_CLIENT_ID', 'MICROSOFT_TENANT_ID');
+
+    // A real provider without its key is a mistake to say at start-up, not at the first call.
+    const NEEDS: Record<(typeof AI_PROVIDERS)[number], keyof typeof env | null> = {
+      mock: null,
+      groq: 'GROQ_API_KEY',
+      openrouter: 'OPENROUTER_API_KEY',
+      ollama: 'OLLAMA_MODEL',
+    };
+    for (const key of ['AI_PROVIDER', 'AI_FALLBACK_PROVIDER'] as const) {
+      const provider = env[key];
+      const needed = provider ? NEEDS[provider] : null;
+      if (needed && env[needed] === undefined) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [needed],
+          message: `is required when ${key} is ${provider}`,
+        });
+      }
+    }
   });
 
 export type Env = z.infer<typeof envSchema>;

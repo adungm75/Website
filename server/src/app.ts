@@ -12,6 +12,7 @@ import { createProctoringRouter } from './proctoring/proctoring.routes';
 import { createPushRouter } from './push/push.routes';
 import { createQuestionsRouter } from './questions/questions.routes';
 import { createImportsRouter } from './imports/imports.routes';
+import { createAiRouter } from './ai/ai.routes';
 import { createErrorHandler, notFoundHandler } from './common/error-middleware';
 import { loggedUrl } from './common/logger';
 import { createConsentRouter } from './consent/consent.routes';
@@ -59,6 +60,7 @@ export function createApp(container: Container): Express {
       authz: container.authz,
     }),
   );
+  api.use(createAiRouter({ service: container.ai, authz: container.authz }));
   api.use(createExamsRouter({ service: container.exams, authz: container.authz }));
   api.use(
     createSessionsRouter({

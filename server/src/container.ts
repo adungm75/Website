@@ -9,6 +9,11 @@ import {
   MAX_FAILED_JOINS,
 } from '@app/shared';
 import { PrismaAcademicRepository } from './academic/academic.repository';
+import type { AiProvider } from './ai/ai-provider';
+import { AiQuestionMapper } from './ai/ai-question-mapper';
+import { PrismaAiSessionsRepository } from './ai/ai-sessions.repository';
+import { AiService } from './ai/ai.service';
+import { createAiProvider } from './ai/create-provider';
 import { AcademicService } from './academic/academic.service';
 import { InMemoryAttemptLimiter } from './auth/attempt-limiter';
 import { AuthGateway, CLAIM_TTL_SECONDS } from './auth/auth.gateway';
@@ -82,6 +87,8 @@ export interface BaseDeps {
   sms?: SmsSender;
   /** Web Push; built from the VAPID keys of the environment unless a test supplies its own. */
   pushSender?: PushSender;
+  /** The AI assistant's provider; built from AI_PROVIDER unless a test supplies its own. */
+  aiProvider?: AiProvider;
   /** Evidence photos; on disk under UPLOAD_DIR unless a test supplies its own. */
   evidenceStore?: EvidenceStore;
 }
@@ -113,6 +120,7 @@ export interface Container extends BaseDeps {
   questions: QuestionsService;
   imports: ImportsService;
   drafts: DraftsService;
+  ai: AiService;
   signUpClaims: SignUpClaims;
 }
 
@@ -205,6 +213,17 @@ export function buildContainer(base: BaseDeps): Container {
     exams,
     new QuestionValidator(),
     clock,
+  );
+  const ai = new AiService(
+    base.aiProvider ?? createAiProvider(env, logger),
+    new PrismaAiSessionsRepository(prisma),
+    drafts,
+    academic,
+    new QuestionValidator(),
+    new AiQuestionMapper(),
+    clock,
+    logger,
+    { dailyLimit: env.AI_DAILY_LIMIT_PER_TEACHER, provider: env.AI_PROVIDER },
   );
 
   const sessions = new SessionsService(
@@ -337,6 +356,7 @@ export function buildContainer(base: BaseDeps): Container {
     questions,
     imports,
     drafts,
+    ai,
     signUpClaims,
   };
 }

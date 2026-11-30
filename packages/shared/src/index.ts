@@ -1,6 +1,7 @@
 import './zod-locale';
 
 export * from './academic';
+export * from './ai';
 export * from './age';
 export * from './attempts';
 export * from './answers';

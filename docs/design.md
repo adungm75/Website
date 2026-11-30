@@ -375,6 +375,49 @@ classDiagram
   DraftsService --> ExamsService : createWithQuestions
   DraftsService --> QuestionValidator : kiểm tra lại sau khi sửa
 
+  class AiProvider {
+    <<interface>>
+    +chat(messages, options) AsyncIterable~string~
+    +generateJson(messages, schema) unknown
+  }
+  class OpenAiCompatibleProvider {
+    <<abstract>>
+    #extraBody() object
+  }
+  AiProvider <|.. OpenAiCompatibleProvider
+  OpenAiCompatibleProvider <|-- GroqProvider
+  OpenAiCompatibleProvider <|-- OpenRouterProvider
+  OpenAiCompatibleProvider <|-- OllamaProvider
+  AiProvider <|.. MockProvider
+  class FallbackProvider
+  AiProvider <|.. FallbackProvider
+  FallbackProvider o-- AiProvider : nhà chính, nhà dự phòng
+  class AiSessionsRepository {
+    <<interface>>
+    +findById(id, db) AiSessionRow
+    +list(teacherId, limit) AiSessionRow[]
+    +listSince(teacherId, since, db) AiSessionRow[]
+    +create(data, db)
+    +update(id, data, db)
+    +lockTeacher(teacherId, db)
+    +transaction(work)
+  }
+  class PrismaAiSessionsRepository
+  AiSessionsRepository <|.. PrismaAiSessionsRepository
+  class AiQuestionMapper {
+    +toDraft(question) QuestionDraft
+  }
+  class AiService {
+    +usage(actor) AiUsage
+    +generate(actor, input) GeneratedDraft
+  }
+  AiService --> AiProvider
+  AiService --> AiSessionsRepository : lượt trong ngày
+  AiService --> AiQuestionMapper
+  AiService --> QuestionValidator : kiểm tra đầu ra
+  AiService --> DraftsService : fromAi
+  AiService --> AcademicService : múi giờ của trường
+
   class QuestionsRepository {
     <<interface>>
     +list(filter)
@@ -1203,7 +1246,7 @@ Tiền tố `/api`. Phản hồi lỗi thống nhất `{ error: { code, message,
 | Lớp | `GET/POST /api/classes?termId=`, `GET/PATCH/DELETE /api/classes/:id`, `POST /api/classes/:id/members/import` (Excel), `POST /api/classes/:id/members/home-class`, `DELETE /api/classes/:id/members/:userId`, `POST /api/classes/join` (mã tham gia), `GET /api/me/classes` |
 | Câu hỏi | `GET/POST /api/questions?subjectId=&chapter=&difficulty=&type=&source=`, `GET/PATCH/DELETE /api/questions/:id` |
 | Nhập đề | `POST /api/imports/text`, `POST /api/imports/file?subjectId=&name=` (thân là byte của file .docx/.xlsx/.csv, tối đa 5 MB), `GET /api/imports/template.xlsx`, `GET /api/drafts` (bản nháp chưa tạo đề), `GET/PATCH /api/drafts/:id` (PATCH lưu danh sách câu và kiểm tra lại, thay cho `/validate` riêng), `POST /api/drafts/:id/create-exam` (một giao dịch: `CAU_HOI` + `DE_THI` sẵn sàng, bản nháp `da_tao_de`) |
-| AI | `GET/POST /api/ai/sessions`, `POST /api/ai/sessions/:id/chat` (SSE), `POST /api/ai/generate` → tạo `BAN_NHAP`, `POST /api/ai/normalize` (chuẩn hóa văn bản lỗi) |
+| AI | `GET /api/ai/usage` (`{ used, limit, provider }`), `GET/POST /api/ai/sessions`, `POST /api/ai/sessions/:id/chat` (SSE), `POST /api/ai/generate` → tạo `BAN_NHAP` (nguồn `ai`), `POST /api/ai/normalize` (chuẩn hóa văn bản lỗi); chỉ người dạy và quản trị viên, người học nhận 403; 429 `AI_QUOTA` khi hết lượt, 503 `AI_UNAVAILABLE`, 502 `AI_INVALID_OUTPUT` (ADR 0017) |
 | Đề thi | `GET/POST /api/exams`, `GET/PATCH /api/exams/:id`, `POST /api/exams/:id/duplicate`, `POST /api/exams/:id/random-pick` |
 | Ca thi | `GET/POST /api/sessions` (nhiều lớp → nhiều ca), `GET/PATCH /api/sessions/:id`, `POST /api/sessions/:id/cancel`, `GET /api/sessions/:id/monitor` (ảnh chụp trạng thái cho trang giám sát), `GET /api/sessions/:id/results`, `GET /api/sessions/:id/results.xlsx`, `GET /api/sessions/:id/stats` |
 | Người học | `GET /api/me/schedule?termId=` (H1), `GET /api/sessions/:id/prepare` (H3); đồng ý giám sát xem dòng "Đồng ý" |

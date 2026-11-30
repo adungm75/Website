@@ -70,6 +70,17 @@ export class DraftsService {
     return this.save(actor, input.subjectId, source, original, result);
   }
 
+  /** Questions written by the AI assistant, already checked: a draft without an original. */
+  async fromAi(
+    actor: Actor,
+    input: { subjectId: string; questions: QuestionDraft[] },
+  ): Promise<DraftDetail> {
+    return this.save(actor, input.subjectId, 'ai', null, {
+      questions: input.questions.map((draft) => ({ draft })),
+      errors: [],
+    });
+  }
+
   async list(actor: Actor): Promise<DraftSummary[]> {
     const rows = await this.repository.listOpen(actor.id, LIST_LIMIT);
     return rows.map((row) => {

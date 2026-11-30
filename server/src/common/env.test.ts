@@ -14,6 +14,12 @@ describe('parseEnv', () => {
       UPLOAD_DIR: './uploads',
       SMTP_PORT: 1025,
       MAIL_FROM: 'Thi trắc nghiệm <no-reply@demo.local>',
+      AI_PROVIDER: 'mock',
+      GROQ_MODEL: 'openai/gpt-oss-120b',
+      OPENROUTER_MODEL: 'openai/gpt-oss-20b',
+      OLLAMA_BASE_URL: 'http://localhost:11434',
+      AI_DAILY_LIMIT_PER_TEACHER: 50,
+      AI_TIMEOUT_MS: 60_000,
     });
   });
 
@@ -89,5 +95,15 @@ describe('parseEnv', () => {
 
   it('only knows the fake SMS provider for now', () => {
     expect(() => parseEnv({ SMS_PROVIDER: 'twilio' })).toThrow(/SMS_PROVIDER/);
+  });
+
+  it('answers with the AI mock by default and wants the key of a real provider', () => {
+    expect(parseEnv({})).toMatchObject({ AI_PROVIDER: 'mock', AI_DAILY_LIMIT_PER_TEACHER: 50 });
+    expect(() => parseEnv({ AI_PROVIDER: 'groq' })).toThrow(/GROQ_API_KEY/);
+    expect(() => parseEnv({ AI_FALLBACK_PROVIDER: 'openrouter' })).toThrow(/OPENROUTER_API_KEY/);
+    expect(() => parseEnv({ AI_PROVIDER: 'ollama' })).toThrow(/OLLAMA_MODEL/);
+    expect(parseEnv({ AI_PROVIDER: 'groq', GROQ_API_KEY: 'k' }).GROQ_MODEL).toBe(
+      'openai/gpt-oss-120b',
+    );
   });
 });

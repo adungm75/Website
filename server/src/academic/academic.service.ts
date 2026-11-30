@@ -322,6 +322,15 @@ export class AcademicService {
     return term;
   }
 
+  /** For a request that names a subject: 400 on `subjectId` when there is no such subject. */
+  async assertSubjectExists(id: string): Promise<void> {
+    if (!(await this.repository.findSubject(id))) {
+      throw new AppError(400, 'VALIDATION_ERROR', 'Dữ liệu gửi lên không hợp lệ.', [
+        { path: 'subjectId', message: 'Môn học không tồn tại.' },
+      ]);
+    }
+  }
+
   private async existingSubject(id: string) {
     const subject = await this.repository.findSubject(id);
     if (!subject) throw notFound('môn học');

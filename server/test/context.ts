@@ -36,7 +36,7 @@ export interface TestContext {
 export function createTestContext(
   envOverrides: Record<string, string> = {},
   /** Replaces a built dependency, such as the Web Push sender. */
-  extra: Pick<BaseDeps, 'pushSender'> = {},
+  extra: Pick<BaseDeps, 'pushSender' | 'aiProvider'> = {},
 ): TestContext {
   assertTestDatabase(TEST_DATABASE_URL);
   const env = parseEnv({ NODE_ENV: 'test', DATABASE_URL: TEST_DATABASE_URL, ...envOverrides });
