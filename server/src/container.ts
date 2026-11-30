@@ -1,6 +1,8 @@
 import { DEFAULT_TIMEZONE } from '@app/shared';
 import {
   QuestionValidator,
+  MAX_IMPORT_QUESTIONS,
+  TextQuestionReader,
   FAILED_ATTEMPT_WINDOW_MINUTES,
   FAILED_JOIN_WINDOW_MINUTES,
   MAX_FAILED_ATTEMPTS,
@@ -17,7 +19,7 @@ import { InMemorySignUpClaims, type SignUpClaims } from './auth/sign-up-claims';
 import { PrismaClassesRepository } from './classes/classes.repository';
 import { ClassesService } from './classes/classes.service';
 import { RandomJoinCodeGenerator } from './classes/join-code';
-import { XlsxSheetReader } from './classes/workbook';
+import { XlsxSheetReader } from './common/workbook';
 import { PrismaAuditLog, type AuditLog } from './common/audit';
 import { Authz } from './common/authz';
 import type { Clock } from './common/clock';
@@ -26,6 +28,10 @@ import type { Logger } from './common/logger';
 import type { PrismaClient } from './common/prisma';
 import { CryptoRandom, LockedShuffle } from './common/shuffle';
 import { PrismaExamsRepository } from './exams/exams.repository';
+import { ImportsService } from './imports/imports.service';
+import { QuestionTemplate } from './imports/question-template';
+import { SheetQuestionReader } from './imports/sheet-question-reader';
+import { MammothWordExtractor } from './imports/word-reader';
 import { ExamsService } from './exams/exams.service';
 import { PrismaAttemptsRepository } from './attempts/attempts.repository';
 import { AttemptsService } from './attempts/attempts.service';
@@ -103,6 +109,7 @@ export interface Container extends BaseDeps {
   realtime: SocketRelay;
   sessions: SessionsService;
   questions: QuestionsService;
+  imports: ImportsService;
   signUpClaims: SignUpClaims;
 }
 
@@ -169,6 +176,17 @@ export function buildContainer(base: BaseDeps): Container {
     clock,
     new QuestionValidator(),
     new AnswerScrambler(),
+  );
+
+  const imports = new ImportsService(
+    new TextQuestionReader(),
+    new SheetQuestionReader(),
+    new MammothWordExtractor(),
+    new XlsxSheetReader({
+      maxRows: MAX_IMPORT_QUESTIONS + 100,
+      tooLargeMessage: 'File Excel quá lớn so với một bộ đề.',
+    }),
+    new QuestionTemplate(),
   );
 
   const exams = new ExamsService(
@@ -306,6 +324,7 @@ export function buildContainer(base: BaseDeps): Container {
     authz,
     classes,
     questions,
+    imports,
     signUpClaims,
   };
 }

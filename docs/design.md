@@ -73,7 +73,7 @@ Mã phía máy chủ viết theo hướng đối tượng (ADR 0009):
 | `notify` | THONG_BAO, DANG_KY_DAY | Thông báo trong web, email, SMS, Web Push (đều qua Adapter) | 3, 4 |
 | `proctoring` | VI_PHAM, CAU_HINH_GIAM_SAT | Máy trạng thái vi phạm, bằng chứng, gỡ/mở lại/cộng phút | 4, 5 |
 | `consent` | DONG_Y | Đồng ý giám sát của người học (và của phụ huynh), rút lại | 5 |
-| `import` | BAN_NHAP | Bộ đọc đề (dán, Word, Excel), bản nháp, tạo đề từ bản nháp | 6 |
+| `imports` | BAN_NHAP | Bộ đọc đề (dán, Word, Excel, CSV), file mẫu Excel, bản nháp, tạo đề từ bản nháp | 6 |
 | `ai` | PHIEN_AI | Adapter nhà cung cấp AI, trò chuyện, sinh bộ đề, hạn mức | 6 |
 | `audit` (trong `common`) | NHAT_KY | Ghi và đọc nhật ký | 2 |
 
@@ -295,8 +295,18 @@ classDiagram
     <<interface>>
     +readFirstSheet(file) Cell[][]
   }
-  class XlsxSheetReader
+  class XlsxSheetReader {
+    +readFirstSheet(file) Cell[][]
+    +readSheet(file, preferred) Cell[][]
+    +readCsv(file) Cell[][]
+  }
   SheetReader <|.. XlsxSheetReader
+  class WorkbookReader {
+    <<interface>>
+    +readSheet(file, preferred) Cell[][]
+    +readCsv(file) Cell[][]
+  }
+  WorkbookReader <|.. XlsxSheetReader
   class RosterReader {
     +read(sheet) RosterReadResult
   }
@@ -313,6 +323,33 @@ classDiagram
   ClassesService --> SheetReader
   ClassesService --> JoinCodeGenerator
   ClassesService ..> RosterReader : tạo mỗi lần nhập
+
+  class QuestionReader~Source~ {
+    <<interface>>
+    +read(source) ReadResult
+  }
+  class SheetQuestionReader {
+    +read(sheet) ReadResult
+  }
+  QuestionReader <|.. SheetQuestionReader
+  class WordTextExtractor {
+    <<interface>>
+    +extract(file) string
+  }
+  class MammothWordExtractor
+  WordTextExtractor <|.. MammothWordExtractor
+  class QuestionTemplate {
+    +build() Buffer
+  }
+  class ImportsService {
+    +readFile(name, file) ImportFileResult
+    +readText(text) ReadResult
+    +templateFile() Buffer
+  }
+  ImportsService --> QuestionReader : TextQuestionReader, SheetQuestionReader
+  ImportsService --> WordTextExtractor
+  ImportsService --> WorkbookReader
+  ImportsService --> QuestionTemplate
 
   class QuestionsRepository {
     <<interface>>

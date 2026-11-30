@@ -11,6 +11,7 @@ import { createNotificationsRouter } from './notifications/notifications.routes'
 import { createProctoringRouter } from './proctoring/proctoring.routes';
 import { createPushRouter } from './push/push.routes';
 import { createQuestionsRouter } from './questions/questions.routes';
+import { createImportsRouter } from './imports/imports.routes';
 import { createErrorHandler, notFoundHandler } from './common/error-middleware';
 import { loggedUrl } from './common/logger';
 import { createConsentRouter } from './consent/consent.routes';
@@ -51,6 +52,7 @@ export function createApp(container: Container): Express {
   api.use(createAcademicRouter({ service: container.academic, authz: container.authz }));
   api.use(createClassesRouter({ service: container.classes, authz: container.authz }));
   api.use(createQuestionsRouter({ service: container.questions, authz: container.authz }));
+  api.use(createImportsRouter({ service: container.imports, authz: container.authz }));
   api.use(createExamsRouter({ service: container.exams, authz: container.authz }));
   api.use(
     createSessionsRouter({

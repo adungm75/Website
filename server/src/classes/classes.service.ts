@@ -18,7 +18,7 @@ import { prismaErrorCode } from '../common/prisma';
 import type { ClassesRepository, ClassWithRefs, ClassWithTerm } from './classes.repository';
 import type { JoinCodeGenerator } from './join-code';
 import { RosterReader } from './roster-reader';
-import type { SheetReader } from './workbook';
+import type { SheetReader } from '../common/workbook';
 
 type Actor = Pick<SessionUser, 'id' | 'role'>;
 

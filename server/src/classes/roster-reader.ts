@@ -1,7 +1,7 @@
 import { emailSchema, MAX_ROSTER_ROWS, type RosterRowError } from '@app/shared';
+import type { Cell } from '../common/workbook';
 
-/** One cell as the workbook reader hands it over. */
-export type Cell = string | number | boolean | Date | null | undefined;
+export type { Cell };
 
 /** A row of a class list that passed every check. */
 export interface RosterRow {

@@ -1,5 +1,5 @@
 import type { Difficulty, Option, QuestionDraftInput } from './question.schema';
-import { QuestionValidator, type QuestionError } from './question-validator';
+import { QuestionValidator, type QuestionError, type QuestionOrigin } from './question-validator';
 
 /**
  * Reads questions written as plain text in the Aiken format loosened for Vietnamese
@@ -17,9 +17,8 @@ import { QuestionValidator, type QuestionError } from './question-validator';
  * the text of a Word file go through the same reader.
  */
 
-/** One question as read, valid or not, with the line its stem starts on. */
-export interface ReadQuestion {
-  line: number;
+/** One question as read, valid or not, with the line its stem starts on (or its row). */
+export interface ReadQuestion extends QuestionOrigin {
   draft: QuestionDraftInput;
 }
 

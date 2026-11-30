@@ -113,7 +113,7 @@ Demo: phát hiện 2 người trong khung hình; học sinh chưa có đồng ý
 | Mã | User story | Điểm | Trạng thái |
 |---|---|---:|:---:|
 | US-43 | Bộ đọc đề dán văn bản (quy ước Aiken nới cho tiếng Việt) | 5 | ☑ |
-| US-44 | Bộ đọc Word và Excel, file mẫu | 5 | ☐ |
+| US-44 | Bộ đọc Word và Excel, file mẫu | 5 | ☑ |
 | US-45 | Nhập đề: xem trước chia đôi, sửa, tạo đề từ bản nháp (G4) | 8 | ☐ |
 | US-46 | Adapter AI: Groq, OpenRouter, Ollama, Mock; JSON schema; dự phòng; hạn mức | 8 | ☐ |
 | US-47 | Trợ lý AI: trò chuyện streaming và bản nháp bộ đề (G5) | 8 | ☐ |

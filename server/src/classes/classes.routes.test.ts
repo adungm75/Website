@@ -13,7 +13,7 @@ import { browser, signUpVerified, type Browser } from '../../test/http';
 import { createApp } from '../app';
 import { PrismaClassesRepository } from './classes.repository';
 import { ClassesService } from './classes.service';
-import { XlsxSheetReader } from './workbook';
+import { XlsxSheetReader } from '../common/workbook';
 
 const ctx = createTestContext();
 const app = createApp(ctx.container);
