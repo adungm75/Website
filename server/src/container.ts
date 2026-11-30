@@ -43,6 +43,8 @@ import { QuestionsService } from './questions/questions.service';
 import { AttemptQueue } from './proctoring/attempt-queue';
 import { EventBudget } from './proctoring/event-budget';
 import { MonitorFeed } from './proctoring/monitor-feed';
+import { ConsentService } from './consent/consent.service';
+import { PrismaConsentRepository } from './consent/consent.repository';
 import { DiskEvidenceStore, type EvidenceStore } from './proctoring/evidence-store';
 import { EvidenceService } from './proctoring/evidence.service';
 import { MonitorService } from './proctoring/monitor.service';
@@ -89,6 +91,7 @@ export interface Container extends BaseDeps {
   attempts: AttemptsService;
   proctoring: ProctoringService;
   evidence: EvidenceService;
+  consent: ConsentService;
   monitor: MonitorService;
   teacherActions: TeacherActionsService;
   push: PushService;
@@ -189,12 +192,14 @@ export function buildContainer(base: BaseDeps): Container {
     logger,
   );
   const feed = new MonitorFeed(realtime);
+  const consent = new ConsentService(new PrismaConsentRepository(prisma), clock);
   const attempts = new AttemptsService(
     new PrismaAttemptsRepository(prisma),
     sessions,
     exams,
     new PermutationBuilder(),
     new Grader(),
+    consent,
     clock,
     feed,
   );
@@ -268,6 +273,7 @@ export function buildContainer(base: BaseDeps): Container {
     attempts,
     proctoring,
     evidence,
+    consent,
     monitor,
     teacherActions,
     push,

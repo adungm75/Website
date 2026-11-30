@@ -19,6 +19,7 @@ import {
   type StartResult,
 } from '@app/shared';
 import type { SessionUser } from '../common/authz';
+import type { ConsentGate } from '../consent/consent.service';
 import type { Clock } from '../common/clock';
 import { AppError } from '../common/errors';
 import type { z } from 'zod';
@@ -84,6 +85,7 @@ export class AttemptsService {
     private readonly exams: ExamsService,
     private readonly permutations: PermutationBuilder,
     private readonly grader: Grader,
+    private readonly consent: ConsentGate,
     private readonly clock: Clock,
     private readonly observer: AttemptObserver = new NoAttemptObserver(),
   ) {}
@@ -99,6 +101,8 @@ export class AttemptsService {
     const device = AttemptsService.deviceOf(userAgent);
     const active = attempts.find((attempt) => attempt.status === 'dang_lam');
     const questionCount = await this.exams.questionCount(session.examId);
+    const consent = (await this.consent.forExam(actor.id)).state;
+    const proctors = session.config.proctoring.enabled;
     return {
       session: {
         id: session.id,
@@ -124,6 +128,11 @@ export class AttemptsService {
       attemptsUsed: attempts.length,
       activeAttemptId: active?.id ?? null,
       blocked: active ? null : this.blockOf(session, attempts, device),
+      consent: {
+        needed: proctors && consent === 'chua',
+        cameraAllowed: proctors && consent === 'dong_y',
+        withdrawn: proctors && consent === 'da_rut',
+      },
     };
   }
 
@@ -133,9 +142,15 @@ export class AttemptsService {
     // Checked and read before the lock is taken, so the transaction itself stays short.
     const checked = await this.sessions.forLearner(actor, sessionId);
     const before = await this.repository.listOf(sessionId, actor.id);
+    // US-40: read once, whether or not an attempt is in progress: it may end meanwhile, and the
+    // new attempt made below must not escape the check.
+    const consent = checked.config.proctoring.enabled
+      ? await this.consent.forExam(actor.id)
+      : { state: 'dong_y' as const, cameraConsentAt: null };
     if (!before.some((attempt) => attempt.status === 'dang_lam')) {
       const blocked = this.blockOf(checked, before, device);
       if (blocked) throw this.blockedError(blocked);
+      if (consent.state === 'chua') throw this.consentRequired();
     }
     const exam = await this.exams.contentForAttempt(checked.examId);
     const result = await this.sessions.transaction(async (db) => {
@@ -147,6 +162,9 @@ export class AttemptsService {
       if (active) return { attemptId: active.id, resumed: true, startedAt: active.startedAt };
       const blocked = this.blockOf(session, attempts, device);
       if (blocked) throw this.blockedError(blocked);
+      // A proctored exam starts only after the learner agreed (or agreed and withdrew, in which
+      // case it runs without the camera).
+      if (consent.state === 'chua') throw this.consentRequired();
       const now = this.clock.now();
       const permutation = this.permutations.create(
         exam.map(({ question }) => ({
@@ -168,6 +186,7 @@ export class AttemptsService {
           device,
           startedAt: now,
           deadlineAt: session.schedule.deadline(now),
+          consentAt: consent.cameraConsentAt,
         },
         db,
       );
@@ -216,7 +235,8 @@ export class AttemptsService {
       proctoring: {
         enabled: session.config.proctoring.enabled,
         fullscreen: session.config.proctoring.fullscreen,
-        camera: session.config.proctoring.camera,
+        // Without a consent that lets the camera run when it started, the attempt has none.
+        camera: attempt.consentAt ? session.config.proctoring.camera : 'tat',
       },
       questions: shown.map((question) => ({
         id: question.id,
@@ -593,6 +613,14 @@ export class AttemptsService {
     if (attempts.length >= session.maxAttempts) return 'het_luot';
     if (session.config.devices === 'chi_may_tinh' && device !== 'may_tinh') return 'sai_thiet_bi';
     return null;
+  }
+
+  private consentRequired(): AppError {
+    return new AppError(
+      409,
+      'CONSENT_REQUIRED',
+      'Bạn cần đồng ý với việc giám sát trước khi vào thi.',
+    );
   }
 
   private blockedError(blocked: StartBlock): AppError {

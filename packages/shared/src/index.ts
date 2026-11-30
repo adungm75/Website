@@ -6,6 +6,7 @@ export * from './answers';
 export * from './api';
 export * from './auth';
 export * from './classes';
+export * from './consent';
 export * from './constants';
 export * from './demo';
 export * from './exams';

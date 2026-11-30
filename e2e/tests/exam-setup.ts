@@ -24,12 +24,24 @@ export interface SessionTimes {
   config?: Record<string, unknown>;
 }
 
+/** The learner agrees to proctoring (US-40), to the version the server shows now. */
+export async function agreeToProctoring(page: Page) {
+  const { version } = await ok<{ version: string }>(await page.request.get('/api/me/consent'), 200);
+  await ok(await page.request.post('/api/me/consent', { data: { version } }), 200);
+}
+
 /** A class with the learners in it, an exam of the given questions, and sessions of it. */
 export async function setUp(
   browser: Browser,
   testInfo: TestInfo,
   drafts: object[],
   learners: string[] = [LEARNER],
+  options: {
+    /** Whether the learners agreed to proctoring already (US-40). */
+    agreed?: boolean;
+    /** Learners already signed in (new accounts), joined to the class as they are. */
+    signedIn?: Page[];
+  } = {},
 ) {
   const tag = `${testInfo.project.name} ${Date.now()} ${testInfo.title.slice(0, 20)}`;
   const teacher = await (await browser.newContext()).newPage();
@@ -38,8 +50,10 @@ export async function setUp(
   for (const email of learners) {
     const page = await (await browser.newContext(testInfo.project.use)).newPage();
     await signInAs(page, email);
+    if (options.agreed ?? true) await agreeToProctoring(page);
     pages.push(page);
   }
+  pages.push(...(options.signedIn ?? []));
   const ids: string[] = [];
   for (const draft of drafts) {
     const question = await ok<{ id: string }>(

@@ -8,7 +8,7 @@ import {
 } from '@app/shared';
 import type { Express } from 'express';
 import type { TestContext } from './context';
-import { signUpVerified, type Browser } from './http';
+import { agreeToProctoring, signUpVerified, type Browser } from './http';
 
 const opts = (...ids: string[]) => ids.map((id) => ({ id, text: `Lựa chọn ${id}` }));
 
@@ -96,6 +96,8 @@ export async function examFixture(app: Express, ctx: TestContext): Promise<ExamF
   const learnerId = (
     await ctx.prisma.user.findUniqueOrThrow({ where: { email: 'an@example.com' } })
   ).id;
+  // Both learners agreed to proctoring (US-40), as any learner has before a proctored exam.
+  for (const client of [learner, other]) await agreeToProctoring(client);
   const year = await ctx.prisma.academicYear.create({
     data: {
       name: '2026–2027',

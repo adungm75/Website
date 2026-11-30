@@ -51,6 +51,16 @@ export const prepareSchema = z.object({
   activeAttemptId: z.string().nullable(),
   /** Null when the learner may start now (or resume). */
   blocked: z.enum(START_BLOCKS).nullable(),
+  /**
+   * US-40: `needed`, the learner must agree before starting (a session that proctors, no consent
+   * to the current text); `cameraAllowed`, the consent in force lets the camera run;
+   * `withdrawn`, the learner agreed then withdrew (the exam runs without the camera).
+   */
+  consent: z.object({
+    needed: z.boolean(),
+    cameraAllowed: z.boolean(),
+    withdrawn: z.boolean(),
+  }),
 });
 export type PrepareView = z.infer<typeof prepareSchema>;
 

@@ -11,7 +11,7 @@ import {
 } from '@app/shared';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { createTestContext } from '../../test/context';
-import { browser, signUpVerified, type Browser } from '../../test/http';
+import { agreeToProctoring, browser, signUpVerified, type Browser } from '../../test/http';
 import { createApp } from '../app';
 
 const ctx = createTestContext();
@@ -60,6 +60,8 @@ beforeEach(async () => {
   an = await signUpVerified(app, ctx, { email: 'an@example.com', name: 'Nguyễn Văn An' });
   binh = await signUpVerified(app, ctx, { email: 'binh@example.com', name: 'Trần Thị Bình' });
   anId = (await ctx.prisma.user.findUniqueOrThrow({ where: { email: 'an@example.com' } })).id;
+  await agreeToProctoring(an);
+  await agreeToProctoring(binh);
   const year = await ctx.prisma.academicYear.create({
     data: {
       name: '2026–2027',
@@ -284,6 +286,7 @@ describe('US-26 criterion 3 · coming back to an attempt in progress', () => {
         email: `hs${i}@example.com`,
         name: `HS ${i}`,
       });
+      await agreeToProctoring(client);
       await client.post('/api/classes/join').send({ code: classroom.joinCode }).expect(200);
       learners.push(client);
     }

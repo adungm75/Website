@@ -71,7 +71,8 @@ Mã phía máy chủ viết theo hướng đối tượng (ADR 0009):
 | `attempts` | BAI_THI, TRA_LOI | Vào thi, tự lưu, nộp, chấm (`grading/`), xáo trộn, kết quả | 3 |
 | `scheduler` | — | Vòng lặp 30 giây: thông báo giao/sắp mở, tự nộp, dọn ảnh | 3, 5 |
 | `notify` | THONG_BAO, DANG_KY_DAY | Thông báo trong web, email, SMS, Web Push (đều qua Adapter) | 3, 4 |
-| `proctoring` | VI_PHAM, CAU_HINH_GIAM_SAT, DONG_Y | Máy trạng thái vi phạm, bằng chứng, gỡ/mở lại/cộng phút, đồng ý | 4, 5 |
+| `proctoring` | VI_PHAM, CAU_HINH_GIAM_SAT | Máy trạng thái vi phạm, bằng chứng, gỡ/mở lại/cộng phút | 4, 5 |
+| `consent` | DONG_Y | Đồng ý giám sát của người học (và của phụ huynh), rút lại | 5 |
 | `import` | BAN_NHAP | Bộ đọc đề (dán, Word, Excel), bản nháp, tạo đề từ bản nháp | 6 |
 | `ai` | PHIEN_AI | Adapter nhà cung cấp AI, trò chuyện, sinh bộ đề, hạn mức | 6 |
 | `audit` (trong `common`) | NHAT_KY | Ghi và đọc nhật ký | 2 |
@@ -578,6 +579,26 @@ classDiagram
   }
   PushService --> PushSender
   PushService --> PushRepository
+  class ConsentGate {
+    <<interface>>
+    +forExam(learnerId) state, cameraConsentAt
+  }
+  class ConsentService {
+    +status(actor)
+    +grant(actor, version)
+    +withdraw(actor)
+  }
+  ConsentGate <|.. ConsentService
+  class ConsentRepository {
+    <<interface>>
+    +latestOwn(learnerId)
+    +createOwn(learnerId, version, at)
+    +withdrawAll(learnerId, at)
+  }
+  class PrismaConsentRepository
+  ConsentRepository <|.. PrismaConsentRepository
+  ConsentService --> ConsentRepository
+  AttemptsService --> ConsentGate : vào thi, dong_y_luc
   class EvidenceStore {
     <<interface>>
     +save(key, bytes)
@@ -891,6 +912,7 @@ flowchart TD
   C -- chưa --> C1[Màn hình đồng ý]
   C1 -- từ chối --> C2([Không vào thi; liên hệ người dạy])
   C1 -- đồng ý --> D
+  C -- đã rút lại --> D1
   C -- rồi --> D{Dưới 16 tuổi và chưa có<br/>đồng ý của phụ huynh?}
   D -- đúng --> D1[Camera tắt, chỉ giám sát trình duyệt]
   D -- không --> D2[Kiểm tra camera và mạng]

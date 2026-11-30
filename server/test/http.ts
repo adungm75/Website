@@ -1,3 +1,4 @@
+import { CONSENT_VERSION } from '@app/shared';
 import type { Express } from 'express';
 import request from 'supertest';
 import type { TestContext } from './context';
@@ -48,4 +49,9 @@ export async function signUpVerified(
     .send({ email: account.email, otp: lastCode(ctx.mail) })
     .expect(200);
   return client;
+}
+
+/** The learner agrees to proctoring (US-40), as before any proctored exam. */
+export async function agreeToProctoring(client: Browser): Promise<void> {
+  await client.post('/api/me/consent').send({ version: CONSENT_VERSION }).expect(200);
 }

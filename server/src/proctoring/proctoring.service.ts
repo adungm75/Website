@@ -27,10 +27,17 @@ import type { ViolationDecision, ViolationStateMachine } from './violation-state
 
 type Actor = Pick<SessionUser, 'id' | 'role'>;
 
-/** What the attempt's page can report: its browser's types, and the camera's when it is used. */
-function detectable(device: Device, proctoring: SessionConfig['proctoring']): ProctorType[] {
-  const camera = cameraUseOf(proctoring, device) === 'off' ? [] : cameraTypesOf(device);
-  return [...camera, ...browserTypesOf(device)];
+/**
+ * What the attempt's page can report: its browser's types, and the camera's when it is used and
+ * the learner's consent let it run when the attempt started (US-40).
+ */
+function detectable(
+  attempt: { device: Device; consentAt: Date | null },
+  proctoring: SessionConfig['proctoring'],
+): ProctorType[] {
+  const { device } = attempt;
+  const cameraOn = attempt.consentAt !== null && cameraUseOf(proctoring, device) !== 'off';
+  return [...(cameraOn ? cameraTypesOf(device) : []), ...browserTypesOf(device)];
 }
 
 /**
@@ -84,7 +91,7 @@ export class ProctoringService {
     if (!found) return null;
     const { attempt, proctoring } = found;
     if (attempt.status !== 'dang_lam' || !proctoring.enabled) return null;
-    if (!detectable(attempt.device, proctoring).includes(event.type)) return null;
+    if (!detectable(attempt, proctoring).includes(event.type)) return null;
     if (!this.budgets.attempt.take(attempt.id)) return null;
     const outcome = await this.queue.run(attempt.id, () =>
       this.record(attempt.id, event, proctoring),

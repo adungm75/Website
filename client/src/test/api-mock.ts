@@ -1,4 +1,4 @@
-import type { Me, PublicConfig } from '@app/shared';
+import { CONSENT_VERSION, type Me, type PublicConfig } from '@app/shared';
 import { vi } from 'vitest';
 
 export interface RecordedCall {
@@ -58,6 +58,13 @@ export function mockApi(routes: Record<string, Handler> = {}) {
     'GET /api/me': UNAUTHENTICATED,
     'GET /api/terms': [],
     'GET /api/notifications': { items: [], unread: 0 },
+    // A learner who has agreed to proctoring (US-40), unless a test says otherwise.
+    'GET /api/me/consent': {
+      version: CONSENT_VERSION,
+      state: 'dong_y',
+      grantedAt: '2026-11-30T01:00:00.000Z',
+      withdrawnAt: null,
+    },
     ...routes,
   };
   const calls: RecordedCall[] = [];

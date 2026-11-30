@@ -1,6 +1,7 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { CONSENT_VERSION } from '@app/shared';
 import { browser } from '@/lib/browser';
 import { apiError, DEFAULT_CONFIG, makeMe, mockApi } from '@/test/api-mock';
 import { renderApp } from '@/test/render';
@@ -244,5 +245,61 @@ describe('quick sign-in page for development (US-11)', () => {
     renderApp('/dev/dang-nhap-nhanh');
     expect(await screen.findByRole('button', { name: /hs01@demo\.local/ })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /sv01@demo\.local/ })).toBeNull();
+  });
+});
+
+describe('proctoring consent on the account page (C2, US-40)', () => {
+  const STATUS = {
+    version: CONSENT_VERSION,
+    state: 'dong_y',
+    grantedAt: '2026-11-30T01:00:00.000Z',
+    withdrawnAt: null,
+  };
+
+  it('shows when the learner agreed, and withdraws after a confirmation (criterion 3)', async () => {
+    const api = mockApi({
+      'GET /api/me': makeMe(),
+      'GET /api/me/consent': STATUS,
+      'POST /api/me/consent/withdraw': {
+        ...STATUS,
+        state: 'da_rut',
+        withdrawnAt: '2026-11-30T02:00:00.000Z',
+      },
+    });
+    renderApp('/tai-khoan');
+    const section = await screen.findByRole('region', { name: 'Đồng ý giám sát' });
+    expect(await within(section).findByText(/Bạn đã đồng ý lúc/)).toBeInTheDocument();
+
+    await click('Rút lại đồng ý');
+    await userEvent
+      .setup()
+      .click(
+        within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Rút lại' }),
+      );
+    await waitFor(() => expect(api.callsTo('POST /api/me/consent/withdraw')).toHaveLength(1));
+    expect(await within(section).findByText(/Bạn đã rút lại đồng ý lúc/)).toBeInTheDocument();
+    expect(within(section).getByRole('status')).toHaveTextContent('Từ ca thi sau, camera sẽ tắt');
+    expect(within(section).getByRole('button', { name: 'Đồng ý lại' })).toBeInTheDocument();
+  });
+
+  it('lets a learner who never agreed read the text and agree', async () => {
+    const api = mockApi({
+      'GET /api/me': makeMe(),
+      'GET /api/me/consent': { ...STATUS, state: 'chua', grantedAt: null },
+      'POST /api/me/consent': STATUS,
+    });
+    renderApp('/tai-khoan');
+    const section = await screen.findByRole('region', { name: 'Đồng ý giám sát' });
+    expect(await within(section).findByText(/Bạn chưa đồng ý/)).toBeInTheDocument();
+    expect(section).toHaveTextContent('MediaPipe');
+    await click('Tôi đồng ý');
+    await waitFor(() => expect(api.callsTo('POST /api/me/consent')).toHaveLength(1));
+  });
+
+  it('is not shown to a teacher', async () => {
+    mockApi({ 'GET /api/me': makeMe({ role: 'nguoi_day' }) });
+    renderApp('/tai-khoan');
+    expect(await field('Họ và tên')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Đồng ý giám sát' })).toBeNull();
   });
 });

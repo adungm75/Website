@@ -37,7 +37,11 @@ export class EvidenceService {
 
   /** `POST /api/attempts/:id/violations/:vid/evidence`. */
   async upload(actor: Actor, attemptId: string, violationId: string, bytes: Buffer): Promise<void> {
-    await this.attempts.requireOwn(actor, attemptId);
+    const attempt = await this.attempts.requireOwn(actor, attemptId);
+    // US-40: no consent to the camera when the attempt started, no photo.
+    if (!attempt.consentAt) {
+      throw new AppError(403, 'NO_CAMERA_CONSENT', 'Bài làm này không dùng camera.');
+    }
     const violation = await this.repository.evidenceOf(violationId);
     if (!violation || violation.attemptId !== attemptId) {
       throw new AppError(404, 'NOT_FOUND', 'Không tìm thấy vi phạm này.');

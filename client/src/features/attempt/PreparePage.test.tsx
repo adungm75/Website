@@ -1,4 +1,4 @@
-import type { PrepareView } from '@app/shared';
+import { CONSENT_VERSION, type PrepareView } from '@app/shared';
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -54,6 +54,7 @@ const view = (extra: Partial<PrepareView> = {}): PrepareView => ({
   attemptsUsed: 0,
   activeAttemptId: null,
   blocked: null,
+  consent: { needed: false, cameraAllowed: true, withdrawn: false },
   ...extra,
 });
 
@@ -237,6 +238,71 @@ describe('checking the camera on H3 (US-38 criterion 3)', () => {
     renderApp('/ca-thi/ca1/chuan-bi');
     expect(await screen.findByText('40 câu')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Kiểm tra camera' })).not.toBeInTheDocument();
+    expect(camera.enabled).not.toContain(true);
+  });
+});
+
+describe('consent before the exam (US-40)', () => {
+  it('shows what the learner agrees to and keeps Vào thi off until they agree (criterion 1)', async () => {
+    let agreed = false;
+    const api = mockApi({
+      'GET /api/me': LEARNER,
+      'GET /api/sessions/ca1/prepare': () =>
+        view({ consent: { needed: !agreed, cameraAllowed: agreed, withdrawn: false } }),
+      'POST /api/me/consent': () => {
+        agreed = true;
+        return { version: CONSENT_VERSION, state: 'dong_y', grantedAt: null, withdrawnAt: null };
+      },
+    });
+    renderApp('/ca-thi/ca1/chuan-bi');
+    const click = userEvent.setup();
+
+    const consent = await screen.findByRole('region', { name: 'Đồng ý giám sát' });
+    expect(consent).toHaveTextContent('Mục đích');
+    expect(consent).toHaveTextContent('Thời hạn lưu');
+    expect(consent).toHaveTextContent('MediaPipe');
+    expect(consent).toHaveTextContent('Giảng viên của lớp và chính bạn');
+    expect(screen.getByRole('button', { name: 'Vào thi' })).toBeDisabled();
+    expect(screen.queryByRole('heading', { name: 'Kiểm tra camera' })).toBeNull();
+
+    await click.click(screen.getByRole('button', { name: 'Tôi đồng ý' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Vào thi' })).toBeEnabled());
+    expect(api.callsTo('POST /api/me/consent')[0]!.body).toEqual({ version: CONSENT_VERSION });
+    expect(screen.getByRole('heading', { name: 'Kiểm tra camera' })).toBeInTheDocument();
+  });
+
+  it('refusing keeps the learner out and says to contact the teacher (criterion 2)', async () => {
+    mockApi({
+      'GET /api/me': LEARNER,
+      'GET /api/sessions/ca1/prepare': view({
+        consent: { needed: true, cameraAllowed: false, withdrawn: false },
+      }),
+    });
+    renderApp('/ca-thi/ca1/chuan-bi');
+    const click = userEvent.setup();
+
+    await click.click(await screen.findByRole('button', { name: 'Không đồng ý' }));
+    expect(
+      screen.getByText(
+        /Bạn chưa đồng ý nên không thể làm bài thi trực tuyến\. Hãy liên hệ giảng viên của lớp/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Vào thi' })).toBeDisabled();
+    // The learner may change their mind.
+    expect(screen.getByRole('button', { name: 'Đọc lại và đồng ý' })).toBeInTheDocument();
+  });
+
+  it('after a withdrawal, starts without the camera and says why (criterion 3)', async () => {
+    mockApi({
+      'GET /api/me': LEARNER,
+      'GET /api/sessions/ca1/prepare': view({
+        consent: { needed: false, cameraAllowed: false, withdrawn: true },
+      }),
+    });
+    renderApp('/ca-thi/ca1/chuan-bi');
+    expect(await screen.findByText(/Bạn đã rút lại đồng ý dùng camera/)).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Kiểm tra camera' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Vào thi' })).toBeEnabled();
     expect(camera.enabled).not.toContain(true);
   });
 });

@@ -1,6 +1,6 @@
 import { passwordSchema, PASSWORD_MIN_LENGTH, updateProfileSchema, type Me } from '@app/shared';
 import { useMutation } from '@tanstack/react-query';
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useId, useState, type FormEvent, type ReactNode } from 'react';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { TextField } from '@/components/ui/text-field';
@@ -10,14 +10,18 @@ import { usePublicConfig, useTerms } from '@/lib/school-config';
 import { useCurrentUser, useRefreshMe } from '@/lib/session';
 import { roleLabel } from '@/lib/terms';
 import { usePageTitle } from '@/lib/use-page-title';
+import { ConsentPanel } from '../consent/ConsentPanel';
 import { authApi } from './auth-api';
 import { PROVIDER_NAMES, type ExternalProvider } from './external';
 import { SignOutButton } from './SignOutButton';
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
+  const id = useId();
   return (
-    <section className="rounded-xl border border-border bg-surface p-4 md:p-6">
-      <h2 className="text-base font-semibold">{title}</h2>
+    <section aria-labelledby={id} className="rounded-xl border border-border bg-surface p-4 md:p-6">
+      <h2 id={id} className="text-base font-semibold">
+        {title}
+      </h2>
       <div className="mt-4 flex flex-col gap-4">{children}</div>
     </section>
   );
@@ -220,6 +224,11 @@ export function AccountPage() {
           </p>
         )}
       </Section>
+      {me.role === 'nguoi_hoc' && (
+        <Section title="Đồng ý giám sát">
+          <ConsentPanel />
+        </Section>
+      )}
       <div className="flex justify-end">
         <SignOutButton />
       </div>

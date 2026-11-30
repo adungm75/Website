@@ -15,7 +15,11 @@ import { Button } from '@/components/ui/button';
 import { apiFetch, type ApiError } from '@/lib/api';
 import { formatSchoolTime } from '@/lib/school-time';
 import { anchored, useServerNow, type ServerAnchor } from '@/lib/server-clock';
+import { useTerms } from '@/lib/school-config';
+import { lower } from '@/lib/terms';
 import { usePageTitle } from '@/lib/use-page-title';
+import { agreeToProctoring } from '../consent/consent-api';
+import { ConsentText } from '../consent/ConsentText';
 import { cameraChosen, chooseCamera } from './camera/camera-choice';
 import { CameraPreview, CameraStatusText } from './camera/CameraPanel';
 import { cameraWorking, PRIVACY_NOTE } from './camera/camera-status';
@@ -147,6 +151,60 @@ function CameraCheck({
   );
 }
 
+/**
+ * US-40: what the learner agrees to before a proctored exam. Refusing keeps them out of the
+ * online exam and says to contact the teacher; they may read again and agree.
+ */
+function ConsentStep({ onAgreed }: { onAgreed: () => void }) {
+  const terms = useTerms();
+  const [refused, setRefused] = useState(false);
+  // The button pressed goes away: the keyboard stays on the step, at its title.
+  const title = useRef<HTMLHeadingElement>(null);
+  const answer = (next: boolean) => {
+    setRefused(next);
+    window.setTimeout(() => title.current?.focus(), 0);
+  };
+  const agree = useMutation<unknown, ApiError>({
+    mutationFn: agreeToProctoring,
+    onSuccess: onAgreed,
+  });
+  return (
+    <section
+      aria-labelledby="consent-title"
+      className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-4"
+    >
+      <h2 id="consent-title" ref={title} tabIndex={-1} className="font-semibold outline-none">
+        Đồng ý giám sát
+      </h2>
+      {refused ? (
+        <>
+          <Alert tone="info">
+            Bạn chưa đồng ý nên không thể làm bài thi trực tuyến. Hãy liên hệ {lower(terms.teacher)}{' '}
+            của lớp để được sắp xếp thi trực tiếp.
+          </Alert>
+          <Button variant="outline" className="self-start" onClick={() => answer(false)}>
+            Đọc lại và đồng ý
+          </Button>
+        </>
+      ) : (
+        <>
+          <p>Ca thi này có giám sát. Hãy đọc kĩ trước khi vào thi.</p>
+          <ConsentText />
+          {agree.isError && <Alert tone="danger">{agree.error.message}</Alert>}
+          <div className="flex flex-wrap gap-2">
+            <Button disabled={agree.isPending} onClick={() => agree.mutate()}>
+              Tôi đồng ý
+            </Button>
+            <Button variant="outline" onClick={() => answer(true)}>
+              Không đồng ý
+            </Button>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
 /** H3: what the session is, and the Start button once it may be pressed (US-26). */
 export function PreparePage() {
   const id = String(useParams().id);
@@ -179,7 +237,14 @@ export function PreparePage() {
 
   const view = prepare.data;
   const { session } = view;
-  const cameraUse = cameraUseOf(session.proctoring, view.device);
+  // US-40: no camera without a consent that lets it run.
+  const cameraUse = view.consent.cameraAllowed
+    ? cameraUseOf(session.proctoring, view.device)
+    : 'off';
+  const withdrawn =
+    view.consent.withdrawn && cameraUseOf(session.proctoring, view.device) !== 'off';
+  const canStart = view.blocked === null || view.blocked === 'chua_mo';
+
   const facts = [
     ['Lớp', `${session.classroomName} · ${session.subjectName}`],
     ['Số câu', `${session.questionCount} câu`],
@@ -193,7 +258,9 @@ export function PreparePage() {
       'Giám sát',
       session.proctoring.enabled
         ? [
-            CAMERA_TEXT[session.proctoring.camera],
+            withdrawn
+              ? `${CAMERA_TEXT[session.proctoring.camera]} (camera tắt với bạn vì bạn đã rút lại đồng ý)`
+              : CAMERA_TEXT[session.proctoring.camera],
             session.proctoring.fullscreen ? 'toàn màn hình trên máy tính' : null,
           ]
             .filter(Boolean)
@@ -233,8 +300,22 @@ export function PreparePage() {
           {view.blocked && view.blocked !== 'chua_mo' && (
             <Alert tone="info">{START_BLOCK_MESSAGES[view.blocked]}</Alert>
           )}
+          {canStart && view.consent.needed && (
+            <ConsentStep
+              onAgreed={() => {
+                void queryClient.invalidateQueries({ queryKey: ['consent'] });
+                void prepare.refetch();
+              }}
+            />
+          )}
+          {canStart && withdrawn && (
+            <Alert tone="info">
+              Bạn đã rút lại đồng ý dùng camera nên ca thi này không dùng camera. Bạn có thể đồng ý
+              lại ở trang Tài khoản.
+            </Alert>
+          )}
           {/* Only while the learner may still start: a closed session needs no camera. */}
-          {cameraUse !== 'off' && (view.blocked === null || view.blocked === 'chua_mo') && (
+          {cameraUse !== 'off' && canStart && (
             <CameraCheck
               sessionId={session.id}
               device={view.device}
@@ -246,7 +327,10 @@ export function PreparePage() {
           <Button
             className="self-start"
             disabled={
-              view.blocked !== null || start.isPending || (cameraUse === 'required' && !cameraOk)
+              view.blocked !== null ||
+              view.consent.needed ||
+              start.isPending ||
+              (cameraUse === 'required' && !cameraOk)
             }
             onClick={() => start.mutate()}
           >

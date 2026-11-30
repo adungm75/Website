@@ -79,6 +79,8 @@ export interface AttemptsRepository {
       device: Device;
       startedAt: Date;
       deadlineAt: Date;
+      /** The consent that lets the camera run, or null (US-40). */
+      consentAt: Date | null;
     },
     db: Prisma.TransactionClient,
   ): Promise<Attempt>;
@@ -111,6 +113,8 @@ export class PrismaAttemptsRepository implements AttemptsRepository {
       device: Device;
       startedAt: Date;
       deadlineAt: Date;
+      /** The consent that lets the camera run, or null (US-40). */
+      consentAt: Date | null;
     },
     db: Prisma.TransactionClient,
   ): Promise<Attempt> {
@@ -123,6 +127,7 @@ export class PrismaAttemptsRepository implements AttemptsRepository {
         device: data.device,
         startedAt: data.startedAt,
         deadlineAt: data.deadlineAt,
+        consentAt: data.consentAt,
       },
     });
   }
