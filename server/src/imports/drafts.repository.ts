@@ -37,7 +37,13 @@ export interface DraftsRepository {
   lock(id: string, db: Prisma.TransactionClient): Promise<void>;
   update(
     id: string,
-    data: { content?: unknown; errors?: unknown; status?: DraftStatus; examId?: string },
+    data: {
+      content?: unknown;
+      errors?: unknown;
+      rawData?: string;
+      status?: DraftStatus;
+      examId?: string;
+    },
     db?: Prisma.TransactionClient,
   ): Promise<void>;
   transaction<T>(work: (db: Prisma.TransactionClient) => Promise<T>): Promise<T>;
@@ -77,7 +83,13 @@ export class PrismaDraftsRepository implements DraftsRepository {
 
   async update(
     id: string,
-    data: { content?: unknown; errors?: unknown; status?: DraftStatus; examId?: string },
+    data: {
+      content?: unknown;
+      errors?: unknown;
+      rawData?: string;
+      status?: DraftStatus;
+      examId?: string;
+    },
     db: Prisma.TransactionClient = this.prisma,
   ): Promise<void> {
     await db.draft.update({
@@ -85,6 +97,7 @@ export class PrismaDraftsRepository implements DraftsRepository {
       data: {
         ...(data.content !== undefined && { content: json(data.content) }),
         ...(data.errors !== undefined && { errors: json(data.errors) }),
+        ...(data.rawData !== undefined && { rawData: data.rawData }),
         ...(data.status !== undefined && { status: data.status }),
         ...(data.examId !== undefined && { examId: data.examId }),
       },

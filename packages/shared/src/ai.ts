@@ -77,6 +77,19 @@ export const regenerateQuestionSchema = z.object({
 });
 export type RegenerateQuestionInput = z.input<typeof regenerateQuestionSchema>;
 
+/** `POST /api/ai/normalize`: rewrite the text of a draft in the convention (US-48). */
+export const normalizeDraftSchema = z.object({ draftId: z.string().min(1) });
+export type NormalizeDraftInput = z.input<typeof normalizeDraftSchema>;
+
+/** What the AI answers when asked to clean up a text. */
+export const normalizedTextSchema = z.object({ text: z.string() }).strict();
+
+/** `POST /api/ai/normalize` */
+export interface NormalizedDraft {
+  draft: DraftDetail;
+  usage: AiUsage;
+}
+
 /** One message of a conversation with the assistant, as G5 shows it. */
 export interface AiMessage {
   role: 'user' | 'assistant';

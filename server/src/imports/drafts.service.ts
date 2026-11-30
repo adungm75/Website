@@ -31,6 +31,10 @@ function canonical(value: unknown): string {
   );
 }
 
+/** The original and the cards of a draft, as one text: equal texts, untouched draft. */
+const versionOf = (row: { rawData: string | null; content: unknown }) =>
+  canonical({ rawData: row.rawData, content: row.content });
+
 /** Open drafts listed on G4 at most. */
 const LIST_LIMIT = 20;
 
@@ -128,6 +132,70 @@ export class DraftsService {
       );
       await this.repository.update(id, { content: questions, errors }, db);
       return { ...current, content: questions, errors };
+    });
+    return this.detail(row);
+  }
+
+  /** The original of a draft that can be cleaned up: pasted text or a Word file, still open. */
+  /**
+   * The original of a draft that can be cleaned up: pasted text or a Word file, still open.
+   * `version` stands for the whole draft as it is now (text and cards), for `replaceText`.
+   */
+  async textOf(
+    actor: Actor,
+    id: string,
+  ): Promise<{ text: string; errors: QuestionError[]; version: string }> {
+    const row = await this.owned(actor, id);
+    this.refuseIfClosed(row);
+    if ((row.source !== 'dan' && row.source !== 'word') || row.rawData === null) {
+      throw new AppError(
+        409,
+        'NOT_TEXT_DRAFT',
+        'Chỉ chuẩn hóa được bản nháp dán văn bản hoặc nhập từ file Word.',
+      );
+    }
+    return { text: row.rawData, errors: row.errors as QuestionError[], version: versionOf(row) };
+  }
+
+  /**
+   * The text written again by the AI (US-48): read like a paste and checked anew, it replaces
+   * the original and the questions of the draft, which stays a draft. Refused when the draft
+   * changed while the AI was writing (a card saved meanwhile included), so that no edit made
+   * in the meantime is lost; refused too when the new text lost questions on the way.
+   */
+  async replaceText(
+    actor: Actor,
+    id: string,
+    input: { expectedVersion: string; text: string },
+  ): Promise<DraftDetail> {
+    await this.owned(actor, id);
+    const text = input.text.replace(/\r\n?/g, '\n');
+    const result = this.imports.readText(text);
+    const row = await this.repository.transaction(async (db) => {
+      await this.repository.lock(id, db);
+      const current = (await this.repository.findById(id, db))!;
+      this.refuseIfClosed(current);
+      const before = this.imports.readText(current.rawData ?? '').questions.length;
+      if (result.questions.length === 0 || result.questions.length < before) {
+        throw new AppError(
+          502,
+          'AI_INVALID_OUTPUT',
+          `Trợ lý AI trả về văn bản còn ${result.questions.length}/${before} câu, nên không dùng. Hãy thử lại hoặc sửa tay trên các thẻ.`,
+        );
+      }
+      if (versionOf(current) !== input.expectedVersion) {
+        throw new AppError(
+          409,
+          'DRAFT_CHANGED',
+          'Bản nháp vừa được sửa ở nơi khác. Hãy tải lại rồi thử lại.',
+        );
+      }
+      await this.repository.update(
+        id,
+        { rawData: text, content: result.questions, errors: result.errors },
+        db,
+      );
+      return { ...current, rawData: text, content: result.questions, errors: result.errors };
     });
     return this.detail(row);
   }

@@ -132,4 +132,35 @@ describe('draft preview (G4, US-45)', () => {
     renderApp('/gv/nhap-de/d1');
     expect(await screen.findByRole('alert')).toHaveTextContent('Không tìm thấy bản nháp này.');
   });
+
+  it('asks the AI to clean up the text, and shows the draft read again (US-48)', async () => {
+    const api = mockApi({
+      'GET /api/me': TEACHER,
+      'GET /api/drafts/d1': WITH_ERROR,
+      'GET /api/ai/usage': { used: 3, limit: 50, provider: 'mock' },
+      'POST /api/ai/normalize': { draft: FIXED, usage: { used: 4, limit: 50, provider: 'mock' } },
+    });
+    renderApp('/gv/nhap-de/d1');
+    const user = userEvent.setup();
+
+    const section = await screen.findByRole('region', { name: 'Nhờ AI chuẩn hóa' });
+    expect(await within(section).findByText(/đã dùng 3\/50 hôm nay/)).toBeInTheDocument();
+    expect(within(section).getByText(/Chế độ thử/)).toBeInTheDocument();
+    await user.click(within(section).getByRole('button', { name: 'Nhờ AI chuẩn hóa' }));
+
+    expect(await screen.findByText('2 câu hợp lệ · 0 câu lỗi · 1 câu trùng')).toBeInTheDocument();
+    expect(api.callsTo('POST /api/ai/normalize')[0]?.body).toEqual({ draftId: 'd1' });
+    // No error left: the offer goes away with them.
+    expect(screen.queryByRole('region', { name: 'Nhờ AI chuẩn hóa' })).not.toBeInTheDocument();
+  });
+
+  it('does not offer the clean-up for a draft of the AI or of a spreadsheet', async () => {
+    mockApi({
+      'GET /api/me': TEACHER,
+      'GET /api/drafts/d1': { ...WITH_ERROR, source: 'excel' },
+    });
+    renderApp('/gv/nhap-de/d1');
+    expect(await screen.findByText(/1 câu lỗi/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Nhờ AI chuẩn hóa' })).not.toBeInTheDocument();
+  });
 });

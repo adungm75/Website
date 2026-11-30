@@ -89,4 +89,33 @@ test.describe('Bản 6: nhập đề', () => {
     );
     expect(serious, 'axe ở bản xem trước').toEqual([]);
   });
+
+  test('nhờ AI chuẩn hóa văn bản sai mẫu (MockProvider) rồi tạo đề', async ({ page }, testInfo) => {
+    const tag = `${testInfo.project.name} ${Date.now()}`;
+    await signInAs(page, TEACHER);
+    await page.goto('/gv/nhap-de');
+    await page.getByLabel('Môn học').selectOption(SUBJECT);
+    await page
+      .getByLabel('Nội dung đề')
+      .fill(
+        [
+          `Câu 1. Mô hình nào lặp lại qua nhiều vòng? (${tag})`,
+          'a/ Mô hình thác nước',
+          'b/ Mô hình xoắn ốc',
+          'Đáp án đúng là B',
+        ].join('\n'),
+      );
+    await page.getByRole('button', { name: 'Tách câu và xem trước' }).click();
+    await expect(page.getByText('0 câu hợp lệ · 1 câu lỗi')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Nhờ AI chuẩn hóa' }).click();
+    await expect(page.getByText('1 câu hợp lệ · 0 câu lỗi')).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Văn bản gốc' })).toContainText(
+      'A. Mô hình thác nước',
+    );
+
+    await page.getByLabel('Tên đề').fill(`Đề chuẩn hóa (${tag})`);
+    await page.getByRole('button', { name: 'Tạo đề' }).click();
+    await expect(page.getByText(/Đã tạo đề với 1 câu/)).toBeVisible();
+  });
 });

@@ -1,14 +1,21 @@
 import {
   QuestionValidator,
+  type AiUsage,
   type CreatedExam,
   type DraftDetail,
+  type NormalizedDraft,
   type DuplicateWarning,
   type QuestionDraft,
   type QuestionError,
   type ReadQuestion,
   type UpdateDraftInput,
 } from '@app/shared';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type UseMutationResult,
+} from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { useParams } from 'react-router';
 import { ListSkeleton, LoadError } from '@/components/load-error';
@@ -229,6 +236,55 @@ function CreateExam({
 }
 
 /**
+ * "Nhờ AI chuẩn hóa" (US-48): the original text rewritten by the AI in the convention, read and
+ * checked again. Still a draft afterwards. Works with the mock when no real AI is configured.
+ */
+function NormalizeText({
+  busy,
+  normalize,
+}: {
+  busy: boolean;
+  /** Held by the editor, which locks the cards while the AI is writing. */
+  normalize: UseMutationResult<NormalizedDraft, ApiError, void>;
+}) {
+  const usage = useQuery<AiUsage, ApiError>({
+    queryKey: ['ai-usage'],
+    queryFn: ({ signal }) => apiFetch<AiUsage>('/ai/usage', { signal }),
+  });
+  const left = normalize.data
+    ? new Set(normalize.data.draft.errors.map((error) => error.question)).size
+    : null;
+  return (
+    <section
+      aria-label="Nhờ AI chuẩn hóa"
+      className="flex flex-col gap-2 rounded-xl border border-border bg-surface p-4"
+    >
+      <p className="text-sm">
+        Văn bản chưa đúng mẫu? Trợ lý AI có thể viết lại văn bản gốc theo đúng quy ước rồi tách câu
+        lại. Kết quả vẫn là bản nháp để bạn xem lại; các sửa trên thẻ sẽ được thay bằng kết quả mới.
+        {usage.data && ` Tốn 1 lượt (đã dùng ${usage.data.used}/${usage.data.limit} hôm nay).`}
+        {usage.data?.provider === 'mock' &&
+          ' Chế độ thử: chưa cấu hình AI thật, trợ lý mẫu chỉ sửa vài lỗi thường gặp (như "a/", "Đáp án đúng là B").'}
+      </p>
+      {normalize.isError && <Alert tone="danger">{normalize.error.message}</Alert>}
+      {/* With no error left this offer is gone; the counts above say it then. */}
+      {left !== null && left > 0 && !normalize.isPending && (
+        <Alert tone="info">Đã chuẩn hóa, còn {left} câu lỗi cần sửa tay.</Alert>
+      )}
+      <div>
+        <Button
+          variant="outline"
+          onClick={() => normalize.mutate()}
+          disabled={busy || normalize.isPending}
+        >
+          {normalize.isPending ? 'Trợ lý đang chuẩn hóa…' : 'Nhờ AI chuẩn hóa'}
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+/**
  * A draft under review: its counts, "Tạo đề", the original and one card per question. Shared
  * by G4 and the assistant (G5), which adds "Tạo lại câu này" with `onRegenerate`.
  */
@@ -247,6 +303,15 @@ export function DraftEditor({
 }) {
   const queryClient = useQueryClient();
   const [created, setCreated] = useState<CreatedExam | null>(null);
+  const normalize = useMutation<NormalizedDraft, ApiError>({
+    mutationFn: () =>
+      apiFetch<NormalizedDraft>('/ai/normalize', { method: 'POST', body: { draftId: draft.id } }),
+    onSuccess: (result) => {
+      queryClient.setQueryData(['draft', draft.id], result.draft);
+      queryClient.setQueryData(['ai-usage'], result.usage);
+    },
+    onError: () => void queryClient.invalidateQueries({ queryKey: ['ai-usage'] }),
+  });
   const save = useMutation<DraftDetail, ApiError, ReadQuestion[]>({
     mutationFn: (questions) =>
       apiFetch<DraftDetail>(`/drafts/${draft.id}`, {
@@ -265,8 +330,8 @@ export function DraftEditor({
       ? 'Bản nháp không còn câu nào.'
       : wrong.size > 0
         ? 'Sửa hết các câu lỗi thì nút Tạo đề mới bật.'
-        : busy
-          ? 'Trợ lý đang tạo lại câu…'
+        : busy || normalize.isPending
+          ? 'Trợ lý AI đang làm việc trên bản nháp…'
           : save.isPending
             ? 'Đang lưu thay đổi…'
             : null;
@@ -287,6 +352,9 @@ export function DraftEditor({
         {draft.duplicates.length > 0 && ` · ${draft.duplicates.length} câu trùng`}
       </p>
       {save.isError && <Alert tone="danger">{save.error.message}</Alert>}
+      {!done && wrong.size > 0 && (draft.source === 'dan' || draft.source === 'word') && (
+        <NormalizeText busy={busy || save.isPending} normalize={normalize} />
+      )}
 
       {done && examId ? (
         <Alert tone="success">
@@ -322,7 +390,7 @@ export function DraftEditor({
               duplicate={draft.duplicates.find((warning) => warning.question === index + 1)}
               subjectId={draft.subject.id}
               readOnly={done}
-              busy={busy || save.isPending}
+              busy={busy || save.isPending || normalize.isPending}
               onChange={(next) => replace(index, { ...question, draft: next })}
               onDelete={() => replace(index, null)}
               {...(onRegenerate && {

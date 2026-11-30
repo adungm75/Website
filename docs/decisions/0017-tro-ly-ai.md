@@ -21,6 +21,8 @@ Trợ lý AI chỉ dành cho người dạy: trò chuyện và soạn bộ đề
 - **Quyền riêng tư:** prompt chỉ có prompt hệ thống và đúng phần người dạy gõ (chủ đề, số câu, loại câu, độ khó, tài liệu dán). Không bao giờ có tên, mã hay bài làm của người học, cũng không có tên hay email của người dạy. Khóa API chỉ nằm trong header `Authorization`, không xuất hiện trong lỗi, log hay phản hồi. `GET /api/ai/usage` chỉ cho biết tên nhà cung cấp.
 - **Cấu hình:** `AI_PROVIDER` hoặc `AI_FALLBACK_PROVIDER` là nhà thật mà thiếu khóa (Ollama thì thiếu tên mô hình) là lỗi cấu hình ngay khi khởi động, không đợi tới lần gọi đầu.
 
+- **Chuẩn hóa (US-48):** chỉ cho bản nháp dán văn bản hoặc nhập từ Word còn mở. AI nhận văn bản gốc kèm danh sách lỗi và trả `{ text }` (JSON schema). Văn bản mới thay bản gốc và được đọc lại bằng `TextQuestionReader`, nên mọi kiểm tra như khi dán vẫn áp dụng; các sửa tay trên thẻ trước đó bị thay (giao diện nói rõ điều này). Ghi trong giao dịch khóa dòng bản nháp và chỉ khi bản gốc chưa đổi trong lúc AI làm việc. Không có AI thật thì `MockProvider` sửa vài lỗi thường gặp ("a/", "(b)", "Đáp án đúng là B", "ĐA: A"), nên nút vẫn dùng được khi demo.
+
 ## Hệ quả
 
 - Hạn mức chỉ đọc các phiên AI đổi trong 26 giờ gần nhất, không cần thêm bảng đếm. Người dạy có rất nhiều phiên trong ngày thì phải đọc nhiều dòng hơn, chấp nhận được với 50 lượt/ngày.

@@ -1,5 +1,5 @@
 import { MAX_AI_QUESTIONS, type AiQuestionSet } from '@app/shared';
-import type { AiProvider, ChatMessage } from './ai-provider';
+import type { AiProvider, ChatMessage, JsonSchemaSpec } from './ai-provider';
 
 /** The fixed set the mock answers with: one question of each kind, valid by every rule. */
 export const MOCK_QUESTION_SET: AiQuestionSet = {
@@ -89,9 +89,39 @@ const MOCK_REPLY =
   'Hãy nêu chủ đề, số câu, loại câu và độ khó để soạn bộ đề nháp.';
 
 /**
+ * What the mock does when asked to clean up a pasted text (US-48): it fixes the few mistakes
+ * teachers make most often, line by line, so the button works in the demo without a real model.
+ * - "a/ …", "(a) …", "a - …" → "A. …"
+ * - "Đáp án đúng: B", "Đáp án là B", "ĐA: B", "Answer B" → "Đáp án: B"
+ */
+export function normalizeCommonMistakes(text: string): string {
+  return text
+    .split('\n')
+    .map((line) => {
+      const trimmed = line.trim();
+      const choice = /^\(?([a-zA-Z])\s*(?:\/|\)|-|:)\s+(.*)$/.exec(trimmed);
+      if (choice && !/^(?:đáp án|dap an|answer)/i.test(trimmed)) {
+        return `${choice[1]!.toUpperCase()}. ${choice[2]}`;
+      }
+      // Only when letters of choices follow ("B", "A, C"), so "Đáp án là gì?" or "Answer the
+      // following…" stay questions; longest wording first; "ĐA" only with its colon.
+      const letters = '([A-Za-z](?:\\s*[,;]\\s*[A-Za-z])*)\\.?$';
+      const answer =
+        new RegExp(
+          `^(?:đáp án đúng là|đáp án đúng|đáp án là|dap an dung|answer is|answer)(?:\\s*[:-]\\s*|\\s+)${letters}`,
+          'i',
+        ).exec(trimmed) ?? new RegExp(`^đa\\s*:\\s*${letters}`, 'i').exec(trimmed);
+      if (answer) return `Đáp án: ${answer[1]}`;
+      return line;
+    })
+    .join('\n');
+}
+
+/**
  * Answers without a network or a key (section 8.12), so development, tests and the demo work.
  * Asked for questions, it gives the fixed set above, as many as the last line asks for when it
- * says "N câu", cycling through the five kinds.
+ * says "N câu", cycling through the five kinds. Asked to clean up a text, it fixes the common
+ * mistakes above.
  */
 export class MockProvider implements AiProvider {
   readonly name = 'mock';
@@ -100,8 +130,12 @@ export class MockProvider implements AiProvider {
     for (const word of MOCK_REPLY.split(/(?<= )/)) yield word;
   }
 
-  async generateJson(messages: ChatMessage[]): Promise<unknown> {
+  async generateJson(messages: ChatMessage[], schema?: JsonSchemaSpec): Promise<unknown> {
     const request = messages.at(-1)?.content ?? '';
+    if (schema?.name === 'normalized_text') {
+      const text = /"""\n([\s\S]*)\n"""/.exec(request)?.[1] ?? '';
+      return { text: normalizeCommonMistakes(text) };
+    }
     const asked = /(\d+)\s*câu/i.exec(request);
     const count = Math.max(
       1,

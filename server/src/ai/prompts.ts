@@ -70,6 +70,28 @@ export function regeneratePrompt(input: GenerateQuestionsInput, replaced: string
   ].join('\n');
 }
 
+/** "Nhờ AI chuẩn hóa" (US-48): pasted questions rewritten in the convention of section 8.11. */
+export const NORMALIZE_PROMPT = [
+  'Bạn chuyển đề trắc nghiệm do giảng viên dán vào sang đúng quy ước sau, KHÔNG đổi nội dung kiến thức:',
+  '- Mỗi câu cách nhau một dòng trống; dòng đầu là nội dung câu, có thể bắt đầu bằng "Câu n."',
+  '- Mỗi lựa chọn một dòng, bắt đầu bằng "A.", "B.", "C."… theo đúng thứ tự.',
+  '- Sau các lựa chọn là dòng "Đáp án: B" (nhiều đáp án: "Đáp án: A, C").',
+  '- Giữ các dòng "Điểm:", "Chương:", "Độ khó:" nếu có; giữ "(cố định)" ở cuối lựa chọn nếu có.',
+  '- Không thêm câu, không bỏ câu, không tự đoán đáp án khi văn bản không cho biết: khi đó để dòng "Đáp án:" trống.',
+  'Trả về JSON { "text": "<toàn bộ văn bản đã chuẩn hóa>" }.',
+].join('\n');
+
+export function normalizePrompt(text: string, problems: string[]): string {
+  return [
+    'Các lỗi bộ đọc đã thấy:',
+    ...problems.slice(0, 30).map((problem) => `- ${problem}`),
+    'Văn bản cần chuẩn hóa:',
+    '"""',
+    text,
+    '"""',
+  ].join('\n');
+}
+
 /** Said again when the first answer broke the schema or the rules (tried once more). */
 export function retryPrompt(problems: string[]): string {
   return [

@@ -1,6 +1,7 @@
 import {
   chatMessageSchema,
   generateQuestionsSchema,
+  normalizeDraftSchema,
   regenerateQuestionSchema,
   type ChatStreamEvent,
 } from '@app/shared';
@@ -35,6 +36,11 @@ export function createAiRouter(deps: {
   router.post('/ai/drafts/:id/regenerate', ...staff, async (req, res) => {
     const input = regenerateQuestionSchema.parse(req.body);
     res.json(await service.regenerate(currentUser(res), String(req.params.id), input));
+  });
+
+  router.post('/ai/normalize', ...staff, async (req, res) => {
+    const { draftId } = normalizeDraftSchema.parse(req.body);
+    res.json(await service.normalize(currentUser(res), draftId));
   });
 
   router.get('/ai/sessions', ...staff, async (_req, res) => {

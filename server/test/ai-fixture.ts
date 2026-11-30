@@ -4,7 +4,8 @@ import { MockProvider } from '../src/ai/mock-provider';
 
 /**
  * An AI provider that answers from a script, one entry per call: a value (for `generateJson`),
- * a list of pieces (for `chat`) or an error to throw. It remembers what it was sent; with an
+ * a list of pieces (for `chat`), a function run meanwhile that gives the answer, or an error
+ * to throw. It remembers what it was sent; with an
  * empty script it answers like the mock.
  */
 export class ScriptedProvider implements AiProvider {
@@ -33,7 +34,9 @@ export class ScriptedProvider implements AiProvider {
     expect(schema.schema).toMatchObject({ type: 'object', additionalProperties: false });
     const next = this.script.shift();
     if (next instanceof Error) throw next;
-    return next ?? this.mock.generateJson(messages);
+    // A function runs while the "model" is writing, then gives the answer.
+    if (typeof next === 'function') return (next as () => Promise<unknown>)();
+    return next ?? this.mock.generateJson(messages, schema);
   }
 
   reset(): void {

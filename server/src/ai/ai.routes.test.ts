@@ -197,4 +197,54 @@ describe('US-46 · the AI adapter', () => {
       .body as DraftDetail;
     expect(draft.source).toBe('ai');
   });
+
+  it('gives up cleaning up a text after a second empty answer and keeps the draft as it was', async () => {
+    const pasted = (
+      await teacher
+        .post('/api/imports/text')
+        .send({ subjectId, text: 'X?\na/ 1\nb/ 2\nĐáp án đúng là A' })
+        .expect(201)
+    ).body as DraftDetail;
+    provider.script = [{ text: '' }, { nothing: true }];
+    const res = await teacher.post('/api/ai/normalize').send({ draftId: pasted.id }).expect(502);
+    expect(res.body.error.code).toBe('AI_INVALID_OUTPUT');
+    const after = (await teacher.get(`/api/drafts/${pasted.id}`).expect(200)).body as DraftDetail;
+    expect(after.original).toBe(pasted.original);
+    expect(after.errors).toEqual(pasted.errors);
+  });
+
+  it('refuses the cleaned-up text when a card was saved while the AI was writing', async () => {
+    const pasted = (
+      await teacher
+        .post('/api/imports/text')
+        .send({ subjectId, text: 'X?\na/ 1\nb/ 2\nĐáp án đúng là A' })
+        .expect(201)
+    ).body as DraftDetail;
+    const edited = pasted.questions.map((question) => ({
+      ...question,
+      draft: { ...question.draft, stem: 'X đã sửa?' },
+    }));
+    provider.script = [
+      async () => {
+        await teacher.patch(`/api/drafts/${pasted.id}`).send({ questions: edited }).expect(200);
+        return { text: 'X?\nA. 1\nB. 2\nĐáp án: A' };
+      },
+    ];
+    const res = await teacher.post('/api/ai/normalize').send({ draftId: pasted.id }).expect(409);
+    expect(res.body.error.code).toBe('DRAFT_CHANGED');
+    const after = (await teacher.get(`/api/drafts/${pasted.id}`).expect(200)).body as DraftDetail;
+    expect(after.questions[0]?.draft.stem).toBe('X đã sửa?');
+  });
+
+  it('refuses a cleaned-up text that lost questions', async () => {
+    const pasted = (
+      await teacher
+        .post('/api/imports/text')
+        .send({ subjectId, text: 'X?\na/ 1\nb/ 2\nĐáp án: A\n\nY?\nA. 1\nB. 2\nĐáp án: B' })
+        .expect(201)
+    ).body as DraftDetail;
+    provider.script = [{ text: 'X?\nA. 1\nB. 2\nĐáp án: A' }];
+    const res = await teacher.post('/api/ai/normalize').send({ draftId: pasted.id }).expect(502);
+    expect(res.body.error.message).toContain('1/2 câu');
+  });
 });

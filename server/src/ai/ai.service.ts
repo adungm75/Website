@@ -1,11 +1,13 @@
 import {
   aiQuestionSetSchema,
+  normalizedTextSchema,
   dayIn,
   QuestionValidator,
   type AiSessionDetail,
   type AiSessionSummary,
   type AiUsage,
   type GeneratedDraft,
+  type NormalizedDraft,
   type GenerateQuestionsInput,
   type QuestionDraft,
   type QuestionDraftInput,
@@ -31,6 +33,8 @@ import {
   CHAT_HISTORY,
   CHAT_PROMPT,
   generatePrompt,
+  NORMALIZE_PROMPT,
+  normalizePrompt,
   regeneratePrompt,
   retryPrompt,
   SYSTEM_PROMPT,
@@ -60,6 +64,12 @@ function withoutDialect(schema: Record<string, unknown>): Record<string, unknown
   delete copy.$schema;
   return copy;
 }
+
+/** The schema of a cleaned-up text (US-48). */
+const NORMALIZED_TEXT_SCHEMA: JsonSchemaSpec = {
+  name: 'normalized_text',
+  schema: withoutDialect(z.toJSONSchema(normalizedTextSchema) as Record<string, unknown>),
+};
 
 /** Every turn of the day is counted, so the sessions of the last day and a bit are enough. */
 const COUNT_WINDOW_MS = 26 * 3_600_000;
@@ -252,6 +262,73 @@ export class AiService {
       draftId,
     });
     return { sessionId, draft: updated, usage: await this.usage(actor) };
+  }
+
+  /**
+   * "Nhờ AI chuẩn hóa" (US-48): the original text of a draft, with the errors the reader found,
+   * rewritten by the AI in the convention of section 8.11, then read and checked again. The
+   * result is still only a draft; the teacher reviews it and presses "Tạo đề" as before.
+   */
+  async normalize(actor: Actor, draftId: string): Promise<NormalizedDraft> {
+    const { text, errors, version } = await this.drafts.textOf(actor, draftId);
+    const sessionId = await this.reserve(actor, undefined, 'Chuẩn hóa văn bản đề', {
+      kind: 'normalize',
+      content: 'Nhờ AI chuẩn hóa văn bản đề.',
+    });
+    const messages: ChatMessage[] = [
+      { role: 'system', content: NORMALIZE_PROMPT },
+      {
+        role: 'user',
+        content: normalizePrompt(
+          text,
+          errors.map((error) => QuestionValidator.describe(error)),
+        ),
+      },
+    ];
+    let cleaned: string | undefined;
+    let conversation = messages;
+    for (let attempt = 1; attempt <= 2 && cleaned === undefined; attempt++) {
+      let raw: unknown;
+      try {
+        raw = await this.provider.generateJson(conversation, NORMALIZED_TEXT_SCHEMA);
+        const parsed = normalizedTextSchema.safeParse(raw);
+        if (parsed.success && parsed.data.text.trim() !== '') cleaned = parsed.data.text;
+      } catch (error) {
+        if (error instanceof AiUnavailableError) throw this.unavailable(error);
+        if (!(error instanceof AiRequestError)) throw error;
+        if (error.kind === 'refused') throw this.refused(error);
+      }
+      if (cleaned === undefined) {
+        conversation = [
+          ...messages,
+          { role: 'assistant', content: JSON.stringify(raw ?? null) },
+          {
+            role: 'user',
+            content: retryPrompt([
+              'Cần đúng JSON { "text": "..." } với toàn bộ văn bản đã chuẩn hóa, không rỗng.',
+            ]),
+          },
+        ];
+      }
+    }
+    if (cleaned === undefined) {
+      throw new AppError(
+        502,
+        'AI_INVALID_OUTPUT',
+        'Trợ lý AI không trả về văn bản đã chuẩn hóa (đã thử lại một lần). Hãy sửa tay trên các thẻ.',
+      );
+    }
+    const draft = await this.drafts.replaceText(actor, draftId, {
+      expectedVersion: version,
+      text: cleaned,
+    });
+    const left = new Set(draft.errors.map((error) => error.question)).size;
+    await this.record(actor, sessionId, {
+      kind: 'normalize',
+      content: `Đã chuẩn hóa: ${draft.questions.length} câu, còn ${left} câu lỗi.`,
+      draftId,
+    });
+    return { draft, usage: await this.usage(actor) };
   }
 
   private async ownedSession(actor: Actor, id: string): Promise<AiSessionRow> {

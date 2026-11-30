@@ -117,7 +117,7 @@ Demo: phát hiện 2 người trong khung hình; học sinh chưa có đồng ý
 | US-45 | Nhập đề: xem trước chia đôi, sửa, tạo đề từ bản nháp (G4) | 8 | ☑ |
 | US-46 | Adapter AI: Groq, OpenRouter, Ollama, Mock; JSON schema; dự phòng; hạn mức | 8 | ☑ |
 | US-47 | Trợ lý AI: trò chuyện streaming và bản nháp bộ đề (G5) | 8 | ☑ |
-| US-48 | "Nhờ AI chuẩn hóa" ở G4 | 3 | ☐ |
+| US-48 | "Nhờ AI chuẩn hóa" ở G4 | 3 | ☑ |
 
 Demo: dán một đề có đáp án thành ca thi đã lên lịch; từ một câu hỏi trong khung trò chuyện ra bộ đề nháp.
 
