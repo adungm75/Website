@@ -152,15 +152,15 @@ classDiagram
 
   class QuestionReader {
     <<interface>>
-    +read(input) DraftResult
+    +read(input) ReadResult
   }
-  class PastedTextReader
+  class TextQuestionReader
   class WordReader
   class ExcelReader
-  QuestionReader <|.. PastedTextReader
+  QuestionReader <|.. TextQuestionReader
   QuestionReader <|.. WordReader
   QuestionReader <|.. ExcelReader
-  WordReader --> PastedTextReader : dùng lại bộ tách
+  WordReader --> TextQuestionReader : dùng lại bộ tách
 ```
 
 ### 3.1 Sơ đồ lớp phía máy chủ (đã cài đặt, Bản 0 đến Bản 2)
@@ -693,6 +693,17 @@ classDiagram
     +describe(error)$ string
   }
   QuestionValidator --> questionDraftSchema
+  class QuestionReader~Source~ {
+    <<interface>>
+    +read(source) ReadResult
+  }
+  class TextQuestionReader {
+    +read(text) ReadResult
+    -split(text) Block[]
+    -readAnswer(block, letters) string[]
+  }
+  QuestionReader <|.. TextQuestionReader
+  TextQuestionReader --> QuestionValidator : lỗi theo dòng
   class SessionSchedule {
     +state(now, attempts) SessionState
     +deadline(startedAt, extraMinutes) Date
