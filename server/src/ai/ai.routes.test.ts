@@ -1,44 +1,14 @@
 import type { AiUsage, DraftDetail, GeneratedDraft } from '@app/shared';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { ScriptedProvider } from '../../test/ai-fixture';
 import { createTestContext } from '../../test/context';
 import { signUpVerified, type Browser } from '../../test/http';
 import { createApp } from '../app';
-import {
-  AiRequestError,
-  AiUnavailableError,
-  type AiProvider,
-  type ChatMessage,
-  type JsonSchemaSpec,
-} from './ai-provider';
+import { AiRequestError, AiUnavailableError } from './ai-provider';
 import { FallbackProvider } from './fallback-provider';
-import { MOCK_QUESTION_SET, MockProvider } from './mock-provider';
+import { MOCK_QUESTION_SET } from './mock-provider';
 
 const KEY = 'gsk_never_shown_9f8e7d';
-
-/**
- * Answers from a script, one entry per call: a value, or an error to throw. Remembers what it
- * was sent. With an empty script it behaves like the mock.
- */
-class ScriptedProvider implements AiProvider {
-  constructor(readonly name: string) {}
-
-  readonly sent: ChatMessage[][] = [];
-  script: (unknown | Error)[] = [];
-  private readonly mock = new MockProvider();
-
-  chat(messages: ChatMessage[]): AsyncIterable<string> {
-    this.sent.push(messages);
-    return this.mock.chat();
-  }
-
-  async generateJson(messages: ChatMessage[], schema: JsonSchemaSpec): Promise<unknown> {
-    this.sent.push(messages);
-    expect(schema.schema).toMatchObject({ type: 'object', additionalProperties: false });
-    const next = this.script.shift();
-    if (next instanceof Error) throw next;
-    return next ?? this.mock.generateJson(messages);
-  }
-}
 
 const provider = new ScriptedProvider('groq');
 const backup = new ScriptedProvider('openrouter');
@@ -60,10 +30,8 @@ let subjectId: string;
 
 beforeEach(async () => {
   await ctx.reset();
-  for (const scripted of [provider, backup]) {
-    scripted.sent.length = 0;
-    scripted.script = [];
-  }
+  provider.reset();
+  backup.reset();
   teacher = await signUpVerified(app, ctx, { email: 'tuan@example.com', name: 'Đào Minh Tuấn' });
   await ctx.prisma.user.update({
     where: { email: 'tuan@example.com' },

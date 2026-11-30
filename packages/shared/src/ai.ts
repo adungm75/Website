@@ -58,6 +58,50 @@ export const generateQuestionsSchema = z.object({
 });
 export type GenerateQuestionsInput = z.input<typeof generateQuestionsSchema>;
 
+/** `POST /api/ai/sessions/:id/chat` */
+export const chatMessageSchema = z.object({
+  message: z
+    .string()
+    .trim()
+    .min(1, 'Vui lòng nhập câu hỏi.')
+    .max(4000, 'Mỗi tin nhắn dài tối đa 4000 ký tự.'),
+});
+export type ChatMessageInput = z.input<typeof chatMessageSchema>;
+
+/** `POST /api/ai/drafts/:id/regenerate`: write question `index` of the draft again. */
+export const regenerateQuestionSchema = z.object({
+  index: z.number().int().min(0),
+  /** The topic of the set; without it the question being replaced says what it is about. */
+  topic: z.string().trim().max(500).optional(),
+  sessionId: z.string().min(1).optional(),
+});
+export type RegenerateQuestionInput = z.input<typeof regenerateQuestionSchema>;
+
+/** One message of a conversation with the assistant, as G5 shows it. */
+export interface AiMessage {
+  role: 'user' | 'assistant';
+  content: string;
+  at: string;
+  kind: 'chat' | 'generate' | 'normalize';
+  draftId?: string;
+}
+
+export interface AiSessionSummary {
+  id: string;
+  title: string;
+  updatedAt: string;
+}
+
+export interface AiSessionDetail extends AiSessionSummary {
+  messages: AiMessage[];
+}
+
+/** Events of the chat stream (server-sent events). */
+export type ChatStreamEvent =
+  | { event: 'delta'; data: { text: string } }
+  | { event: 'done'; data: { usage: AiUsage } }
+  | { event: 'error'; data: { message: string } };
+
 /** `GET /api/ai/usage`: "Đã dùng x/50 lượt hôm nay". */
 export interface AiUsage {
   used: number;
@@ -66,7 +110,7 @@ export interface AiUsage {
   provider: 'mock' | 'groq' | 'openrouter' | 'ollama';
 }
 
-/** `POST /api/ai/generate` */
+/** `POST /api/ai/generate`, `POST /api/ai/drafts/:id/regenerate` */
 export interface GeneratedDraft {
   sessionId: string;
   draft: DraftDetail;

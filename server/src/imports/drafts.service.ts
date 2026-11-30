@@ -133,6 +133,39 @@ export class DraftsService {
   }
 
   /**
+   * Puts a question written again by the AI at `index`, under the draft's lock. The list may
+   * have changed while the AI was writing (another tab, G4): the rest of it is kept as it is
+   * now, and the question is refused if the one at `index` is no longer the one replaced.
+   */
+  async replaceQuestion(
+    actor: Actor,
+    id: string,
+    input: { index: number; expectedStem: string; draft: QuestionDraft },
+  ): Promise<DraftDetail> {
+    await this.owned(actor, id);
+    const row = await this.repository.transaction(async (db) => {
+      await this.repository.lock(id, db);
+      const current = (await this.repository.findById(id, db))!;
+      this.refuseIfClosed(current);
+      const before = current.content as ReadQuestion[];
+      if (before[input.index]?.draft.stem !== input.expectedStem) {
+        throw new AppError(
+          409,
+          'DRAFT_CHANGED',
+          'Bản nháp vừa được sửa ở nơi khác. Hãy tải lại rồi tạo lại câu này.',
+        );
+      }
+      const questions = before.map((question, index) =>
+        index === input.index ? { draft: input.draft } : question,
+      );
+      const errors = this.carryErrors(before, current.errors as QuestionError[], questions);
+      await this.repository.update(id, { content: questions, errors }, db);
+      return { ...current, content: questions, errors };
+    });
+    return this.detail(row);
+  }
+
+  /**
    * "Tạo đề": the questions go into the bank and into a new exam, in one transaction, only if
    * the draft has no error left. The draft is then closed.
    */

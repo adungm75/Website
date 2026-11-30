@@ -13,6 +13,16 @@ export const SYSTEM_PROMPT = [
   'Không bịa số liệu, tên người hay trích dẫn.',
 ].join('\n');
 
+/** The assistant in conversation (G5): theory, explanations, ideas for questions. */
+export const CHAT_PROMPT = [
+  'Bạn là trợ lý của giảng viên và giáo viên Việt Nam khi soạn đề kiểm tra.',
+  'Trả lời bằng tiếng Việt chuẩn, ngắn gọn, chính xác; không bịa số liệu hay trích dẫn.',
+  'Khi được hỏi về đề, có thể gợi ý câu hỏi; để có bộ đề nháp, nhắc người dùng dùng mục "Soạn bộ đề".',
+].join('\n');
+
+/** Turns of a conversation sent back to the model with each new message, at most. */
+export const CHAT_HISTORY = 20;
+
 const KIND_NAMES: Record<SheetKind, string> = {
   mot_dap_an: 'một đáp án (kind = mot_dap_an)',
   nhieu_dap_an: 'nhiều đáp án (kind = nhieu_dap_an)',
@@ -47,6 +57,17 @@ export function generatePrompt(input: GenerateQuestionsInput): string {
     lines.push('Chỉ dựa vào tài liệu sau:', '"""', input.material.trim(), '"""');
   }
   return lines.join('\n');
+}
+
+/** "Tạo lại câu này": one question of the same kind, different from the one it replaces. */
+export function regeneratePrompt(input: GenerateQuestionsInput, replaced: string): string {
+  return [
+    generatePrompt(input),
+    'Câu mới phải khác hẳn câu sau (không chỉ đổi cách diễn đạt):',
+    '"""',
+    replaced,
+    '"""',
+  ].join('\n');
 }
 
 /** Said again when the first answer broke the schema or the rules (tried once more). */

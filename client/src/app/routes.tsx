@@ -16,6 +16,7 @@ import { MyClassesPage } from '@/features/classes/MyClassesPage';
 import { ExamEditorPage } from '@/features/exams/ExamEditorPage';
 import { ExamsPage } from '@/features/exams/ExamsPage';
 import { QuestionsPage } from '@/features/questions/QuestionsPage';
+import { AssistantPage } from '@/features/assistant/AssistantPage';
 import { DraftPage } from '@/features/imports/DraftPage';
 import { ImportPage } from '@/features/imports/ImportPage';
 import { ParentConsentPage } from '@/features/consent/ParentConsentPage';
@@ -61,6 +62,7 @@ const PAGES: Record<string, ReactElement> = {
   '/gv/cau-hoi': <QuestionsPage />,
   '/gv/nhap-de': <ImportPage />,
   '/gv/nhap-de/:draftId': <DraftPage />,
+  '/gv/tro-ly-ai': <AssistantPage />,
   '/gv/de-thi': <ExamsPage />,
   '/gv/de-thi/:id': <ExamEditorPage />,
   '/gv/ca-thi': <SessionsPage />,

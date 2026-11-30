@@ -45,6 +45,7 @@ export interface AiSessionsRepository {
     data: { messages: StoredMessage[]; turnCount: number; at: Date },
     db?: Prisma.TransactionClient,
   ): Promise<void>;
+  rename(id: string, title: string): Promise<void>;
   /** Holds an exclusive lock on the teacher's account: one quota check at a time. */
   lockTeacher(teacherId: string, db: Prisma.TransactionClient): Promise<void>;
   transaction<T>(work: (db: Prisma.TransactionClient) => Promise<T>): Promise<T>;
@@ -123,6 +124,11 @@ export class PrismaAiSessionsRepository implements AiSessionsRepository {
         updatedAt: data.at,
       },
     });
+  }
+
+  async rename(id: string, title: string): Promise<void> {
+    // The title only: the time of the session is the time of its messages.
+    await this.prisma.$executeRaw`UPDATE phien_ai SET tieu_de = ${title} WHERE id = ${id}`;
   }
 
   async lockTeacher(teacherId: string, db: Prisma.TransactionClient): Promise<void> {

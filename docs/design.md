@@ -410,6 +410,11 @@ classDiagram
   class AiService {
     +usage(actor) AiUsage
     +generate(actor, input) GeneratedDraft
+    +regenerate(actor, draftId, input) GeneratedDraft
+    +listSessions(actor) AiSessionSummary[]
+    +createSession(actor) AiSessionDetail
+    +getSession(actor, id) AiSessionDetail
+    +chat(actor, sessionId, message, signal) pieces
   }
   AiService --> AiProvider
   AiService --> AiSessionsRepository : lượt trong ngày
@@ -1246,7 +1251,7 @@ Tiền tố `/api`. Phản hồi lỗi thống nhất `{ error: { code, message,
 | Lớp | `GET/POST /api/classes?termId=`, `GET/PATCH/DELETE /api/classes/:id`, `POST /api/classes/:id/members/import` (Excel), `POST /api/classes/:id/members/home-class`, `DELETE /api/classes/:id/members/:userId`, `POST /api/classes/join` (mã tham gia), `GET /api/me/classes` |
 | Câu hỏi | `GET/POST /api/questions?subjectId=&chapter=&difficulty=&type=&source=`, `GET/PATCH/DELETE /api/questions/:id` |
 | Nhập đề | `POST /api/imports/text`, `POST /api/imports/file?subjectId=&name=` (thân là byte của file .docx/.xlsx/.csv, tối đa 5 MB), `GET /api/imports/template.xlsx`, `GET /api/drafts` (bản nháp chưa tạo đề), `GET/PATCH /api/drafts/:id` (PATCH lưu danh sách câu và kiểm tra lại, thay cho `/validate` riêng), `POST /api/drafts/:id/create-exam` (một giao dịch: `CAU_HOI` + `DE_THI` sẵn sàng, bản nháp `da_tao_de`) |
-| AI | `GET /api/ai/usage` (`{ used, limit, provider }`), `GET/POST /api/ai/sessions`, `POST /api/ai/sessions/:id/chat` (SSE), `POST /api/ai/generate` → tạo `BAN_NHAP` (nguồn `ai`), `POST /api/ai/normalize` (chuẩn hóa văn bản lỗi); chỉ người dạy và quản trị viên, người học nhận 403; 429 `AI_QUOTA` khi hết lượt, 503 `AI_UNAVAILABLE`, 502 `AI_INVALID_OUTPUT` (ADR 0017) |
+| AI | `GET /api/ai/usage` (`{ used, limit, provider }`), `GET/POST /api/ai/sessions`, `GET /api/ai/sessions/:id`, `POST /api/ai/sessions/:id/chat` (SSE: sự kiện `delta` từng đoạn chữ, `done` kèm lượt đã dùng, `error` khi đứt giữa chừng; lỗi trước đoạn đầu là lỗi JSON thường), `POST /api/ai/drafts/:id/regenerate` ("Tạo lại câu này": viết lại một câu cùng loại), `POST /api/ai/generate` → tạo `BAN_NHAP` (nguồn `ai`), `POST /api/ai/normalize` (chuẩn hóa văn bản lỗi); chỉ người dạy và quản trị viên, người học nhận 403; 429 `AI_QUOTA` khi hết lượt, 503 `AI_UNAVAILABLE`, 502 `AI_INVALID_OUTPUT` (ADR 0017) |
 | Đề thi | `GET/POST /api/exams`, `GET/PATCH /api/exams/:id`, `POST /api/exams/:id/duplicate`, `POST /api/exams/:id/random-pick` |
 | Ca thi | `GET/POST /api/sessions` (nhiều lớp → nhiều ca), `GET/PATCH /api/sessions/:id`, `POST /api/sessions/:id/cancel`, `GET /api/sessions/:id/monitor` (ảnh chụp trạng thái cho trang giám sát), `GET /api/sessions/:id/results`, `GET /api/sessions/:id/results.xlsx`, `GET /api/sessions/:id/stats` |
 | Người học | `GET /api/me/schedule?termId=` (H1), `GET /api/sessions/:id/prepare` (H3); đồng ý giám sát xem dòng "Đồng ý" |

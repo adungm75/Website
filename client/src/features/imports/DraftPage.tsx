@@ -97,6 +97,8 @@ function QuestionCard({
   busy,
   onChange,
   onDelete,
+  onRegenerate,
+  regenerating = false,
 }: {
   number: number;
   question: ReadQuestion;
@@ -107,6 +109,9 @@ function QuestionCard({
   busy: boolean;
   onChange: (draft: QuestionDraft) => void;
   onDelete: () => void;
+  /** "Tạo lại câu này", on a draft of the AI assistant (G5). */
+  onRegenerate?: () => void;
+  regenerating?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const place = placeOf(question);
@@ -156,12 +161,17 @@ function QuestionCard({
           )}
           {!readOnly && (
             <div className="flex flex-wrap gap-2">
-              <Button variant="outline" size="sm" onClick={() => setEditing(true)} disabled={busy}>
+              <Button variant="outline" onClick={() => setEditing(true)} disabled={busy}>
                 Sửa
               </Button>
-              <Button variant="outline" size="sm" onClick={onDelete} disabled={busy}>
+              <Button variant="outline" onClick={onDelete} disabled={busy}>
                 Xóa
               </Button>
+              {onRegenerate && (
+                <Button variant="outline" onClick={onRegenerate} disabled={busy}>
+                  {regenerating ? 'Đang tạo lại…' : 'Tạo lại câu này'}
+                </Button>
+              )}
             </div>
           )}
         </>
@@ -218,7 +228,23 @@ function CreateExam({
   );
 }
 
-function DraftEditor({ draft }: { draft: DraftDetail }) {
+/**
+ * A draft under review: its counts, "Tạo đề", the original and one card per question. Shared
+ * by G4 and the assistant (G5), which adds "Tạo lại câu này" with `onRegenerate`.
+ */
+export function DraftEditor({
+  draft,
+  onRegenerate,
+  regenerating = null,
+  busy = false,
+}: {
+  draft: DraftDetail;
+  onRegenerate?: (index: number) => void;
+  /** The question being written again. */
+  regenerating?: number | null;
+  /** Something else is changing the draft. */
+  busy?: boolean;
+}) {
   const queryClient = useQueryClient();
   const [created, setCreated] = useState<CreatedExam | null>(null);
   const save = useMutation<DraftDetail, ApiError, ReadQuestion[]>({
@@ -239,9 +265,11 @@ function DraftEditor({ draft }: { draft: DraftDetail }) {
       ? 'Bản nháp không còn câu nào.'
       : wrong.size > 0
         ? 'Sửa hết các câu lỗi thì nút Tạo đề mới bật.'
-        : save.isPending
-          ? 'Đang lưu thay đổi…'
-          : null;
+        : busy
+          ? 'Trợ lý đang tạo lại câu…'
+          : save.isPending
+            ? 'Đang lưu thay đổi…'
+            : null;
 
   const replace = (index: number, next: ReadQuestion | null) =>
     save.mutate(
@@ -294,9 +322,13 @@ function DraftEditor({ draft }: { draft: DraftDetail }) {
               duplicate={draft.duplicates.find((warning) => warning.question === index + 1)}
               subjectId={draft.subject.id}
               readOnly={done}
-              busy={save.isPending}
+              busy={busy || save.isPending}
               onChange={(next) => replace(index, { ...question, draft: next })}
               onDelete={() => replace(index, null)}
+              {...(onRegenerate && {
+                onRegenerate: () => onRegenerate(index),
+                regenerating: regenerating === index,
+              })}
             />
           ))}
         </ol>
@@ -318,7 +350,7 @@ export function DraftPage() {
       <h1 className="text-2xl font-semibold">Xem trước bản nháp</h1>
       {draft.isPending ? (
         <ListSkeleton rows={4} />
-      ) : draft.isError ? (
+      ) : !draft.data ? (
         <LoadError what="bản nháp" query={draft} />
       ) : (
         <DraftEditor draft={draft.data} />

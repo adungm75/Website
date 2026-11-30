@@ -2,10 +2,14 @@ import {
   aiQuestionSetSchema,
   dayIn,
   QuestionValidator,
+  type AiSessionDetail,
+  type AiSessionSummary,
   type AiUsage,
   type GeneratedDraft,
   type GenerateQuestionsInput,
   type QuestionDraft,
+  type QuestionDraftInput,
+  type SheetKind,
 } from '@app/shared';
 import { z } from 'zod';
 import type { AcademicService } from '../academic/academic.service';
@@ -22,8 +26,25 @@ import {
   type JsonSchemaSpec,
 } from './ai-provider';
 import type { AiQuestionMapper } from './ai-question-mapper';
-import type { AiSessionsRepository, StoredMessage } from './ai-sessions.repository';
-import { generatePrompt, retryPrompt, SYSTEM_PROMPT } from './prompts';
+import type { AiSessionRow, AiSessionsRepository, StoredMessage } from './ai-sessions.repository';
+import {
+  CHAT_HISTORY,
+  CHAT_PROMPT,
+  generatePrompt,
+  regeneratePrompt,
+  retryPrompt,
+  SYSTEM_PROMPT,
+} from './prompts';
+
+/** Conversations listed on G5 at most. */
+const SESSION_LIST_LIMIT = 30;
+
+/** The kind of a question, as the AI is asked for it. */
+function sheetKindOf(draft: QuestionDraftInput): SheetKind {
+  if (draft.type === 'keo_tha')
+    return draft.mode === 'sap_xep' ? 'keo_tha_sap_xep' : 'keo_tha_dien';
+  return draft.type;
+}
 
 type Actor = Pick<SessionUser, 'id' | 'role'>;
 
@@ -93,6 +114,167 @@ export class AiService {
       draftId: draft.id,
     });
     return { sessionId, draft, usage: await this.usage(actor) };
+  }
+
+  async listSessions(actor: Actor): Promise<AiSessionSummary[]> {
+    const rows = await this.sessions.list(actor.id, SESSION_LIST_LIMIT);
+    return rows.map((row) => ({
+      id: row.id,
+      title: row.title,
+      updatedAt: row.updatedAt.toISOString(),
+    }));
+  }
+
+  /** A new, empty conversation; it costs no turn. */
+  async createSession(actor: Actor): Promise<AiSessionDetail> {
+    const now = this.clock.now();
+    const row = await this.sessions.create({
+      teacherId: actor.id,
+      title: 'Cuộc trò chuyện mới',
+      messages: [],
+      turnCount: 0,
+      at: now,
+    });
+    return this.sessionDetail(row);
+  }
+
+  async getSession(actor: Actor, id: string): Promise<AiSessionDetail> {
+    return this.sessionDetail(await this.ownedSession(actor, id));
+  }
+
+  /**
+   * One message of the conversation (US-47): the turn is counted first, then the answer comes
+   * piece by piece. Whatever was written, even if the teacher leaves early, is kept in the
+   * session. A provider that cannot answer fails before the first piece, so the route can still
+   * answer with an ordinary error.
+   */
+  async chat(
+    actor: Actor,
+    sessionId: string,
+    message: string,
+    signal?: AbortSignal,
+  ): Promise<{ pieces: AsyncIterable<string>; usage: () => Promise<AiUsage> }> {
+    const session = await this.ownedSession(actor, sessionId);
+    await this.reserve(actor, sessionId, message, { kind: 'chat', content: message });
+    const history: ChatMessage[] = session.messages
+      .slice(-CHAT_HISTORY)
+      .map(({ role, content }) => ({ role, content }));
+    const messages: ChatMessage[] = [
+      { role: 'system', content: CHAT_PROMPT },
+      ...history,
+      { role: 'user', content: message },
+    ];
+    // The first message names the conversation.
+    if (session.messages.length === 0) await this.sessions.rename(sessionId, message.slice(0, 100));
+
+    return {
+      pieces: this.answer(actor, sessionId, messages, signal),
+      usage: () => this.usage(actor),
+    };
+  }
+
+  /** The provider's answer, piece by piece; what was written is recorded however it ends. */
+  private async *answer(
+    actor: Actor,
+    sessionId: string,
+    messages: ChatMessage[],
+    signal?: AbortSignal,
+  ): AsyncIterable<string> {
+    let text = '';
+    try {
+      for await (const piece of this.provider.chat(messages, { signal })) {
+        text += piece;
+        yield piece;
+      }
+    } catch (error) {
+      if (error instanceof AiUnavailableError) throw this.unavailable(error);
+      if (error instanceof AiRequestError) throw this.refused(error);
+      throw error;
+    } finally {
+      await this.record(actor, sessionId, {
+        kind: 'chat',
+        content: text || '(Trợ lý chưa trả lời.)',
+      });
+    }
+  }
+
+  /** "Tạo lại câu này" (US-47): question `index` of a draft, written again, same kind. */
+  async regenerate(
+    actor: Actor,
+    draftId: string,
+    input: { index: number; topic?: string; sessionId?: string },
+  ): Promise<GeneratedDraft> {
+    const draft = await this.drafts.get(actor, draftId);
+    if (draft.source !== 'ai') {
+      throw new AppError(
+        409,
+        'NOT_AI_DRAFT',
+        'Chỉ tạo lại được câu của bản nháp do trợ lý AI soạn.',
+      );
+    }
+    if (draft.status !== 'nhap') {
+      throw new AppError(409, 'DRAFT_CLOSED', 'Bản nháp này đã được tạo thành đề.');
+    }
+    const old = draft.questions[input.index];
+    if (!old) throw new AppError(404, 'NOT_FOUND', 'Không tìm thấy câu này trong bản nháp.');
+    const stem = String(old.draft.stem ?? '');
+    // Without the topic of the set (an old conversation), the question itself says what it is about.
+    const topic = input.topic?.trim() || `cùng nội dung với câu: ${stem.slice(0, 300)}`;
+    const request: GenerateQuestionsInput = {
+      subjectId: draft.subject.id,
+      topic,
+      count: 1,
+      kinds: [sheetKindOf(old.draft)],
+      ...(old.draft.difficulty && { difficulty: old.draft.difficulty }),
+    };
+    const sessionId = await this.reserve(actor, input.sessionId, topic, {
+      kind: 'generate',
+      content: `Tạo lại câu ${input.index + 1}: ${topic}`,
+    });
+    const [fresh] = await this.askForQuestions([
+      { role: 'system', content: SYSTEM_PROMPT },
+      { role: 'user', content: regeneratePrompt(request, stem) },
+    ]);
+    // The points and chapter the teacher gave the old question stay with the new one.
+    const replacement = {
+      ...fresh!,
+      points: old.draft.points,
+      ...(old.draft.chapter !== undefined && { chapter: old.draft.chapter }),
+    } as QuestionDraft;
+    const updated = await this.drafts.replaceQuestion(actor, draftId, {
+      index: input.index,
+      expectedStem: stem,
+      draft: replacement,
+    });
+    await this.record(actor, sessionId, {
+      kind: 'generate',
+      content: `Đã viết lại câu ${input.index + 1}.`,
+      draftId,
+    });
+    return { sessionId, draft: updated, usage: await this.usage(actor) };
+  }
+
+  private async ownedSession(actor: Actor, id: string): Promise<AiSessionRow> {
+    const session = await this.sessions.findById(id);
+    if (!session || session.teacherId !== actor.id) {
+      throw new AppError(404, 'NOT_FOUND', 'Không tìm thấy cuộc trò chuyện này.');
+    }
+    return session;
+  }
+
+  private sessionDetail(row: AiSessionRow): AiSessionDetail {
+    return {
+      id: row.id,
+      title: row.title,
+      updatedAt: row.updatedAt.toISOString(),
+      messages: row.messages.map(({ role, content, at, kind, draftId }) => ({
+        role,
+        content,
+        at,
+        kind,
+        ...(draftId && { draftId }),
+      })),
+    };
   }
 
   /**

@@ -60,7 +60,9 @@ export function createApp(container: Container): Express {
       authz: container.authz,
     }),
   );
-  api.use(createAiRouter({ service: container.ai, authz: container.authz }));
+  api.use(
+    createAiRouter({ service: container.ai, authz: container.authz, logger: container.logger }),
+  );
   api.use(createExamsRouter({ service: container.exams, authz: container.authz }));
   api.use(
     createSessionsRouter({
