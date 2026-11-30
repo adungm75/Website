@@ -1,4 +1,4 @@
-import { QUESTION_COLUMNS } from '@app/shared';
+import { MAX_IMPORT_QUESTIONS, QUESTION_COLUMNS } from '@app/shared';
 import { describe, expect, it } from 'vitest';
 import type { Cell } from '../common/workbook';
 import { SheetQuestionReader } from './sheet-question-reader';
@@ -168,8 +168,13 @@ describe('SheetQuestionReader', () => {
   });
 
   it('refuses more questions than one import may hold', () => {
-    const rows = Array.from({ length: 501 }, (): Cell[] => ['mot_dap_an', 'X?', '1 | 2', 'A']);
-    expect(() => reader.read(sheet(...rows))).toThrow(/500/);
+    const rows = Array.from({ length: MAX_IMPORT_QUESTIONS + 1 }, (): Cell[] => [
+      'mot_dap_an',
+      'X?',
+      '1 | 2',
+      'A',
+    ]);
+    expect(() => reader.read(sheet(...rows))).toThrow(`tối đa ${MAX_IMPORT_QUESTIONS} câu`);
   });
 
   it('refuses several letters for a one-answer question rather than dropping one', () => {

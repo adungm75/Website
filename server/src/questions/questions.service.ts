@@ -6,6 +6,7 @@ import {
   type BankQuestionList,
   type QuestionContent,
   type QuestionDraft,
+  type QuestionSource,
   type QuestionValidator,
   type StoredQuestion,
 } from '@app/shared';
@@ -112,6 +113,38 @@ export class QuestionsService {
       if (prismaErrorCode(error) === 'P2003') throw missingSubject();
       throw error;
     }
+  }
+
+  /**
+   * Questions of an import or of the AI assistant, already checked, added in the transaction of
+   * "Tạo đề" (US-45). Their choices are scrambled like those typed in G3.
+   * @returns the ids of the new questions, in the order given.
+   */
+  async createMany(
+    actor: Actor,
+    input: { subjectId: string; drafts: QuestionDraft[]; source: QuestionSource },
+    db: Prisma.TransactionClient,
+  ): Promise<string[]> {
+    const ids: string[] = [];
+    for (const draft of input.drafts) {
+      const row = await this.repository.create(
+        {
+          ...splitQuestion(this.scrambler.scramble(draft)),
+          subjectId: input.subjectId,
+          source: input.source,
+          createdById: actor.id,
+          createdAt: this.clock.now(),
+        },
+        db,
+      );
+      ids.push(row.id);
+    }
+    return ids;
+  }
+
+  /** Stems of the bank of a subject, for the duplicate warnings of a draft. */
+  bankStems(subjectId: string): Promise<{ id: string; stem: string }[]> {
+    return this.repository.stems(subjectId);
   }
 
   async update(

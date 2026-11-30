@@ -382,25 +382,31 @@ function KindFields({
 
 /**
  * G3 editor for the four kinds of question, with a preview built from exactly what a learner
- * will receive (the shown part of the stored question).
+ * will receive (the shown part of the stored question). Given `onDone` instead of `onSaved`,
+ * it edits a question of a draft (G4): the checked question is handed back, nothing is saved.
  */
 export function QuestionEditor({
   subjectId,
   chapters,
   initial,
+  initialDraft,
   onSaved,
+  onDone,
   onCancel,
 }: {
   subjectId: string;
   chapters: string[];
   initial?: BankQuestion;
-  onSaved: (question: BankQuestion) => void;
+  /** A question of a draft, possibly still wrong. */
+  initialDraft?: QuestionDraft;
+  onSaved?: (question: BankQuestion) => void;
+  onDone?: (draft: QuestionDraft) => void;
   onCancel: () => void;
 }) {
   const chapterList = useId();
   const learner = lower(useTerms().learner);
   const [model, setModel] = useState<EditorModel>(() =>
-    initial ? fromDraft(initial.draft) : emptyModel(),
+    initial ? fromDraft(initial.draft) : initialDraft ? fromDraft(initialDraft) : emptyModel(),
   );
   const [submitted, setSubmitted] = useState(false);
   const [duplicate, setDuplicate] = useState<DuplicateQuestion['duplicateOf'] | null>(null);
@@ -418,7 +424,7 @@ export function QuestionEditor({
             body: { subjectId, ...body } satisfies CreateQuestionInput,
           });
     },
-    onSuccess: onSaved,
+    onSuccess: (question) => onSaved?.(question),
     onError: (error) => {
       if (error instanceof ApiError && error.code === 'DUPLICATE_QUESTION') {
         setDuplicate((error.details as DuplicateQuestion).duplicateOf);
@@ -438,7 +444,9 @@ export function QuestionEditor({
     event.preventDefault();
     setSubmitted(true);
     setDuplicate(null);
-    if (Object.keys(localErrors(draft)).length === 0) save.mutate(false);
+    if (Object.keys(localErrors(draft)).length > 0) return;
+    if (onDone) onDone(draft);
+    else save.mutate(false);
   }
 
   // Shown while still incomplete too: the shown part never depends on the answer.
@@ -446,7 +454,7 @@ export function QuestionEditor({
 
   return (
     <form
-      aria-label={initial ? 'Sửa câu hỏi' : 'Thêm câu hỏi'}
+      aria-label={initial || initialDraft ? 'Sửa câu hỏi' : 'Thêm câu hỏi'}
       onSubmit={onSubmit}
       className="flex flex-col gap-5"
     >
@@ -559,7 +567,7 @@ export function QuestionEditor({
 
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={save.isPending}>
-          Lưu câu hỏi
+          {onDone ? 'Xong' : 'Lưu câu hỏi'}
         </Button>
         <Button type="button" variant="outline" onClick={onCancel} disabled={save.isPending}>
           Hủy

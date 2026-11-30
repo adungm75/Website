@@ -1,10 +1,11 @@
+import { MAX_EXAM_QUESTIONS } from './exams';
 import type { QuestionError } from './question-validator';
 import type { ReadQuestion } from './text-question-reader';
 
 /** A question file is a few hundred kilobytes at most; anything larger is refused. */
 export const MAX_IMPORT_FILE_BYTES = 5 * 1024 * 1024;
-/** Questions read from one text or file at most. */
-export const MAX_IMPORT_QUESTIONS = 500;
+/** Questions read from one text or file at most: as many as one exam may hold. */
+export const MAX_IMPORT_QUESTIONS = MAX_EXAM_QUESTIONS;
 /** File types the import screen takes (section 8.11). */
 export const IMPORT_FILE_EXTENSIONS = ['.docx', '.xlsx', '.csv'] as const;
 
@@ -35,11 +36,14 @@ export const SHEET_KINDS = [
 ] as const;
 export type SheetKind = (typeof SHEET_KINDS)[number];
 
-/** `POST /api/imports/file` */
+/** A file as it was read, before it becomes a draft. */
 export interface ImportFileResult {
   source: 'word' | 'excel';
-  /** The text of a Word file, read exactly as if it had been pasted; null for a spreadsheet. */
-  text: string | null;
+  /**
+   * The original, one line per line of the Word text (read exactly as if it had been pasted)
+   * or per row of the sheet (cells separated by tabs).
+   */
+  original: string;
   questions: ReadQuestion[];
   /** Each with the line of the text (Word) or the row of the sheet (Excel). */
   errors: QuestionError[];

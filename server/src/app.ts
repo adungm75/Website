@@ -52,7 +52,13 @@ export function createApp(container: Container): Express {
   api.use(createAcademicRouter({ service: container.academic, authz: container.authz }));
   api.use(createClassesRouter({ service: container.classes, authz: container.authz }));
   api.use(createQuestionsRouter({ service: container.questions, authz: container.authz }));
-  api.use(createImportsRouter({ service: container.imports, authz: container.authz }));
+  api.use(
+    createImportsRouter({
+      service: container.imports,
+      drafts: container.drafts,
+      authz: container.authz,
+    }),
+  );
   api.use(createExamsRouter({ service: container.exams, authz: container.authz }));
   api.use(
     createSessionsRouter({

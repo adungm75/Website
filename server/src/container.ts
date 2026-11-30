@@ -28,6 +28,8 @@ import type { Logger } from './common/logger';
 import type { PrismaClient } from './common/prisma';
 import { CryptoRandom, LockedShuffle } from './common/shuffle';
 import { PrismaExamsRepository } from './exams/exams.repository';
+import { PrismaDraftsRepository } from './imports/drafts.repository';
+import { DraftsService } from './imports/drafts.service';
 import { ImportsService } from './imports/imports.service';
 import { QuestionTemplate } from './imports/question-template';
 import { SheetQuestionReader } from './imports/sheet-question-reader';
@@ -110,6 +112,7 @@ export interface Container extends BaseDeps {
   sessions: SessionsService;
   questions: QuestionsService;
   imports: ImportsService;
+  drafts: DraftsService;
   signUpClaims: SignUpClaims;
 }
 
@@ -194,6 +197,14 @@ export function buildContainer(base: BaseDeps): Container {
     questions,
     clock,
     new LockedShuffle(new CryptoRandom()),
+  );
+  const drafts = new DraftsService(
+    new PrismaDraftsRepository(prisma),
+    imports,
+    questions,
+    exams,
+    new QuestionValidator(),
+    clock,
   );
 
   const sessions = new SessionsService(
@@ -325,6 +336,7 @@ export function buildContainer(base: BaseDeps): Container {
     classes,
     questions,
     imports,
+    drafts,
     signUpClaims,
   };
 }

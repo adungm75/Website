@@ -79,6 +79,31 @@ export class ExamsService {
     }
   }
 
+  /**
+   * An exam made from a draft (US-45), in the transaction that also added its questions. The
+   * teacher has just reviewed every question, so it is ready to be scheduled.
+   * @returns the id of the new exam.
+   */
+  async createWithQuestions(
+    actor: Actor,
+    input: { subjectId: string; title: string; items: ExamItemRow[] },
+    db: Prisma.TransactionClient,
+  ): Promise<string> {
+    const row = await this.repository.create(
+      {
+        subjectId: input.subjectId,
+        title: input.title,
+        description: null,
+        createdById: actor.id,
+        createdAt: this.clock.now(),
+        items: input.items,
+        status: 'san_sang',
+      },
+      db,
+    );
+    return row.id;
+  }
+
   async update(actor: Actor, id: string, input: UpdateExam): Promise<ExamDetail> {
     await this.owned(actor, id);
     await this.save(id, input);

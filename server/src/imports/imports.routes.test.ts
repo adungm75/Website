@@ -4,7 +4,7 @@ import {
   QUESTION_COLUMNS,
   QUESTION_SHEET,
   TextQuestionReader,
-  type ImportFileResult,
+  type DraftDetail,
 } from '@app/shared';
 import ExcelJS from 'exceljs';
 import JSZip from 'jszip';
@@ -21,6 +21,7 @@ const app = createApp(ctx.container);
 
 let teacher: Browser;
 let learner: Browser;
+let subjectId: string;
 
 beforeEach(async () => {
   await ctx.reset();
@@ -30,6 +31,7 @@ beforeEach(async () => {
     data: { role: 'nguoi_day' },
   });
   learner = await signUpVerified(app, ctx, { email: 'an@example.com', name: 'Nguyễn Văn An' });
+  subjectId = (await ctx.prisma.subject.create({ data: { code: 'CNPM', name: 'CNPM' } })).id;
 });
 afterAll(() => ctx.close());
 
@@ -83,7 +85,7 @@ async function xlsx(rows: ExcelJS.CellValue[][], sheetName = QUESTION_SHEET): Pr
 
 const upload = (client: Browser, name: string, file: Buffer) =>
   client
-    .post(`/api/imports/file?name=${encodeURIComponent(name)}`)
+    .post(`/api/imports/file?subjectId=${subjectId}&name=${encodeURIComponent(name)}`)
     .set('Content-Type', 'application/octet-stream')
     .send(file);
 
@@ -101,12 +103,12 @@ const PASTED = [
   'Điểm: 2',
 ];
 
-describe('US-44 · reading Word and Excel files', () => {
+describe('US-44 · reading Word and Excel files into a draft', () => {
   it('reads a Word file exactly as its pasted text', async () => {
-    const res = await upload(teacher, 'de-thi.docx', await docx(PASTED)).expect(200);
-    const body = res.body as ImportFileResult;
+    const res = await upload(teacher, 'de-thi.docx', await docx(PASTED)).expect(201);
+    const body = res.body as DraftDetail;
     expect(body.source).toBe('word');
-    expect(body.text).toBe(PASTED.join('\n'));
+    expect(body.original).toBe(PASTED.join('\n'));
     const pasted = new TextQuestionReader().read(PASTED.join('\n'));
     expect(body.questions).toEqual(pasted.questions);
     expect(body.errors).toEqual([]);
@@ -118,8 +120,8 @@ describe('US-44 · reading Word and Excel files', () => {
       teacher,
       'de.docx',
       await docx([`Câu 1. X?${LF}`, 'A. 1', `B. 2${LF}`, 'Đáp án: A']),
-    ).expect(200);
-    const body = res.body as ImportFileResult;
+    ).expect(201);
+    const body = res.body as DraftDetail;
     expect(body.errors).toEqual([]);
     expect(body.questions).toHaveLength(1);
   });
@@ -131,7 +133,7 @@ describe('US-44 · reading Word and Excel files', () => {
     questions.addRow([...QUESTION_COLUMNS]);
     questions.addRow(['mot_dap_an', 'X?', '1 | 2', 'B']);
     const file = Buffer.from(await book.xlsx.writeBuffer());
-    const body = (await upload(teacher, 'de.xlsx', file).expect(200)).body as ImportFileResult;
+    const body = (await upload(teacher, 'de.xlsx', file).expect(201)).body as DraftDetail;
     expect(body.errors).toEqual([]);
     expect(body.questions).toHaveLength(1);
   });
@@ -141,8 +143,8 @@ describe('US-44 · reading Word and Excel files', () => {
       teacher,
       'de-thi.DOCX',
       await docx(['X?', 'A. 1', 'B. 2', '', 'Y?', 'A. 1', 'B. 2', 'Đáp án: E']),
-    ).expect(200);
-    expect((res.body as ImportFileResult).errors.map((e) => [e.question, e.line])).toEqual([
+    ).expect(201);
+    expect((res.body as DraftDetail).errors.map((e) => [e.question, e.line])).toEqual([
       [1, 1],
       [2, 8],
     ]);
@@ -165,7 +167,7 @@ describe('US-44 · reading Word and Excel files', () => {
     await book.xlsx.load(template as unknown as ArrayBuffer);
     expect(book.worksheets.map((sheet) => sheet.name)).toEqual([QUESTION_SHEET, GUIDE_SHEET]);
 
-    const read = (await upload(teacher, 'mau.xlsx', template).expect(200)).body as ImportFileResult;
+    const read = (await upload(teacher, 'mau.xlsx', template).expect(201)).body as DraftDetail;
     expect(read.source).toBe('excel');
     expect(read.errors).toEqual([]);
     expect(read.questions.map((q) => [q.row, q.draft.type])).toEqual([
@@ -184,7 +186,7 @@ describe('US-44 · reading Word and Excel files', () => {
       [],
       ['mot_dap_an', 'Y?', '1 | 2', 'D'],
     ]);
-    const body = (await upload(teacher, 'cau-hoi.xlsx', file).expect(200)).body as ImportFileResult;
+    const body = (await upload(teacher, 'cau-hoi.xlsx', file).expect(201)).body as DraftDetail;
     expect(body.questions).toHaveLength(2);
     expect(body.errors).toEqual([
       expect.objectContaining({ question: 2, row: 4, field: 'correct' }),
@@ -196,7 +198,7 @@ describe('US-44 · reading Word and Excel files', () => {
       `${BOM}${QUESTION_COLUMNS.join(',')}\nmot_dap_an,"Một, hai?",1 | 2,B\n`,
       'utf8',
     );
-    const body = (await upload(teacher, 'cau-hoi.csv', csv).expect(200)).body as ImportFileResult;
+    const body = (await upload(teacher, 'cau-hoi.csv', csv).expect(201)).body as DraftDetail;
     expect(body.errors).toEqual([]);
     expect(body.questions[0]?.draft).toMatchObject({ stem: 'Một, hai?', correct: 'b' });
   });

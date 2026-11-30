@@ -99,4 +99,21 @@ describe('editor model', () => {
     const draft = toDraft({ ...model, stem: 'Chỉ còn [[1]]' });
     expect(draft).toMatchObject({ correct: { '1': 'i3' } });
   });
+
+  it('opens a draft question without its answer as having none chosen', () => {
+    const model = fromDraft({
+      type: 'mot_dap_an',
+      stem: 'X?',
+      options: [
+        { id: 'a', text: '1' },
+        { id: 'b', text: '2' },
+      ],
+      correct: '',
+      points: 1,
+    });
+    expect(model.correct).toEqual([]);
+    expect(toDraft({ ...model, kind: 'nhieu_dap_an', correct: ['a'] })).toMatchObject({
+      correct: ['a'],
+    });
+  });
 });

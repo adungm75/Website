@@ -26,7 +26,7 @@ function formatOf(name: string): Format {
   throw invalid('Chỉ nhận file Word (.docx), Excel (.xlsx) hoặc .csv.');
 }
 
-/** Importing questions from a text or a file (G4, section 8.11). Nothing is stored here yet. */
+/** Reading questions from a text or a file (G4, section 8.11); drafts are stored by DraftsService. */
 export class ImportsService {
   constructor(
     private readonly textReader: QuestionReader<string>,
@@ -42,13 +42,22 @@ export class ImportsService {
     if (file.length === 0) throw invalid('File rỗng.');
     if (format === 'docx') {
       const text = await this.words.extract(file);
-      return { source: 'word', text, ...this.readText(text) };
+      return { source: 'word', original: text, ...this.readText(text) };
     }
     const cells =
       format === 'csv'
         ? await this.sheets.readCsv(file)
         : await this.sheets.readSheet(file, QUESTION_SHEET);
-    return { source: 'excel', text: null, ...this.sheetReader.read(cells) };
+    // Line n of the original is row n of the sheet, so a row number points into it.
+    const original = cells
+      .map((row) =>
+        row
+          .map((cell) => (cell instanceof Date ? cell.toISOString() : String(cell ?? '')))
+          .join('\t'),
+      )
+      .join('\n')
+      .trimEnd();
+    return { source: 'excel', original, ...this.sheetReader.read(cells) };
   }
 
   /** The text reader, refusing more questions than one import may hold. */

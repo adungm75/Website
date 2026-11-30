@@ -109,7 +109,7 @@ export function fromDraft(draft: QuestionDraft): EditorModel {
   };
   switch (draft.type) {
     case 'mot_dap_an':
-      return { ...model, options: draft.options, correct: [draft.correct] };
+      return { ...model, options: draft.options, correct: draft.correct ? [draft.correct] : [] };
     case 'nhieu_dap_an':
       return {
         ...model,

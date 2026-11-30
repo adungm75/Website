@@ -351,6 +351,30 @@ classDiagram
   ImportsService --> WorkbookReader
   ImportsService --> QuestionTemplate
 
+  class DraftsRepository {
+    <<interface>>
+    +create(data) DraftRow
+    +findById(id, db) DraftRow
+    +listOpen(createdById, limit) DraftRow[]
+    +lock(id, db)
+    +update(id, data, db)
+  }
+  class PrismaDraftsRepository
+  DraftsRepository <|.. PrismaDraftsRepository
+  class DraftsService {
+    +fromText(actor, input) DraftDetail
+    +fromFile(actor, input) DraftDetail
+    +list(actor) DraftSummary[]
+    +get(actor, id) DraftDetail
+    +update(actor, id, input) DraftDetail
+    +createExam(actor, id, input) CreatedExam
+  }
+  DraftsService --> DraftsRepository
+  DraftsService --> ImportsService : đọc văn bản, file
+  DraftsService --> QuestionsService : createMany, bankStems
+  DraftsService --> ExamsService : createWithQuestions
+  DraftsService --> QuestionValidator : kiểm tra lại sau khi sửa
+
   class QuestionsRepository {
     <<interface>>
     +list(filter)
@@ -1104,7 +1128,7 @@ sequenceDiagram
   R-->>C: bản nháp và lỗi
   loop tới khi hết lỗi
     ND->>C: sửa thẻ câu hỏi
-    C->>R: PATCH /drafts/:id, POST /drafts/:id/validate
+    C->>R: PATCH /drafts/:id (lưu và kiểm tra lại)
   end
   ND->>C: Bấm "Tạo đề"
   C->>R: POST /drafts/:id/create-exam
@@ -1178,7 +1202,7 @@ Tiền tố `/api`. Phản hồi lỗi thống nhất `{ error: { code, message,
 | Quản trị | `GET/PATCH /api/admin/school`, CRUD `/api/admin/years`, `/api/admin/terms`, `/api/admin/subjects`, `GET /api/admin/users`, `PATCH /api/admin/users/:id/role`, `GET/PATCH /api/admin/proctoring-defaults`, `GET/PATCH /api/admin/ai-settings`, `GET /api/admin/audit-log` |
 | Lớp | `GET/POST /api/classes?termId=`, `GET/PATCH/DELETE /api/classes/:id`, `POST /api/classes/:id/members/import` (Excel), `POST /api/classes/:id/members/home-class`, `DELETE /api/classes/:id/members/:userId`, `POST /api/classes/join` (mã tham gia), `GET /api/me/classes` |
 | Câu hỏi | `GET/POST /api/questions?subjectId=&chapter=&difficulty=&type=&source=`, `GET/PATCH/DELETE /api/questions/:id` |
-| Nhập đề | `POST /api/imports/text`, `POST /api/imports/file` (multipart, docx/xlsx/csv), `GET /api/imports/template.xlsx`, `GET/PATCH /api/drafts/:id`, `POST /api/drafts/:id/validate`, `POST /api/drafts/:id/create-exam` |
+| Nhập đề | `POST /api/imports/text`, `POST /api/imports/file?subjectId=&name=` (thân là byte của file .docx/.xlsx/.csv, tối đa 5 MB), `GET /api/imports/template.xlsx`, `GET /api/drafts` (bản nháp chưa tạo đề), `GET/PATCH /api/drafts/:id` (PATCH lưu danh sách câu và kiểm tra lại, thay cho `/validate` riêng), `POST /api/drafts/:id/create-exam` (một giao dịch: `CAU_HOI` + `DE_THI` sẵn sàng, bản nháp `da_tao_de`) |
 | AI | `GET/POST /api/ai/sessions`, `POST /api/ai/sessions/:id/chat` (SSE), `POST /api/ai/generate` → tạo `BAN_NHAP`, `POST /api/ai/normalize` (chuẩn hóa văn bản lỗi) |
 | Đề thi | `GET/POST /api/exams`, `GET/PATCH /api/exams/:id`, `POST /api/exams/:id/duplicate`, `POST /api/exams/:id/random-pick` |
 | Ca thi | `GET/POST /api/sessions` (nhiều lớp → nhiều ca), `GET/PATCH /api/sessions/:id`, `POST /api/sessions/:id/cancel`, `GET /api/sessions/:id/monitor` (ảnh chụp trạng thái cho trang giám sát), `GET /api/sessions/:id/results`, `GET /api/sessions/:id/results.xlsx`, `GET /api/sessions/:id/stats` |
@@ -1234,6 +1258,14 @@ Ngân hàng câu hỏi (US-17, module `server/src/questions/`):
 - Xóa là xóa mềm (đặt `xoa_luc`) và ghi `NHAT_KY` (`question.delete`) trong cùng transaction.
 - Phía giao diện: `QuestionView` là Factory chọn component xem trước theo loại câu; trình soạn dựng phần xem trước từ đúng phần mà người học sẽ nhận.
 - **Nhập danh sách (US-15):** `POST /api/classes/:id/members/import` nhận nguyên file `.xlsx` (tối đa 2 MB, 1000 dòng). Trả số người đã thêm, số tài khoản chờ kích hoạt mới tạo, số người đã có trong lớp, và các hàng lỗi kèm số hàng. `POST /api/classes/:id/members/home-class` thêm cả lớp gốc. `GET /api/home-classes` cho người dạy và quản trị viên. Tài khoản chờ kích hoạt: xem ADR 0008.
+
+Nhập đề và bản nháp (US-43 đến US-45, module `server/src/imports/`):
+
+- Mọi nguồn (dán, Word, Excel/CSV, sau này AI) thành một `BAN_NHAP`; không có câu hỏi hay đề nào được tạo trước khi người dạy bấm "Tạo đề".
+- `ban_nhap.du_lieu_goc` giữ bản gốc theo dòng: văn bản dán, chữ của file Word, hoặc mỗi hàng Excel một dòng (các ô cách nhau bằng tab), nên số dòng/hàng của lỗi trỏ đúng vào bản gốc ở cột trái của G4.
+- `ban_nhap.loi` giữ cả lỗi của bộ đọc (điểm không phải số, cặp nối không đọc được…), những lỗi mà quy tắc chung không thấy vì bộ đọc đã thay giá trị mặc định. Khi lưu lại (`PATCH`), câu không đổi giữ nguyên lỗi cũ, câu đã sửa được kiểm tra lại; "Tạo đề" từ chối (409 `DRAFT_HAS_ERRORS`) khi còn bất kỳ lỗi nào.
+- "Tạo đề" chạy trong một giao dịch có khóa dòng `ban_nhap`: tạo `CAU_HOI` (nguồn `nhap_file`, hoặc `ai`), tạo `DE_THI` ở trạng thái `san_sang` (người dạy vừa xem từng câu) rồi đóng bản nháp. Bấm hai lần cùng lúc chỉ tạo một đề.
+- Bản nháp thuộc người tạo; quản trị viên cũng mở và tạo đề được, như với đề thi (khi đó đề và câu hỏi ghi người tạo là quản trị viên).
 
 Mọi `/api/auth/*` đi qua `server/src/auth/auth.gateway.ts` (chuẩn hóa định danh, đếm lần sai theo tài khoản, lỗi tiếng Việt); xem ADR 0006.
 

@@ -31,6 +31,7 @@ export interface ExamsRepository {
       createdById: string;
       createdAt: Date;
       items?: ExamItemRow[];
+      status?: ExamStatus;
     },
     db?: Prisma.TransactionClient,
   ): Promise<ExamRow>;
@@ -108,6 +109,7 @@ export class PrismaExamsRepository implements ExamsRepository {
       createdById: string;
       createdAt: Date;
       items?: ExamItemRow[];
+      status?: ExamStatus;
     },
     db: Prisma.TransactionClient = this.prisma,
   ): Promise<ExamRow> {
@@ -118,6 +120,7 @@ export class PrismaExamsRepository implements ExamsRepository {
         description: data.description,
         createdById: data.createdById,
         createdAt: data.createdAt,
+        ...(data.status && { status: data.status }),
         ...(data.items && { questions: { create: positioned(data.items) } }),
       },
       include: withRefs,

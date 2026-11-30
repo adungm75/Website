@@ -49,6 +49,7 @@ export interface QuestionsRepository {
       createdById: string;
       createdAt: Date;
     },
+    db?: Prisma.TransactionClient,
   ): Promise<QuestionRow>;
   update(id: string, data: StoredQuestion, db?: Prisma.TransactionClient): Promise<QuestionRow>;
   /** Questions by id, deleted ones too: an exam keeps a question that left the bank. */
@@ -145,8 +146,9 @@ export class PrismaQuestionsRepository implements QuestionsRepository {
       createdById: string;
       createdAt: Date;
     },
+    db: Prisma.TransactionClient = this.prisma,
   ): Promise<QuestionRow> {
-    return this.prisma.question.create({
+    return db.question.create({
       data: {
         ...columns(data),
         subjectId: data.subjectId,
