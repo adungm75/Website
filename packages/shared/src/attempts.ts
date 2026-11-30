@@ -54,12 +54,16 @@ export const prepareSchema = z.object({
   /**
    * US-40: `needed`, the learner must agree before starting (a session that proctors, no consent
    * to the current text); `cameraAllowed`, the consent in force lets the camera run;
-   * `withdrawn`, the learner agreed then withdrew (the exam runs without the camera).
+   * `withdrawn`, the learner agreed then withdrew (the exam runs without the camera);
+   * `parentNeeded`, under 16 without a parent's consent, the camera stays off (US-41);
+   * `birthDateNeeded`, a high school must know the learner's age first (US-41 criterion 4).
    */
   consent: z.object({
     needed: z.boolean(),
     cameraAllowed: z.boolean(),
     withdrawn: z.boolean(),
+    parentNeeded: z.boolean(),
+    birthDateNeeded: z.boolean(),
   }),
 });
 export type PrepareView = z.infer<typeof prepareSchema>;

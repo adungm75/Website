@@ -254,6 +254,13 @@ describe('proctoring consent on the account page (C2, US-40)', () => {
     state: 'dong_y',
     grantedAt: '2026-11-30T01:00:00.000Z',
     withdrawnAt: null,
+    parent: {
+      state: 'khong_can',
+      email: null,
+      expiresAt: null,
+      granterName: null,
+      grantedAt: null,
+    },
   };
 
   it('shows when the learner agreed, and withdraws after a confirmation (criterion 3)', async () => {

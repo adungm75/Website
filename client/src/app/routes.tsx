@@ -16,6 +16,7 @@ import { MyClassesPage } from '@/features/classes/MyClassesPage';
 import { ExamEditorPage } from '@/features/exams/ExamEditorPage';
 import { ExamsPage } from '@/features/exams/ExamsPage';
 import { QuestionsPage } from '@/features/questions/QuestionsPage';
+import { ParentConsentPage } from '@/features/consent/ParentConsentPage';
 import { ResultPage, ResultsPage } from '@/features/results/ResultPages';
 import { SchedulePage } from '@/features/schedule/SchedulePage';
 import { EditSessionPage, NewSessionPage } from '@/features/sessions/SessionFormPage';
@@ -54,6 +55,7 @@ const PAGES: Record<string, ReactElement> = {
   '/lam-bai/:attemptId': <AttemptPage />,
   '/ket-qua': <ResultsPage />,
   '/ket-qua/:attemptId': <ResultPage />,
+  '/dong-y/:token': <ParentConsentPage />,
   '/gv/cau-hoi': <QuestionsPage />,
   '/gv/de-thi': <ExamsPage />,
   '/gv/de-thi/:id': <ExamEditorPage />,

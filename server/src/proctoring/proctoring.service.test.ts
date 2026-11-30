@@ -132,9 +132,21 @@ describe('US-38 · camera events', () => {
     expect(rawTypes((await violations())[0]!)).toEqual(['04']);
   });
 
-  it('takes a heartbeat that says whether the camera is on', async () => {
+  it('takes a heartbeat that says whether the camera is on, for G8 (US-41 criterion 3)', async () => {
     await proctoring.heartbeat(learner(), { attemptId, cameraOn: true, faces: 1 });
-    expect((await attempt()).lastHeartbeatAt).toEqual(ctx.clock.now());
+    expect(await attempt()).toMatchObject({ lastHeartbeatAt: ctx.clock.now(), cameraOn: true });
+    await proctoring.heartbeat(learner(), { attemptId, cameraOn: false });
+    expect((await attempt()).cameraOn).toBe(false);
+    // A heartbeat without the camera's state leaves it as it was.
+    await proctoring.heartbeat(learner(), { attemptId, cameraOn: true });
+    await proctoring.heartbeat(learner(), { attemptId });
+    expect((await attempt()).cameraOn).toBe(true);
+  });
+
+  it('keeps the camera off on G8 without a consent to it, whatever the page says', async () => {
+    await ctx.prisma.attempt.update({ where: { id: attemptId }, data: { consentAt: null } });
+    await proctoring.heartbeat(learner(), { attemptId, cameraOn: true });
+    expect((await attempt()).cameraOn).toBe(false);
   });
 });
 

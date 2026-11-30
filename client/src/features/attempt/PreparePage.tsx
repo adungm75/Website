@@ -20,6 +20,7 @@ import { lower } from '@/lib/terms';
 import { usePageTitle } from '@/lib/use-page-title';
 import { agreeToProctoring } from '../consent/consent-api';
 import { ConsentText } from '../consent/ConsentText';
+import { ParentRequest } from '../consent/ParentRequest';
 import { cameraChosen, chooseCamera } from './camera/camera-choice';
 import { CameraPreview, CameraStatusText } from './camera/CameraPanel';
 import { cameraWorking, PRIVACY_NOTE } from './camera/camera-status';
@@ -308,6 +309,26 @@ export function PreparePage() {
               }}
             />
           )}
+          {canStart && view.consent.birthDateNeeded && (
+            <Alert tone="info">
+              Hãy nhập ngày sinh ở <Link to="/tai-khoan">trang Tài khoản</Link> trước khi vào thi.
+            </Alert>
+          )}
+          {canStart && view.consent.parentNeeded && (
+            <section
+              aria-labelledby="parent-title"
+              className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-4"
+            >
+              <h2 id="parent-title" className="font-semibold">
+                Đồng ý của phụ huynh
+              </h2>
+              <p className="text-[13px] text-subtle">
+                Chưa có đồng ý của phụ huynh nên ca thi này không dùng camera; trình duyệt vẫn được
+                giám sát.
+              </p>
+              <ParentRequest />
+            </section>
+          )}
           {canStart && withdrawn && (
             <Alert tone="info">
               Bạn đã rút lại đồng ý dùng camera nên ca thi này không dùng camera. Bạn có thể đồng ý
@@ -329,6 +350,7 @@ export function PreparePage() {
             disabled={
               view.blocked !== null ||
               view.consent.needed ||
+              view.consent.birthDateNeeded ||
               start.isPending ||
               (cameraUse === 'required' && !cameraOk)
             }

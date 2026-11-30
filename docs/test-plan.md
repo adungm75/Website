@@ -40,7 +40,7 @@ Nguồn: `HUONG_DAN_XAY_DUNG.md` (viết tắt **HD**) mục 11, 12 và 18. Kế
 | 8 | Vào thi muộn với `vao_muon_du_gio = true` → đủ thời lượng; với `false` → hạn nộp cắt theo giờ đóng | 3 | ☑ |
 | 9 | Hết giờ không bấm nộp → tự nộp (trình duyệt); đóng trình duyệt giữa chừng → máy chủ tự nộp sau hạn + 60 giây | 3 | ☑ |
 | 10 | Mất mạng 30 giây giữa bài → không mất đáp án, không tính vi phạm | 3 | ☑ |
-| 11 | Học sinh phổ thông dưới 16 tuổi: chưa có đồng ý phụ huynh → camera tắt, vẫn làm bài; phụ huynh xác nhận qua email (Mailpit) → ca sau camera bật | 5 | ☐ |
+| 11 | Học sinh phổ thông dưới 16 tuổi: chưa có đồng ý phụ huynh → camera tắt, vẫn làm bài; phụ huynh xác nhận qua email (Mailpit) → ca sau camera bật | 5 | ☑ |
 | 12 | Người học xem được ảnh bằng chứng của mình; gọi API ảnh của người khác bị từ chối | 5 | ☐ |
 | 13 | Đáp án đúng chưa hiện khi ca thi chưa kết thúc; hiện sau khi kết thúc (nếu chế độ xem lại cho phép) | 3 | ☑ |
 | 14 | Trợ lý AI (MockProvider) sinh bộ đề nháp → Tạo đề | 6 | ☐ |

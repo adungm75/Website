@@ -129,7 +129,7 @@ export class ProctoringService {
     if (!this.budgets.heartbeat.take(actor.id)) return;
     const parsed = heartbeatSchema.safeParse(payload);
     if (!parsed.success) return;
-    await this.attempts.heartbeat(actor, parsed.data.attemptId);
+    await this.attempts.heartbeat(actor, parsed.data.attemptId, parsed.data.cameraOn);
   }
 
   /**

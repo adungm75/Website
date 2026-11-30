@@ -54,7 +54,13 @@ const view = (extra: Partial<PrepareView> = {}): PrepareView => ({
   attemptsUsed: 0,
   activeAttemptId: null,
   blocked: null,
-  consent: { needed: false, cameraAllowed: true, withdrawn: false },
+  consent: {
+    needed: false,
+    cameraAllowed: true,
+    withdrawn: false,
+    parentNeeded: false,
+    birthDateNeeded: false,
+  },
   ...extra,
 });
 
@@ -248,10 +254,23 @@ describe('consent before the exam (US-40)', () => {
     const api = mockApi({
       'GET /api/me': LEARNER,
       'GET /api/sessions/ca1/prepare': () =>
-        view({ consent: { needed: !agreed, cameraAllowed: agreed, withdrawn: false } }),
+        view({
+          consent: {
+            needed: !agreed,
+            cameraAllowed: agreed,
+            withdrawn: false,
+            parentNeeded: false,
+            birthDateNeeded: false,
+          },
+        }),
       'POST /api/me/consent': () => {
         agreed = true;
-        return { version: CONSENT_VERSION, state: 'dong_y', grantedAt: null, withdrawnAt: null };
+        return {
+          version: CONSENT_VERSION,
+          state: 'dong_y',
+          grantedAt: null,
+          withdrawnAt: null,
+        };
       },
     });
     renderApp('/ca-thi/ca1/chuan-bi');
@@ -275,7 +294,13 @@ describe('consent before the exam (US-40)', () => {
     mockApi({
       'GET /api/me': LEARNER,
       'GET /api/sessions/ca1/prepare': view({
-        consent: { needed: true, cameraAllowed: false, withdrawn: false },
+        consent: {
+          needed: true,
+          cameraAllowed: false,
+          withdrawn: false,
+          parentNeeded: false,
+          birthDateNeeded: false,
+        },
       }),
     });
     renderApp('/ca-thi/ca1/chuan-bi');
@@ -296,7 +321,13 @@ describe('consent before the exam (US-40)', () => {
     mockApi({
       'GET /api/me': LEARNER,
       'GET /api/sessions/ca1/prepare': view({
-        consent: { needed: false, cameraAllowed: false, withdrawn: true },
+        consent: {
+          needed: false,
+          cameraAllowed: false,
+          withdrawn: true,
+          parentNeeded: false,
+          birthDateNeeded: false,
+        },
       }),
     });
     renderApp('/ca-thi/ca1/chuan-bi');
@@ -304,5 +335,63 @@ describe('consent before the exam (US-40)', () => {
     expect(screen.queryByRole('heading', { name: 'Kiểm tra camera' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Vào thi' })).toBeEnabled();
     expect(camera.enabled).not.toContain(true);
+  });
+});
+
+describe('a learner under 16 (US-41)', () => {
+  it('may start without a parent’s consent, with the camera off, and is offered to ask one (criterion 3)', async () => {
+    mockApi({
+      'GET /api/me': LEARNER,
+      'GET /api/sessions/ca1/prepare': view({
+        consent: {
+          needed: false,
+          cameraAllowed: false,
+          withdrawn: false,
+          parentNeeded: true,
+          birthDateNeeded: false,
+        },
+      }),
+      'GET /api/me/consent': {
+        version: CONSENT_VERSION,
+        state: 'dong_y',
+        grantedAt: '2026-11-30T01:00:00.000Z',
+        withdrawnAt: null,
+        parent: {
+          state: 'chua_gui',
+          email: null,
+          expiresAt: null,
+          granterName: null,
+          grantedAt: null,
+        },
+      },
+    });
+    renderApp('/ca-thi/ca1/chuan-bi');
+    const parent = await screen.findByRole('region', { name: 'Đồng ý của phụ huynh' });
+    expect(parent).toHaveTextContent('không dùng camera');
+    expect(await screen.findByLabelText('Email của phụ huynh')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Kiểm tra camera' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Vào thi' })).toBeEnabled();
+    expect(camera.enabled).not.toContain(true);
+  });
+
+  it('a high school learner without a birth date is sent to give it first (criterion 4)', async () => {
+    mockApi({
+      'GET /api/me': LEARNER,
+      'GET /api/sessions/ca1/prepare': view({
+        consent: {
+          needed: false,
+          cameraAllowed: false,
+          withdrawn: false,
+          parentNeeded: false,
+          birthDateNeeded: true,
+        },
+      }),
+    });
+    renderApp('/ca-thi/ca1/chuan-bi');
+    expect(await screen.findByRole('link', { name: 'trang Tài khoản' })).toHaveAttribute(
+      'href',
+      '/tai-khoan',
+    );
+    expect(screen.getByRole('button', { name: 'Vào thi' })).toBeDisabled();
   });
 });

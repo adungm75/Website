@@ -9,6 +9,7 @@ import { apiFetch, type ApiError } from '@/lib/api';
 import { formatSchoolTime } from '@/lib/school-time';
 import { agreeToProctoring, CONSENT_KEY } from './consent-api';
 import { ConsentText } from './ConsentText';
+import { ParentRequest } from './ParentRequest';
 
 /**
  * C2 (US-40 criterion 3): where the learner stands on proctoring, the text they agree to, and
@@ -60,6 +61,7 @@ export function ConsentPanel() {
           <ConsentText />
         </div>
       </details>
+      {state === 'dong_y' && <ParentRequest />}
       {error && <Alert tone="danger">{error.message}</Alert>}
       <div className="flex flex-wrap gap-2">
         {state === 'dong_y' ? (

@@ -36,7 +36,7 @@ afterAll(() => ctx.close());
 
 describe('the learner’s consent (US-40, C2)', () => {
   it('starts with no consent, records an agreement to the current version, and a withdrawal', async () => {
-    expect(await status()).toEqual({
+    expect(await status()).toMatchObject({
       version: CONSENT_VERSION,
       state: 'chua',
       grantedAt: null,
@@ -78,7 +78,7 @@ describe('the learner’s consent (US-40, C2)', () => {
       },
     });
     expect((await status()).state).toBe('chua');
-    expect((await prepare()).consent).toEqual({
+    expect((await prepare()).consent).toMatchObject({
       needed: true,
       cameraAllowed: false,
       withdrawn: false,
@@ -93,7 +93,7 @@ describe('the learner’s consent (US-40, C2)', () => {
 
 describe('consent before an exam (US-40 criteria 1 to 3)', () => {
   it('H3 asks for consent and the server refuses to start without it (criteria 1, 2)', async () => {
-    expect((await prepare()).consent).toEqual({
+    expect((await prepare()).consent).toMatchObject({
       needed: true,
       cameraAllowed: false,
       withdrawn: false,
@@ -110,7 +110,7 @@ describe('consent before an exam (US-40 criteria 1 to 3)', () => {
     await fx.learner.post('/api/me/consent').send({ version: CONSENT_VERSION }).expect(200);
     const agreedAt = ctx.clock.now();
     ctx.clock.advance(1_000);
-    expect((await prepare()).consent).toEqual({
+    expect((await prepare()).consent).toMatchObject({
       needed: false,
       cameraAllowed: true,
       withdrawn: false,
@@ -124,7 +124,7 @@ describe('consent before an exam (US-40 criteria 1 to 3)', () => {
   it('after a withdrawal, the next exam runs without the camera (criterion 3)', async () => {
     await fx.learner.post('/api/me/consent').send({ version: CONSENT_VERSION }).expect(200);
     await fx.learner.post('/api/me/consent/withdraw').expect(200);
-    expect((await prepare()).consent).toEqual({
+    expect((await prepare()).consent).toMatchObject({
       needed: false,
       cameraAllowed: false,
       withdrawn: true,
@@ -161,7 +161,7 @@ describe('consent before an exam (US-40 criteria 1 to 3)', () => {
         config: { proctoring: { enabled: false } },
       })
     ).id;
-    expect((await prepare()).consent).toEqual({
+    expect((await prepare()).consent).toMatchObject({
       needed: false,
       cameraAllowed: false,
       withdrawn: false,

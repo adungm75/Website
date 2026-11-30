@@ -192,7 +192,13 @@ export function buildContainer(base: BaseDeps): Container {
     logger,
   );
   const feed = new MonitorFeed(realtime);
-  const consent = new ConsentService(new PrismaConsentRepository(prisma), clock);
+  const consent = new ConsentService(
+    new PrismaConsentRepository(prisma),
+    academic,
+    mailer,
+    env.APP_URL,
+    clock,
+  );
   const attempts = new AttemptsService(
     new PrismaAttemptsRepository(prisma),
     sessions,

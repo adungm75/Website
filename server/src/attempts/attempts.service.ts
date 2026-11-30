@@ -101,7 +101,7 @@ export class AttemptsService {
     const device = AttemptsService.deviceOf(userAgent);
     const active = attempts.find((attempt) => attempt.status === 'dang_lam');
     const questionCount = await this.exams.questionCount(session.examId);
-    const consent = (await this.consent.forExam(actor.id)).state;
+    const consent = await this.consent.forExam(actor.id);
     const proctors = session.config.proctoring.enabled;
     return {
       session: {
@@ -129,9 +129,11 @@ export class AttemptsService {
       activeAttemptId: active?.id ?? null,
       blocked: active ? null : this.blockOf(session, attempts, device),
       consent: {
-        needed: proctors && consent === 'chua',
-        cameraAllowed: proctors && consent === 'dong_y',
-        withdrawn: proctors && consent === 'da_rut',
+        needed: proctors && consent.state === 'chua',
+        cameraAllowed: proctors && consent.cameraConsentAt !== null,
+        withdrawn: proctors && consent.state === 'da_rut',
+        parentNeeded: proctors && consent.state === 'dong_y' && consent.parentNeeded,
+        birthDateNeeded: proctors && consent.birthDateNeeded,
       },
     };
   }
@@ -146,11 +148,17 @@ export class AttemptsService {
     // new attempt made below must not escape the check.
     const consent = checked.config.proctoring.enabled
       ? await this.consent.forExam(actor.id)
-      : { state: 'dong_y' as const, cameraConsentAt: null };
+      : {
+          state: 'dong_y' as const,
+          cameraConsentAt: null,
+          parentNeeded: false,
+          birthDateNeeded: false,
+        };
     if (!before.some((attempt) => attempt.status === 'dang_lam')) {
       const blocked = this.blockOf(checked, before, device);
       if (blocked) throw this.blockedError(blocked);
       if (consent.state === 'chua') throw this.consentRequired();
+      if (consent.birthDateNeeded) throw this.birthDateRequired();
     }
     const exam = await this.exams.contentForAttempt(checked.examId);
     const result = await this.sessions.transaction(async (db) => {
@@ -165,6 +173,7 @@ export class AttemptsService {
       // A proctored exam starts only after the learner agreed (or agreed and withdrew, in which
       // case it runs without the camera).
       if (consent.state === 'chua') throw this.consentRequired();
+      if (consent.birthDateNeeded) throw this.birthDateRequired();
       const now = this.clock.now();
       const permutation = this.permutations.create(
         exam.map(({ question }) => ({
@@ -475,9 +484,12 @@ export class AttemptsService {
   }
 
   /** A heartbeat from the exam page (US-31 criterion 4), dated by the server. */
-  async heartbeat(actor: Actor, attemptId: string): Promise<void> {
-    if (!(await this.ownAttempt(actor, attemptId))) return;
-    await this.repository.heartbeat(attemptId, this.clock.now());
+  async heartbeat(actor: Actor, attemptId: string, cameraOn?: boolean): Promise<void> {
+    const attempt = await this.ownAttempt(actor, attemptId);
+    if (!attempt) return;
+    // Without a consent to the camera, it is off whatever the page says (US-40, US-41).
+    const camera = cameraOn === undefined ? undefined : cameraOn && attempt.consentAt !== null;
+    await this.repository.heartbeat(attemptId, this.clock.now(), camera);
   }
 
   /** The learner's own attempt, or null (for messages that are dropped, never answered). */
@@ -613,6 +625,14 @@ export class AttemptsService {
     if (attempts.length >= session.maxAttempts) return 'het_luot';
     if (session.config.devices === 'chi_may_tinh' && device !== 'may_tinh') return 'sai_thiet_bi';
     return null;
+  }
+
+  private birthDateRequired(): AppError {
+    return new AppError(
+      409,
+      'BIRTH_DATE_REQUIRED',
+      'Hãy nhập ngày sinh ở trang Tài khoản trước khi vào thi.',
+    );
   }
 
   private consentRequired(): AppError {

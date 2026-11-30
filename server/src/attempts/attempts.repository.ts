@@ -57,8 +57,11 @@ export interface AttemptsRepository {
     data: { deadlineAt: Date; extraMinutes: number },
     db: Prisma.TransactionClient,
   ): Promise<void>;
-  /** A heartbeat of an attempt in progress: its time, and the end of a lost signal. */
-  heartbeat(id: string, at: Date): Promise<void>;
+  /**
+   * A heartbeat of an attempt in progress: its time, the end of a lost signal, and whether the
+   * camera is on (`camera_bat`, shown on G8), when the page says.
+   */
+  heartbeat(id: string, at: Date, cameraOn?: boolean): Promise<void>;
   /**
    * Marks, once, every attempt in progress whose last heartbeat (or start, before the first)
    * was before `before`. @returns the ids marked.
@@ -248,10 +251,14 @@ export class PrismaAttemptsRepository implements AttemptsRepository {
     });
   }
 
-  async heartbeat(id: string, at: Date): Promise<void> {
+  async heartbeat(id: string, at: Date, cameraOn?: boolean): Promise<void> {
     await this.prisma.attempt.updateMany({
       where: { id, status: 'dang_lam' },
-      data: { lastHeartbeatAt: at, signalLostAt: null },
+      data: {
+        lastHeartbeatAt: at,
+        signalLostAt: null,
+        ...(cameraOn === undefined ? {} : { cameraOn }),
+      },
     });
   }
 

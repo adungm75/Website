@@ -64,6 +64,13 @@ export function mockApi(routes: Record<string, Handler> = {}) {
       state: 'dong_y',
       grantedAt: '2026-11-30T01:00:00.000Z',
       withdrawnAt: null,
+      parent: {
+        state: 'khong_can',
+        email: null,
+        expiresAt: null,
+        granterName: null,
+        grantedAt: null,
+      },
     },
     ...routes,
   };

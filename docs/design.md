@@ -581,19 +581,30 @@ classDiagram
   PushService --> PushRepository
   class ConsentGate {
     <<interface>>
-    +forExam(learnerId) state, cameraConsentAt
+    +forExam(learnerId) state, cameraConsentAt, parentNeeded, birthDateNeeded
   }
   class ConsentService {
     +status(actor)
     +grant(actor, version)
     +withdraw(actor)
+    +requestParent(actor, email)
+    +parentLink(token)
+    +parentAgree(token, input)
   }
+  ConsentService --> Mailer : thư cho phụ huynh
+  ConsentService --> AcademicService : loại trường, múi giờ
   ConsentGate <|.. ConsentService
   class ConsentRepository {
     <<interface>>
     +latestOwn(learnerId)
     +createOwn(learnerId, version, at)
-    +withdrawAll(learnerId, at)
+    +withdrawOwn(learnerId, at)
+    +learnerOf(learnerId)
+    +givenParent(learnerId, version)
+    +pendingParent(learnerId)
+    +replaceParentRequest(learnerId, data, notIfExpiresAfter) boolean
+    +parentByToken(tokenHash)
+    +grantParent(id, data) boolean
   }
   class PrismaConsentRepository
   ConsentRepository <|.. PrismaConsentRepository
@@ -1118,9 +1129,10 @@ Tiền tố `/api`. Phản hồi lỗi thống nhất `{ error: { code, message,
 | AI | `GET/POST /api/ai/sessions`, `POST /api/ai/sessions/:id/chat` (SSE), `POST /api/ai/generate` → tạo `BAN_NHAP`, `POST /api/ai/normalize` (chuẩn hóa văn bản lỗi) |
 | Đề thi | `GET/POST /api/exams`, `GET/PATCH /api/exams/:id`, `POST /api/exams/:id/duplicate`, `POST /api/exams/:id/random-pick` |
 | Ca thi | `GET/POST /api/sessions` (nhiều lớp → nhiều ca), `GET/PATCH /api/sessions/:id`, `POST /api/sessions/:id/cancel`, `GET /api/sessions/:id/monitor` (ảnh chụp trạng thái cho trang giám sát), `GET /api/sessions/:id/results`, `GET /api/sessions/:id/results.xlsx`, `GET /api/sessions/:id/stats` |
-| Người học | `GET /api/me/schedule?termId=` (H1), `GET /api/sessions/:id/prepare` (H3), `POST /api/consents`, `POST /api/consents/parent-request`, `GET/POST /api/public/consent/:token` (trang phụ huynh), `DELETE /api/consents/:id` (rút) |
+| Người học | `GET /api/me/schedule?termId=` (H1), `GET /api/sessions/:id/prepare` (H3); đồng ý giám sát xem dòng "Đồng ý" |
 | Làm bài | `POST /api/sessions/:id/start` → `BAI_THI`, `GET /api/attempts/:id` (đề đã xáo, không đáp án, trả lời đã lưu, giờ máy chủ, hạn nộp, số vi phạm), `PUT /api/attempts/:id/answers` (gói nhiều câu), `POST /api/attempts/:id/submit`, `GET /api/attempts/:id/result` (theo chế độ xem lại), `GET /api/me/results` (H5) |
 | Giám sát | `GET /api/attempts/:id/violations` (người học xem vi phạm được tính của mình), `GET /api/monitor/attempts/:id/violations` (người dạy xem cả nhật ký), `POST /api/attempts/:id/violations/:vid/evidence` (ảnh), `GET /api/evidence/:vid` (URL có chữ ký, cho người dạy của lớp và chính người học), `POST /api/violations/:id/dismiss`, `POST /api/attempts/:id/reopen`, `POST /api/attempts/:id/extra-time` |
+| Đồng ý | `GET /api/me/consent`, `POST /api/me/consent` (đồng ý phiên bản hiện tại), `POST /api/me/consent/withdraw`, `POST /api/me/consent/parent` (gửi thư cho phụ huynh), `POST /api/parent-consent/view` và `/agree` (công khai; mã liên kết trong thân yêu cầu, không nằm trong URL) |
 | Thông báo đẩy | `GET /api/push/config` (`{ enabled, publicKey }`; tắt khi thiếu khóa VAPID), `POST /api/push/subscriptions` (đăng ký của trình duyệt), `DELETE /api/push/subscriptions` `{ endpoint }`; chỉ người dạy và quản trị viên (US-37) |
 | Thông báo | `GET /api/notifications`, `POST /api/notifications/read` |
 | Hệ thống | `GET /api/health`, `GET /api/time` (giờ máy chủ) |

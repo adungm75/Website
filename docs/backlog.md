@@ -103,7 +103,7 @@ Demo: lần 3 báo đỏ, lần 4 tự nộp; người dạy thấy ngay trên m
 | US-38 | AI camera trong Web Worker (hành vi 01–03), kiểm tra camera ở H3 | 5 | ☑ |
 | US-39 | Ảnh bằng chứng: chụp, tải lên, URL có chữ ký, người học xem ảnh của mình | 5 | ☑ |
 | US-40 | Màn hình đồng ý giám sát, rút đồng ý | 3 | ☑ |
-| US-41 | Đồng ý của phụ huynh qua email; camera tắt khi chưa đủ đồng ý | 3 | ☐ |
+| US-41 | Đồng ý của phụ huynh qua email; camera tắt khi chưa đủ đồng ý | 3 | ☑ |
 | US-42 | Xóa ảnh khi hết kì; công cụ `eval:camera` | 2 | ☐ |
 
 Demo: phát hiện 2 người trong khung hình; học sinh chưa có đồng ý phụ huynh thì camera không bật.

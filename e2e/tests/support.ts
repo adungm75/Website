@@ -58,6 +58,11 @@ export async function mailpitIsUp(): Promise<boolean> {
 
 /** Waits for the newest e-mail to `address` in Mailpit and returns the 6-digit code in it. */
 export async function mailedCode(address: string): Promise<string> {
+  return mailed(address, /\b\d{6}\b/);
+}
+
+/** Waits for the newest e-mail to `address` in Mailpit and returns what `pattern` finds in it. */
+export async function mailed(address: string, pattern: RegExp): Promise<string> {
   let code: string | undefined;
   await expect
     .poll(
@@ -69,7 +74,7 @@ export async function mailedCode(address: string): Promise<string> {
         if (messages.length === 0) return undefined;
         const message = await fetch(`${MAILPIT_URL}/api/v1/message/${messages[0]!.ID}`);
         const { Text } = (await message.json()) as { Text: string };
-        code = Text.match(/\b\d{6}\b/)?.[0];
+        code = Text.match(pattern)?.[0];
         return code;
       },
       { message: `thư gửi tới ${address}`, timeout: 15_000 },
