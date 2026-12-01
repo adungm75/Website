@@ -20,6 +20,7 @@ import { AssistantPage } from '@/features/assistant/AssistantPage';
 import { DraftPage } from '@/features/imports/DraftPage';
 import { ImportPage } from '@/features/imports/ImportPage';
 import { ParentConsentPage } from '@/features/consent/ParentConsentPage';
+import { OverviewPage } from '@/features/overview/OverviewPage';
 import { ResultPage, ResultsPage } from '@/features/results/ResultPages';
 import { SchedulePage } from '@/features/schedule/SchedulePage';
 import { EditSessionPage, NewSessionPage } from '@/features/sessions/SessionFormPage';
@@ -50,6 +51,7 @@ const PAGES: Record<string, ReactElement> = {
   '/tai-khoan': <AccountPage />,
   '/qt/nguoi-dung': <UsersPage />,
   '/qt/hoc-vu': <AcademicPage />,
+  '/gv': <OverviewPage />,
   '/gv/lop': <ClassesPage />,
   '/gv/lop/:id': <ClassDetailPage />,
   '/lop': <MyClassesPage />,
