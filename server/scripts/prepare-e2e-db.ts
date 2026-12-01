@@ -28,4 +28,6 @@ try {
   await prisma.$disconnect();
 }
 
-execSync('npx tsx prisma/seed.ts', { env, stdio: 'inherit' });
+// Accounts and the academic year only: each scenario makes the classes and sessions it needs,
+// and the sample ones would show up in its lists.
+execSync('npx tsx prisma/seed.ts --without-exam', { env, stdio: 'inherit' });

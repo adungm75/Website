@@ -4,10 +4,12 @@
  *   npm run seed                  university data set
  *   npm run seed:pho-thong        high-school data set
  *   npm run seed -- --if-empty    only when the database has no school yet (first start)
+ *   npm run seed -- --without-exam   no class, questions, exam or sessions (end-to-end tests)
  *
  * Sample accounts all use the password `Demo@1234`; running the seed again resets it, and
  * the administrator among them is a public account: the seed refuses to run in production.
- * Classes, questions, exams and sessions are added by the increments that implement them.
+ * The university set also has a class of twelve, about forty questions, an exam and three
+ * sessions (seed-exam.ts); running it again replaces those and keeps everything else.
  */
 import '../src/common/load-env';
 import {
@@ -20,6 +22,7 @@ import {
 import { hashPassword } from 'better-auth/crypto';
 import { parseEnv } from '../src/common/env';
 import { createPrismaClient, type PrismaClient } from '../src/common/prisma';
+import { seedExam } from './seed-exam';
 
 interface SeedData {
   school: { name: string; type: SchoolType };
@@ -86,8 +89,24 @@ async function seed(prisma: PrismaClient, data: SeedData): Promise<void> {
 
   // One hash for all: the sample accounts share the same password.
   const passwordHash = await hashPassword(DEMO_PASSWORD);
+  const ids = new Map<string, string>();
   for (const account of DEMO_ACCOUNTS[data.school.type]) {
-    await seedAccount(prisma, account, passwordHash);
+    ids.set(account.email, await seedAccount(prisma, account, passwordHash));
+  }
+
+  // The class, questions, exam and sessions are for the university data set (section 6.3).
+  if (data.school.type === 'dai_hoc' && !process.argv.includes('--without-exam')) {
+    const accounts = DEMO_ACCOUNTS.dai_hoc;
+    await seedExam(
+      prisma,
+      {
+        subjectId: data.subject.id,
+        termId: data.term.id,
+        teacherId: ids.get(accounts.find((a) => a.role === 'nguoi_day')!.email)!,
+        learnerIds: accounts.filter((a) => a.role === 'nguoi_hoc').map((a) => ids.get(a.email)!),
+      },
+      new Date(),
+    );
   }
 }
 
@@ -96,7 +115,7 @@ async function seedAccount(
   prisma: PrismaClient,
   account: DemoAccount,
   passwordHash: string,
-): Promise<void> {
+): Promise<string> {
   const profile = {
     name: account.name,
     role: account.role,
@@ -120,6 +139,7 @@ async function seedAccount(
     },
     update: { password: passwordHash },
   });
+  return user.id;
 }
 
 if (process.env.NODE_ENV === 'production') {
