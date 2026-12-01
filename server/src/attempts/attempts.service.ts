@@ -28,7 +28,12 @@ import type { AttemptQuestion } from '../questions/questions.service';
 import type { LearnerSessionAccess, SessionsService } from '../exams/sessions.service';
 import type { Attempt, Prisma, SubmitMethod } from '../generated/prisma/client';
 import { NoAttemptObserver, type AttemptObserver } from './attempt-observer';
-import type { AttemptsRepository, MonitorAttemptRow } from './attempts.repository';
+import type {
+  AttemptFigureRow,
+  AttemptsRepository,
+  MonitorAttemptRow,
+  ReportAttemptRow,
+} from './attempts.repository';
 import type { Grader } from './grading/grader';
 import type { Permutation, PermutationBuilder } from './permutation';
 
@@ -583,6 +588,16 @@ export class AttemptsService {
   /** For G8 (US-34): every attempt of the session; the caller checks the teacher may watch. */
   ofSession(sessionId: string): Promise<MonitorAttemptRow[]> {
     return this.repository.ofSession(sessionId);
+  }
+
+  /** For G9 (US-50): every attempt of the session; the caller checks the teacher may see it. */
+  reportOfSession(sessionId: string): Promise<ReportAttemptRow[]> {
+    return this.repository.reportOfSession(sessionId);
+  }
+
+  /** For the report of a term (US-50); the caller has already checked the sessions. */
+  figuresOfSessions(sessionIds: string[]): Promise<AttemptFigureRow[]> {
+    return this.repository.figuresOfSessions(sessionIds);
   }
 
   /** Any attempt by id, for staff pages that check the session themselves; 404 when none. */

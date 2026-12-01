@@ -83,6 +83,16 @@ export class MonitorService {
     };
   }
 
+  /** For G9 (US-50): counted violations of a session; the caller checks the teacher may see it. */
+  countedOfSession(sessionId: string) {
+    return this.repository.countedOfSession(sessionId);
+  }
+
+  /** For the report of a term (US-50): standing violations per session, already checked. */
+  standingBySession(sessionIds: string[]): Promise<Map<string, number>> {
+    return this.repository.standingBySession(sessionIds);
+  }
+
   /** `GET /api/monitor/attempts/:id/violations`: the whole log, newest first (criterion 4). */
   async violationsOf(actor: Actor, attemptId: string): Promise<{ violations: MonitorViolation[] }> {
     const attempt = await this.attempts.byId(attemptId);

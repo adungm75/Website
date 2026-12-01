@@ -120,6 +120,18 @@ export function SessionsPage() {
                   </Link>
                 </Button>
               )}
+              {(session.state === 'dang_mo' ||
+                session.state === 'dong_vao_thi' ||
+                session.state === 'da_ket_thuc') && (
+                <Button variant="outline" asChild>
+                  <Link
+                    to={`/gv/ca-thi/${session.id}/ket-qua`}
+                    aria-label={`Kết quả ${session.title}, ${session.classroom.name}`}
+                  >
+                    Kết quả
+                  </Link>
+                </Button>
+              )}
               {isActive(session) && (
                 <div className="flex flex-wrap gap-2">
                   <Button variant="outline" asChild>

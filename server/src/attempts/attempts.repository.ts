@@ -8,6 +8,18 @@ export type AttemptRow = Attempt & { answers: Answer[] };
 /** One attempt as G8 shows it (US-34). */
 export type MonitorAttemptRow = Attempt & { answered: number };
 
+/** One attempt as G9 needs it (US-50): its learner and the score of each answer. */
+export type ReportAttemptRow = Attempt & {
+  learner: { id: string; name: string; code: string | null };
+  answers: { questionId: string; score: number | null }[];
+};
+
+/** The figures of an attempt for the report of a term (US-50). */
+export type AttemptFigureRow = Pick<
+  Attempt,
+  'examSessionId' | 'learnerId' | 'attemptNo' | 'status' | 'score' | 'maxScore'
+>;
+
 /** BAI_THI and TRA_LOI. */
 export interface AttemptsRepository {
   findById(id: string): Promise<AttemptRow | null>;
@@ -72,6 +84,8 @@ export interface AttemptsRepository {
   ): Promise<{ id: string; examSessionId: string; learnerId: string }[]>;
   /** Every attempt of a session, with how many questions each has answered. */
   ofSession(sessionId: string): Promise<MonitorAttemptRow[]>;
+  reportOfSession(sessionId: string): Promise<ReportAttemptRow[]>;
+  figuresOfSessions(sessionIds: string[]): Promise<AttemptFigureRow[]>;
   transaction<T>(work: (db: Prisma.TransactionClient) => Promise<T>): Promise<T>;
   create(
     data: {
@@ -269,6 +283,32 @@ export class PrismaAttemptsRepository implements AttemptsRepository {
       orderBy: [{ learnerId: 'asc' }, { attemptNo: 'asc' }],
     });
     return rows.map(({ _count, ...attempt }) => ({ ...attempt, answered: _count.answers }));
+  }
+
+  reportOfSession(sessionId: string): Promise<ReportAttemptRow[]> {
+    return this.prisma.attempt.findMany({
+      where: { examSessionId: sessionId },
+      include: {
+        learner: { select: { id: true, name: true, code: true } },
+        answers: { select: { questionId: true, score: true } },
+      },
+      orderBy: [{ learnerId: 'asc' }, { attemptNo: 'asc' }],
+    });
+  }
+
+  async figuresOfSessions(sessionIds: string[]): Promise<AttemptFigureRow[]> {
+    if (sessionIds.length === 0) return [];
+    return this.prisma.attempt.findMany({
+      where: { examSessionId: { in: sessionIds } },
+      select: {
+        examSessionId: true,
+        learnerId: true,
+        attemptNo: true,
+        status: true,
+        score: true,
+        maxScore: true,
+      },
+    });
   }
 
   async markSignalLost(

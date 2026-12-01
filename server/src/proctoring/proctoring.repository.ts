@@ -99,6 +99,12 @@ export interface ProctoringRepository {
     limit: number,
     afterId: string | null,
   ): Promise<{ id: string; evidencePath: string }[]>;
+  /** For G9 (US-50): the counted violations of every attempt of a session. */
+  countedOfSession(
+    sessionId: string,
+  ): Promise<{ attemptId: string; type: string; handling: 'chua' | 'da_go' }[]>;
+  /** For the report of a term (US-50): counted violations not dismissed, per session. */
+  standingBySession(sessionIds: string[]): Promise<Map<string, number>>;
   /** Adds a raw event to a violation; `counts` makes it count from now on, with that type. */
   merge(
     id: string,
@@ -109,6 +115,26 @@ export interface ProctoringRepository {
 
 export class PrismaProctoringRepository implements ProctoringRepository {
   constructor(private readonly prisma: PrismaClient) {}
+
+  countedOfSession(sessionId: string) {
+    return this.prisma.violation.findMany({
+      where: { counted: true, attempt: { examSessionId: sessionId } },
+      select: { attemptId: true, type: true, handling: true },
+    });
+  }
+
+  async standingBySession(sessionIds: string[]): Promise<Map<string, number>> {
+    const counts = new Map<string, number>();
+    if (sessionIds.length === 0) return counts;
+    const rows = await this.prisma.violation.findMany({
+      where: { counted: true, handling: 'chua', attempt: { examSessionId: { in: sessionIds } } },
+      select: { attempt: { select: { examSessionId: true } } },
+    });
+    for (const { attempt } of rows) {
+      counts.set(attempt.examSessionId, (counts.get(attempt.examSessionId) ?? 0) + 1);
+    }
+    return counts;
+  }
 
   allOf(attemptId: string) {
     return this.prisma.violation.findMany({

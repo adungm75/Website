@@ -21,6 +21,7 @@ import { DraftPage } from '@/features/imports/DraftPage';
 import { ImportPage } from '@/features/imports/ImportPage';
 import { ParentConsentPage } from '@/features/consent/ParentConsentPage';
 import { OverviewPage } from '@/features/overview/OverviewPage';
+import { ReportPage, SessionResultsPage } from '@/features/reports/ReportPages';
 import { ResultPage, ResultsPage } from '@/features/results/ResultPages';
 import { SchedulePage } from '@/features/schedule/SchedulePage';
 import { EditSessionPage, NewSessionPage } from '@/features/sessions/SessionFormPage';
@@ -71,6 +72,8 @@ const PAGES: Record<string, ReactElement> = {
   '/gv/ca-thi/moi': <NewSessionPage />,
   '/gv/ca-thi/:id/sua': <EditSessionPage />,
   '/gv/ca-thi/:id/giam-sat': <MonitorPage />,
+  '/gv/ca-thi/:id/ket-qua': <SessionResultsPage />,
+  '/gv/bao-cao': <ReportPage />,
 };
 
 function screenRoutes(area: ScreenArea): RouteObject[] {

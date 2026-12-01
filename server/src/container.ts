@@ -74,6 +74,9 @@ import { ViolationStateMachine } from './proctoring/violation-state-machine';
 import { SocketRelay } from './realtime/relay';
 import { OncePerDay } from './scheduler/once-per-day';
 import { Scheduler } from './scheduler/scheduler';
+import { ReportsService } from './reports/reports.service';
+import { ResultsWorkbook } from './reports/results-workbook';
+import { SessionReportBuilder } from './reports/session-report';
 import { PrismaSystemRepository } from './system/system.repository';
 import { SystemService } from './system/system.service';
 
@@ -113,6 +116,7 @@ export interface Container extends BaseDeps {
   teacherActions: TeacherActionsService;
   push: PushService;
   results: ResultsService;
+  reports: ReportsService;
   notifications: NotificationsService;
   /** Attached to the Socket.IO server once it exists (server.ts). */
   realtime: SocketRelay;
@@ -312,6 +316,17 @@ export function buildContainer(base: BaseDeps): Container {
     clock,
   );
 
+  const reports = new ReportsService(
+    sessions,
+    classes,
+    exams,
+    attempts,
+    monitor,
+    academic,
+    new SessionReportBuilder(),
+    new ResultsWorkbook(),
+  );
+
   // Once a day (section 8.5, step 4); the day as at the school.
   const deleteEndedPhotos = new OncePerDay(DEFAULT_TIMEZONE, clock, (onError) =>
     evidence.deleteOfEndedTerms(onError),
@@ -333,6 +348,7 @@ export function buildContainer(base: BaseDeps): Container {
     ...base,
     scheduler,
     results,
+    reports,
     exams,
     attempts,
     proctoring,

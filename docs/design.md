@@ -76,6 +76,7 @@ Mã phía máy chủ viết theo hướng đối tượng (ADR 0009):
 | `imports` | BAN_NHAP | Bộ đọc đề (dán, Word, Excel, CSV), file mẫu Excel, bản nháp, tạo đề từ bản nháp | 6 |
 | `ai` | PHIEN_AI | Adapter nhà cung cấp AI, trò chuyện, sinh bộ đề, hạn mức | 6 |
 | `audit` (trong `common`) | NHAT_KY | Ghi và đọc nhật ký | 2 |
+| `reports` | — | G9: bảng điểm, tỷ lệ đúng từng câu, báo cáo vi phạm, xuất Excel, báo cáo theo kì/lớp. Không đọc bảng nào trực tiếp: lấy bài làm qua `AttemptsService`, vi phạm qua `MonitorService` | 7 |
 
 ### 2.2 Gói dùng chung (`packages/shared/`)
 
@@ -766,6 +767,26 @@ classDiagram
   ResultsService --> SessionsService : ofAttempt, endsAt
   ResultsService --> ExamsService : contentForAttempt
   ResultsService ..> PermutationBuilder : thứ tự của bài
+  class ReportsService {
+    +sessionResults(actor, sessionId)
+    +resultsFile(actor, sessionId)
+    +termReport(actor, termId, classId)
+  }
+  class SessionReportBuilder {
+    +build(members, questions, attempts) SessionReport
+    +summarize(rows, members) ScoreSummary
+  }
+  class ResultsWorkbook {
+    +build(results, school) Buffer
+  }
+  ReportsService --> SessionsService : get, list (quyền xem)
+  ReportsService --> ClassesService : thành viên, sĩ số
+  ReportsService --> ExamsService : contentForAttempt
+  ReportsService --> AttemptsService : reportOfSession, figuresOfSessions
+  ReportsService --> MonitorService : countedOfSession, standingBySession
+  ReportsService --> AcademicService : loại trường, múi giờ
+  ReportsService --> SessionReportBuilder
+  ReportsService --> ResultsWorkbook
   AttemptsService --> Clock
   ExamsService --> QuestionsService : forAttempt
   NotificationsService --> NotificationsRepository
@@ -1254,7 +1275,7 @@ Tiền tố `/api`. Phản hồi lỗi thống nhất `{ error: { code, message,
 | Nhập đề | `POST /api/imports/text`, `POST /api/imports/file?subjectId=&name=` (thân là byte của file .docx/.xlsx/.csv, tối đa 5 MB), `GET /api/imports/template.xlsx`, `GET /api/drafts` (bản nháp chưa tạo đề), `GET/PATCH /api/drafts/:id` (PATCH lưu danh sách câu và kiểm tra lại, thay cho `/validate` riêng), `POST /api/drafts/:id/create-exam` (một giao dịch: `CAU_HOI` + `DE_THI` sẵn sàng, bản nháp `da_tao_de`) |
 | AI | `GET /api/ai/usage` (`{ used, limit, provider }`), `GET/POST /api/ai/sessions`, `GET /api/ai/sessions/:id`, `POST /api/ai/sessions/:id/chat` (SSE: sự kiện `delta` từng đoạn chữ, `done` kèm lượt đã dùng, `error` khi đứt giữa chừng; lỗi trước đoạn đầu là lỗi JSON thường), `POST /api/ai/drafts/:id/regenerate` ("Tạo lại câu này": viết lại một câu cùng loại), `POST /api/ai/generate` → tạo `BAN_NHAP` (nguồn `ai`), `POST /api/ai/normalize` `{ draftId }` (US-48: viết lại văn bản gốc của bản nháp dán hoặc Word theo quy ước, đọc và kiểm tra lại; vẫn là bản nháp; 409 `NOT_TEXT_DRAFT` với bản nháp Excel hay AI); chỉ người dạy và quản trị viên, người học nhận 403; 429 `AI_QUOTA` khi hết lượt, 503 `AI_UNAVAILABLE`, 502 `AI_INVALID_OUTPUT` (ADR 0017) |
 | Đề thi | `GET/POST /api/exams`, `GET/PATCH /api/exams/:id`, `POST /api/exams/:id/duplicate`, `POST /api/exams/:id/random-pick` |
-| Ca thi | `GET/POST /api/sessions` (nhiều lớp → nhiều ca), `GET/PATCH /api/sessions/:id`, `POST /api/sessions/:id/cancel`, `GET /api/sessions/:id/monitor` (ảnh chụp trạng thái cho trang giám sát), `GET /api/sessions/:id/results`, `GET /api/sessions/:id/results.xlsx`, `GET /api/sessions/:id/stats` |
+| Ca thi | `GET/POST /api/sessions` (nhiều lớp → nhiều ca), `GET/PATCH /api/sessions/:id`, `POST /api/sessions/:id/cancel`, `GET /api/sessions/:id/monitor` (ảnh chụp trạng thái cho trang giám sát), `GET /api/sessions/:id/results` (bảng điểm, tỷ lệ đúng từng câu và báo cáo vi phạm; đã gộp `/stats` của HD 9.1), `GET /api/sessions/:id/results.xlsx`, `GET /api/reports?termId=&classId=` (báo cáo theo kì hoặc lớp, bỏ ca đã hủy) |
 | Người học | `GET /api/me/schedule?termId=` (H1), `GET /api/sessions/:id/prepare` (H3); đồng ý giám sát xem dòng "Đồng ý" |
 | Làm bài | `POST /api/sessions/:id/start` → `BAI_THI`, `GET /api/attempts/:id` (đề đã xáo, không đáp án, trả lời đã lưu, giờ máy chủ, hạn nộp, số vi phạm), `PUT /api/attempts/:id/answers` (gói nhiều câu), `POST /api/attempts/:id/submit`, `GET /api/attempts/:id/result` (theo chế độ xem lại), `GET /api/me/results` (H5) |
 | Giám sát | `GET /api/attempts/:id/violations` (người học xem vi phạm được tính của mình), `GET /api/monitor/attempts/:id/violations` (người dạy xem cả nhật ký), `POST /api/attempts/:id/violations/:vid/evidence` (ảnh), `GET /api/evidence/:vid` (URL có chữ ký, cho người dạy của lớp và chính người học), `POST /api/violations/:id/dismiss`, `POST /api/attempts/:id/reopen`, `POST /api/attempts/:id/extra-time` |

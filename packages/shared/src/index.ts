@@ -22,6 +22,7 @@ export * from './question-rules';
 export * from './question-validator';
 export * from './question.schema';
 export * from './questions';
+export * from './reports';
 export * from './results';
 export * from './schedule';
 export * from './session-schedule';
