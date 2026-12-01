@@ -145,7 +145,7 @@ export function SessionsPage() {
                   <Button
                     variant="outline"
                     onClick={() => setCancelling(session)}
-                    aria-label={`Hủy ${session.title}, ${session.classroom.name}`}
+                    aria-label={`Hủy ca ${session.title}, ${session.classroom.name}`}
                   >
                     Hủy ca
                   </Button>

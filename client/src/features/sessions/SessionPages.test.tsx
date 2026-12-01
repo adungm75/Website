@@ -84,9 +84,9 @@ describe('session list (US-22)', () => {
     ).toBe(2);
     expect(api.callsTo('GET /api/sessions')[0]?.path).toBe('/api/sessions?termId=t1');
     // An ended session has nothing left to change.
-    expect(screen.getAllByRole('button', { name: /Hủy Giữa kì/ })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: /Hủy ca Giữa kì/ })).toHaveLength(1);
 
-    await click.click(screen.getByRole('button', { name: 'Hủy Giữa kì, Nhóm 01' }));
+    await click.click(screen.getByRole('button', { name: 'Hủy ca Giữa kì, Nhóm 01' }));
     const dialog = screen.getByRole('alertdialog');
     expect(within(dialog).getByText(/không còn thấy nút Vào thi/)).toBeInTheDocument();
     await click.click(within(dialog).getByRole('button', { name: 'Hủy ca thi' }));

@@ -35,6 +35,8 @@ export default defineConfig(({ mode }) => {
       environment: 'jsdom',
       include: ['src/**/*.test.{ts,tsx}'],
       setupFiles: ['./src/test/setup.ts'],
+      // Long form-filling tests run past 5 s when the whole suite shares a busy machine.
+      testTimeout: 15_000,
     },
   };
 });

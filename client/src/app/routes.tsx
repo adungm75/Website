@@ -1,33 +1,11 @@
-import type { ReactElement } from 'react';
+import { lazy, Suspense, type ComponentType, type ReactElement } from 'react';
 import type { RouteObject } from 'react-router';
-import { AcademicPage } from '@/features/admin/AcademicPage';
-import { UsersPage } from '@/features/admin/UsersPage';
 import { AccountPage } from '@/features/auth/AccountPage';
 import { CompleteProfilePage } from '@/features/auth/CompleteProfilePage';
 import { DevSignInPage } from '@/features/auth/DevSignInPage';
 import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage';
 import { SignInPage } from '@/features/auth/SignInPage';
 import { SignUpPage } from '@/features/auth/SignUpPage';
-import { AttemptPage } from '@/features/attempt/AttemptPage';
-import { PreparePage } from '@/features/attempt/PreparePage';
-import { ClassDetailPage } from '@/features/classes/ClassDetailPage';
-import { ClassesPage } from '@/features/classes/ClassesPage';
-import { MyClassesPage } from '@/features/classes/MyClassesPage';
-import { ExamEditorPage } from '@/features/exams/ExamEditorPage';
-import { ExamsPage } from '@/features/exams/ExamsPage';
-import { QuestionsPage } from '@/features/questions/QuestionsPage';
-import { AssistantPage } from '@/features/assistant/AssistantPage';
-import { DraftPage } from '@/features/imports/DraftPage';
-import { ImportPage } from '@/features/imports/ImportPage';
-import { ParentConsentPage } from '@/features/consent/ParentConsentPage';
-import { OverviewPage } from '@/features/overview/OverviewPage';
-import { ReportPage, SessionResultsPage } from '@/features/reports/ReportPages';
-import { ResultPage, ResultsPage } from '@/features/results/ResultPages';
-import { SchedulePage } from '@/features/schedule/SchedulePage';
-import { EditSessionPage, NewSessionPage } from '@/features/sessions/SessionFormPage';
-import { MonitorPage } from '@/features/monitor/MonitorPage';
-import { SessionsPage } from '@/features/sessions/SessionsPage';
-import { SystemPage } from '@/features/system/SystemPage';
 import { GuestOnly, RequireAuth, RoleShell } from './guards';
 import { ExamLayout } from './layouts/ExamLayout';
 import { LearnerLayout } from './layouts/LearnerLayout';
@@ -38,6 +16,52 @@ import { NotFoundPage } from './pages/NotFoundPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
 import { RouteErrorPage } from './pages/RouteErrorPage';
 import { SCREENS, type ScreenArea, type ScreenDef } from './screens';
+import { ListSkeleton } from '@/components/load-error';
+
+/**
+ * A screen loaded on first use: each feature is its own chunk, so the first page (signing in,
+ * the exam page on a phone) does not wait for the code of every other screen.
+ */
+function page<K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K) {
+  return lazy(() =>
+    load().then((module): { default: ComponentType } => ({ default: module[name] })),
+  );
+}
+
+const AcademicPage = page(() => import('@/features/admin/AcademicPage'), 'AcademicPage');
+const UsersPage = page(() => import('@/features/admin/UsersPage'), 'UsersPage');
+const AttemptPage = page(() => import('@/features/attempt/AttemptPage'), 'AttemptPage');
+const PreparePage = page(() => import('@/features/attempt/PreparePage'), 'PreparePage');
+const ClassDetailPage = page(() => import('@/features/classes/ClassDetailPage'), 'ClassDetailPage');
+const ClassesPage = page(() => import('@/features/classes/ClassesPage'), 'ClassesPage');
+const MyClassesPage = page(() => import('@/features/classes/MyClassesPage'), 'MyClassesPage');
+const ExamEditorPage = page(() => import('@/features/exams/ExamEditorPage'), 'ExamEditorPage');
+const ExamsPage = page(() => import('@/features/exams/ExamsPage'), 'ExamsPage');
+const QuestionsPage = page(() => import('@/features/questions/QuestionsPage'), 'QuestionsPage');
+const AssistantPage = page(() => import('@/features/assistant/AssistantPage'), 'AssistantPage');
+const DraftPage = page(() => import('@/features/imports/DraftPage'), 'DraftPage');
+const ImportPage = page(() => import('@/features/imports/ImportPage'), 'ImportPage');
+const ParentConsentPage = page(
+  () => import('@/features/consent/ParentConsentPage'),
+  'ParentConsentPage',
+);
+const OverviewPage = page(() => import('@/features/overview/OverviewPage'), 'OverviewPage');
+const ReportPage = page(() => import('@/features/reports/ReportPages'), 'ReportPage');
+const SessionResultsPage = page(
+  () => import('@/features/reports/ReportPages'),
+  'SessionResultsPage',
+);
+const ResultPage = page(() => import('@/features/results/ResultPages'), 'ResultPage');
+const ResultsPage = page(() => import('@/features/results/ResultPages'), 'ResultsPage');
+const SchedulePage = page(() => import('@/features/schedule/SchedulePage'), 'SchedulePage');
+const EditSessionPage = page(
+  () => import('@/features/sessions/SessionFormPage'),
+  'EditSessionPage',
+);
+const NewSessionPage = page(() => import('@/features/sessions/SessionFormPage'), 'NewSessionPage');
+const MonitorPage = page(() => import('@/features/monitor/MonitorPage'), 'MonitorPage');
+const SessionsPage = page(() => import('@/features/sessions/SessionsPage'), 'SessionsPage');
+const SystemPage = page(() => import('@/features/system/SystemPage'), 'SystemPage');
 
 /** Attached to every screen route; layouts read it (for example for the breadcrumb). */
 export interface RouteHandle {
@@ -81,7 +105,11 @@ const PAGES: Record<string, ReactElement> = {
 function screenRoutes(area: ScreenArea): RouteObject[] {
   return SCREENS.filter((screen) => screen.area === area).map((screen) => ({
     path: screen.path,
-    element: PAGES[screen.path] ?? <PlaceholderPage screen={screen} />,
+    element: PAGES[screen.path] ? (
+      <Suspense fallback={<ListSkeleton />}>{PAGES[screen.path]}</Suspense>
+    ) : (
+      <PlaceholderPage screen={screen} />
+    ),
     handle: { screen } satisfies RouteHandle,
   }));
 }
