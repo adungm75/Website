@@ -16,11 +16,11 @@ Trạng thái: ☐ chưa làm · ◐ đang làm · ☑ xong.
 | 1 | Tài khoản | 23 | 23 | `v0.1` |
 | 2 | Học vụ và câu hỏi | 37 | 37 | `v0.2` |
 | 3 | Ca thi và làm bài | 45 | 45 | `v0.3` |
-| 4 | Giám sát trình duyệt | 32 | 0 | |
-| 5 | AI camera và đồng ý | 18 | 0 | |
-| 6 | Nhập đề và trợ lý AI | 37 | 0 | |
-| 7 | Hoàn thiện | 13 | 0 | |
-| | **Tổng** | **213** | **113** | |
+| 4 | Giám sát trình duyệt | 32 | 32 | `v0.4` |
+| 5 | AI camera và đồng ý | 18 | 18 | `v0.5` |
+| 6 | Nhập đề và trợ lý AI | 37 | 37 | `v0.6` |
+| 7 | Hoàn thiện | 13 | 13 | |
+| | **Tổng** | **213** | **213** | |
 
 Velocity: ghi sau mỗi bản ở `docs/retro.md`.
 
@@ -128,6 +128,6 @@ Demo: dán một đề có đáp án thành ca thi đã lên lịch; từ một 
 | US-49 | Tổng quan của người dạy (G1) | 2 | ☑ |
 | US-50 | Kết quả, thống kê, xuất Excel (G9) | 5 | ☑ |
 | US-51 | Trang hệ thống: mặc định giám sát, AI, nhật ký (Q3) | 3 | ☑ |
-| US-52 | Rà soát giao diện và truy cập; k6; bảo mật; triển khai production; README | 3 | ☐ |
+| US-52 | Rà soát giao diện và truy cập; k6; bảo mật; triển khai production; README | 3 | ☑ |
 
 Demo: toàn bộ hệ thống chạy bằng `docker compose up`; sẵn sàng đưa lên VPS.

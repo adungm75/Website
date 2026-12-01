@@ -35,6 +35,13 @@ describe('parseEnv', () => {
     expect(env).toMatchObject({ PORT: 4000, HOST: '0.0.0.0', LOG_LEVEL: 'debug' });
   });
 
+  it('trusts no proxy unless told how many sit in front (Caddy in production)', () => {
+    expect(parseEnv({}).TRUST_PROXY).toBeUndefined();
+    expect(parseEnv({ TRUST_PROXY: '' }).TRUST_PROXY).toBeUndefined();
+    expect(parseEnv({ TRUST_PROXY: '1' }).TRUST_PROXY).toBe(1);
+    expect(() => parseEnv({ TRUST_PROXY: 'true' })).toThrow(/TRUST_PROXY/);
+  });
+
   it('names the offending variable when a value is invalid', () => {
     expect(() => parseEnv({ PORT: 'abc' })).toThrow(/PORT/);
     expect(() => parseEnv({ PORT: '70000' })).toThrow(/PORT/);

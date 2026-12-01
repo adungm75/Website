@@ -4,7 +4,11 @@ Website quản lý thi trắc nghiệm tích hợp AI giám sát, dùng cho mộ
 
 Người dạy tạo đề (soạn tay, dán văn bản, tải Word/Excel, hoặc nhờ trợ lý AI) và lên lịch ca thi. Người học làm bài trên máy tính hoặc điện thoại. Hệ thống giám sát bằng sự kiện trình duyệt và webcam, cảnh báo 3 lần, dừng bài ở lần vi phạm thứ 4, chấm điểm tự động.
 
-> **Trạng thái:** đã xong Bản 0 (nền tảng) và Bản 1 (tài khoản: email, số điện thoại, Google, Microsoft, vai trò, trang tài khoản). Đăng nhập Google và Microsoft chưa thử với khóa thật.
+> **Trạng thái:** đã xong Bản 0 đến Bản 7: tài khoản, học vụ, ngân hàng câu hỏi, ca thi và làm bài, giám sát trình duyệt và camera, đồng ý giám sát, nhập đề và trợ lý AI, tổng quan, báo cáo, trang hệ thống. Một số phần chưa thử trong môi trường thật:
+>
+> - đăng nhập Google và Microsoft, AI (Groq/OpenRouter) với khóa thật;
+> - Docker và bản production;
+> - k6 trên máy thật.
 
 ## Yêu cầu
 
@@ -52,7 +56,19 @@ Không cần quyền quản trị và không sửa PATH của hệ thống.
 | API | http://localhost:3000/api/health |
 | Hộp thư thử (Mailpit) | http://localhost:8025 |
 
-Tài khoản mẫu (mật khẩu chung `Demo@1234`) do `npm run seed` tạo; quản trị viên là `admin@demo.local` (khớp `ADMIN_EMAIL`). Khi chạy dev, trang `/dev/dang-nhap-nhanh` liệt kê và đăng nhập nhanh bằng các tài khoản này; bản production không có trang đó. Thư xác minh và đặt lại mật khẩu xem ở Mailpit; mã OTP số điện thoại được ghi ra log của máy chủ.
+Tài khoản mẫu (mật khẩu chung `Demo@1234`) do `npm run seed` tạo; quản trị viên là `admin@demo.local` (khớp `ADMIN_EMAIL`), người dạy là `giangvien@demo.local`, người học là `sv01@demo.local` đến `sv12@demo.local`.
+
+Bộ dữ liệu đại học còn có các phần sau, để demo được ngay:
+
+- lớp "Công nghệ phần mềm, nhóm 01" (mã tham gia `CNPM2601`) gồm 12 sinh viên;
+- 40 câu hỏi đủ 4 loại;
+- đề "Kiểm tra giữa kì · Công nghệ phần mềm";
+- ba ca thi:
+  - một ca đang mở trong 7 ngày;
+  - một ca sắp giao;
+  - một ca đã kết thúc, có điểm và vi phạm mẫu.
+
+Chạy lại `npm run seed` thì các mục trên được tạo lại từ đầu. Khi chạy dev, trang `/dev/dang-nhap-nhanh` liệt kê và đăng nhập nhanh bằng các tài khoản này; bản production không có trang đó. Thư xác minh và đặt lại mật khẩu xem ở Mailpit; mã OTP số điện thoại được ghi ra log của máy chủ.
 
 ## Lệnh thường dùng
 
@@ -82,8 +98,12 @@ Lần đầu chạy test đầu cuối cần tải trình duyệt: `npx playwrig
 ├── client/                 giao diện React + Vite + Tailwind + shadcn/ui
 ├── server/                 Express + Prisma + Socket.IO
 ├── e2e/                    kịch bản Playwright
-├── scripts/                dev.ps1 (bộ khởi chạy cho Windows)
+├── scripts/                dev.ps1 (Windows), deploy.sh, backup.sh
+├── load/                   kịch bản thử tải k6
+├── deploy/                 Caddyfile của bản production
 ├── docker-compose.yml      MySQL, Mailpit, server, client cho môi trường phát triển
+├── docker-compose.prod.yml MySQL, API, Caddy cho bản production
+├── Dockerfile              image production (API và web)
 └── .github/workflows/      CI
 ```
 
@@ -103,4 +123,28 @@ Máy chủ chia module theo tầng route → service → repository; module khá
 
 ## Triển khai lên VPS
 
-Bản production (`docker-compose.prod.yml`, Caddy, `scripts/deploy.sh`, `scripts/backup.sh`) thuộc Bản 7 và chưa có.
+**Phần này chưa được kiểm thử** (máy phát triển không có Docker). Cần một VPS có Docker và một tên miền đã trỏ bản ghi A về VPS.
+
+```bash
+git clone <repo> && cd <repo>
+cp .env.example .env
+# Sửa .env: DOMAIN, MYSQL_ROOT_PASSWORD, MYSQL_PASSWORD, BETTER_AUTH_SECRET (openssl rand -base64 32),
+# ADMIN_EMAIL, SMTP_*, và các khóa tùy chọn (Google, Microsoft, Groq, VAPID).
+scripts/deploy.sh      # build, áp migration, chạy MySQL + API + Caddy (HTTPS tự động)
+```
+
+- `docker-compose.prod.yml` chạy ba dịch vụ:
+  - `db`: MySQL, không mở cổng ra ngoài;
+  - `server`: API, tự áp migration khi khởi động;
+  - `web`: Caddy, phục vụ giao diện đã build và chuyển `/api`, `/socket.io` vào API.
+- `deploy/Caddyfile` đặt HTTPS, HSTS và Content-Security-Policy. CSP có `'wasm-unsafe-eval'` và `worker-src 'self'`, vì AI camera chạy WebAssembly trong worker.
+- `scripts/backup.sh` sao lưu CSDL (mysqldump) và thư mục ảnh bằng chứng mỗi đêm, giữ 14 ngày. Dòng crontab mẫu có trong đầu file.
+- Bản production không có tài khoản mẫu: lệnh seed từ chối chạy khi `NODE_ENV=production`. Quản trị viên là người đăng ký bằng `ADMIN_EMAIL` và xác minh email đó.
+
+Thử tải (k6):
+
+1. `npm run seed`.
+2. `npx tsx server/scripts/prepare-load-test.ts`: tạo 100 người học và một ca thi đang mở.
+3. `k6 run load/exam.k6.js`.
+
+Xem chỉ tiêu ở `docs/test-plan.md` mục 8.

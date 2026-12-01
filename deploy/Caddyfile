@@ -1,0 +1,36 @@
+# Production entry point: HTTPS (automatic certificates for {$DOMAIN}), the built client, and
+# the API and Socket.IO on the same origin, so the session cookie stays same-site.
+# NOT TESTED yet: written on a machine without Docker (see README, "Triển khai lên VPS").
+
+{$DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(self), microphone=(), geolocation=()"
+		# The face detector runs WebAssembly in a worker (ADR 0013): 'wasm-unsafe-eval' and
+		# worker-src 'self'. Evidence photos are blob: previews; fonts are self-hosted.
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' wss://{$DOMAIN}; font-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+		-Server
+	}
+
+	handle /api/* {
+		reverse_proxy server:3000
+	}
+	handle /socket.io/* {
+		reverse_proxy server:3000
+	}
+
+	handle {
+		root * /srv
+		# Hashed assets never change. A chunk gone after a new deployment is a real 404, not
+		# the page: an old tab then reloads instead of running HTML as a script.
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		@pages not path /assets/* /models/*
+		try_files @pages {path} /index.html
+		file_server
+	}
+}

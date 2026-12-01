@@ -57,6 +57,12 @@ const envSchema = z
 
     SMS_PROVIDER: z.enum(['fake']).default('fake'),
 
+    /**
+     * Behind a reverse proxy (Caddy in production): how many proxies to trust for the client's
+     * address. Unset, the address is the socket's, as in development.
+     */
+    TRUST_PROXY: z.coerce.number().int().min(1).max(5).optional(),
+
     /** Web Push (US-37): without both keys push is off; sound and in-web notices remain. */
     VAPID_PUBLIC_KEY: z.string().optional(),
     VAPID_PRIVATE_KEY: z.string().optional(),

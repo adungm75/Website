@@ -109,3 +109,42 @@ Kịch bản 5 đọc mã từ Mailpit nên bị bỏ qua nếu Mailpit không c
 ### Số đo theo mục 11
 
 Không đo thêm chỉ tiêu nào ở Bản 1. Độ phủ chưa chạy lại cho Bản 1 (`npm run test:coverage`).
+
+## Bản 7 – Hoàn thiện (01/12/2026)
+
+Môi trường như các bản trước: Windows 11, Node.js 22.23.5, MySQL 8.4.13 portable, Chromium của Playwright, không có Docker, không có k6.
+
+### Kết quả tự động
+
+| Lệnh | Kết quả |
+|---|---|
+| `npm run lint` | Đạt |
+| `npm run typecheck` | Đạt |
+| `npm test` | Đạt: 122 file, **1167 test**. Hai lượt chạy toàn bộ khi máy đang chạy song song E2E có 1 test giao diện quá thời gian; đã tăng thời gian chờ của client, chạy lại thì đạt |
+| `npm run test:e2e` (`E2E_WEBKIT=off`) | 136 đạt, 17 bỏ qua. Ba lượt hỏng của kịch bản mới Q1/ca thi phát hiện lỗi truy cập thật (nút "Hủy ca" có tên đọc không chứa chữ hiện trên nút). Đã sửa; kịch bản đó và các kịch bản ca thi, lịch thi chạy lại đạt 30/30 |
+
+Thêm ở Bản 7:
+
+- **Test đơn vị và API:**
+  - bảng điểm, tỷ lệ đúng từng câu, báo cáo vi phạm (`session-report.test.ts`);
+  - API kết quả, file Excel, báo cáo theo kì/lớp, kể cả người dạy khác lớp (`reports.routes.test.ts`);
+  - mặc định giám sát và ngưỡng camera, cấu hình AI, nhật ký có lọc (`settings.routes.test.ts`);
+  - `SwitchableAiProvider`;
+  - ngưỡng của `CameraRules`;
+  - 40 câu mẫu hợp lệ;
+  - biến `TRUST_PROXY`.
+- **Test giao diện:** G1, G9 (kết quả ca, báo cáo), Q3, biểu mẫu G7 lấy mặc định của trường.
+- **E2E** (`staff-pages.spec.ts`):
+  - G1, G9 báo cáo, Q1, danh sách ca thi, Q3 ở 360 px có axe;
+  - quản trị viên đổi hạn mức AI rồi thấy dòng nhật ký.
+
+### Số đo theo mục 11
+
+- **Gói JavaScript ban đầu:** 360 kB (112 kB gzip), sau khi tách mã theo trang; trước đó 951 kB. Trang làm bài thêm 37 kB.
+- **Thử tải k6 (100 người):** chưa chạy vì máy không có k6. Kịch bản và cách chạy ở `docs/test-plan.md` mục 8.
+
+### Giới hạn của lần kiểm thử này
+
+- Bản production chưa chạy lần nào: Dockerfile, Caddy, `deploy.sh`, `backup.sh`.
+- `docker compose up` với dữ liệu mẫu cũng chưa chạy. Riêng lệnh seed mới đã chạy hai lần liền trên CSDL dev, không lỗi.
+- Chưa thử với khóa thật của Groq hay OpenRouter; chưa thử camera thật, Safari/iOS, thiết bị thật.

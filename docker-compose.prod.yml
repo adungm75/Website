@@ -1,0 +1,72 @@
+# Production stack on one VPS: MySQL, the API, and Caddy (HTTPS + client).
+#
+#   cp .env.example .env   # then fill DOMAIN, BETTER_AUTH_SECRET, passwords, keys
+#   scripts/deploy.sh
+#
+# NOT TESTED yet: written on a machine without Docker (see README, "Triển khai lên VPS").
+name: thi-trac-nghiem-prod
+
+services:
+  db:
+    image: mysql:8.4
+    command: ['--character-set-server=utf8mb4', '--default-time-zone=+00:00']
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD in .env}
+      MYSQL_DATABASE: thi_trac_nghiem
+      MYSQL_USER: app
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?set MYSQL_PASSWORD in .env}
+    # No published port: only the API reaches the database.
+    volumes:
+      - db_data:/var/lib/mysql
+    healthcheck:
+      test: ['CMD-SHELL', 'mysqladmin ping -h 127.0.0.1 -uroot -p"$$MYSQL_ROOT_PASSWORD" --silent']
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+    restart: unless-stopped
+
+  server:
+    build:
+      context: .
+      target: server
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 3000
+      APP_URL: https://${DOMAIN:?set DOMAIN in .env}
+      API_URL: https://${DOMAIN}
+      DATABASE_URL: mysql://app:${MYSQL_PASSWORD}@db:3306/thi_trac_nghiem
+      UPLOAD_DIR: /app/uploads
+      # Requests come through Caddy: the client's address is the one Caddy saw.
+      TRUST_PROXY: '1'
+    volumes:
+      - uploads:/app/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      target: web
+    environment:
+      DOMAIN: ${DOMAIN}
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - server
+    restart: unless-stopped
+
+volumes:
+  db_data:
+  uploads:
+  caddy_data:
+  caddy_config:

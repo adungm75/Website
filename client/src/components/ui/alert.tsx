@@ -1,4 +1,4 @@
-import * as React from 'react';
+import type * as React from 'react';
 import { cn } from 'cn';
 import { CircleAlert, CircleCheck, Info, type LucideIcon } from 'lucide-react';
 

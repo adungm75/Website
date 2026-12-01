@@ -24,6 +24,8 @@ import { createSystemRouter } from './system/system.routes';
 export function createApp(container: Container): Express {
   const app = express();
   app.disable('x-powered-by');
+  // Behind Caddy, `req.ip` (sign-in rate limits) must be the learner's, not the proxy's.
+  if (container.env.TRUST_PROXY) app.set('trust proxy', container.env.TRUST_PROXY);
   app.use(helmet());
   app.use(
     pinoHttp({

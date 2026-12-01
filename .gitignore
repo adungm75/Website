@@ -38,3 +38,6 @@ CLAUDE.md
 PROGRESS.md
 HUONG_DAN_XAY_DUNG.md
 docs/adr/
+
+# Production backups (scripts/backup.sh): personal data
+backups/

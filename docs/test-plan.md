@@ -97,7 +97,24 @@ Làm trên iPhone (Safari) và Android (Chrome) ở cuối Bản 3, 4 và 7. Ghi
 
 ## 8. Kiểm thử tải (Bản 7)
 
-`load/exam.js` (k6): 100 người dùng ảo cùng vào thi, tự lưu mỗi 10 giây, gửi sự kiện vi phạm, nộp bài. Chỉ tiêu: không lỗi; chấm < 5 giây; cảnh báo tới người dạy < 2 giây; trang làm bài tải < 2 giây.
+`load/exam.k6.js` (k6): 100 người dùng ảo cùng vào thi, tự lưu mỗi 10 giây, gửi sự kiện vi phạm qua Socket.IO, rồi nộp bài; một người dạy theo dõi G8. Chỉ tiêu:
+
+- không lỗi (`http_req_failed` < 1%);
+- chấm < 5 giây (`submit_ms` p95);
+- cảnh báo tới người dạy < 2 giây (`alert_to_teacher_ms` p95);
+- trang làm bài tải < 2 giây.
+
+Chuẩn bị:
+
+1. `npm run seed`.
+2. `npx tsx server/scripts/prepare-load-test.ts`: tạo `tai001` đến `tai100@demo.local` (đã đồng ý giám sát) và ca `tai-ca-thi` đang mở, giám sát trình duyệt bật, camera tắt.
+3. `k6 run load/exam.k6.js` (thêm `-e BASE=https://<tên miền>` khi chạy trên VPS).
+
+Độ trễ cảnh báo so giờ máy chủ với giờ máy chạy k6, nên phải chạy k6 trên chính máy chủ hoặc trên máy có đồng hồ đã đồng bộ.
+
+**Chưa chạy:** máy phát triển không có k6.
+
+Đã làm để trang tải nhanh: tách mã theo trang (`React.lazy`), gói JavaScript ban đầu giảm từ 951 kB xuống 360 kB (112 kB gzip). Trang làm bài chỉ thêm 37 kB.
 
 ## 9. Checklist bảo mật (Bản 7)
 
@@ -114,6 +131,32 @@ Rà theo OWASP Top 10, mỗi mục có ít nhất một test API:
 | Token | Token đồng ý của phụ huynh chỉ lưu dạng băm, hạn 7 ngày, dùng một lần |
 | Thời gian | Chỉnh giờ trên máy người học không kéo dài được bài; trạng thái ca thi chỉ theo giờ máy chủ |
 | Giám sát | Chặn JavaScript hay chặn socket bị ghi nhận qua mất tín hiệu; bộ đếm vi phạm chỉ ở máy chủ |
+
+**Rà soát giao diện (01/12/2026, US-52, tiêu chí 1):**
+
+- **Kiểm tra tự động bằng Playwright** (360 px không tràn ngang và axe không có lỗi mức serious/critical) đã phủ các màn hình sau:
+  - trang chủ, C1 (đăng nhập, đăng ký), C2;
+  - H1, H2, H4 (trang mẫu), H5 (danh sách);
+  - G1, G2, G3, G4 (cả trang bản nháp), G5, G6 (cả trang soạn đề), danh sách ca thi, G7, G8 (360 px), G9 (báo cáo);
+  - Q1, Q2, Q3;
+  - trang "Không tìm thấy".
+- **Bốn trạng thái** (đang tải, trống, lỗi có nút Thử lại, mất mạng) có test giao diện ở từng trang khi làm user story của trang đó. Các trang dùng chung `LoadError` và `ListSkeleton`; mất mạng hiện "Không kết nối được tới máy chủ".
+- **Chưa có kiểm tra axe tự động** cho H3 (chuẩn bị vào thi), H5 (chi tiết bài), G8 (khi có người học thật) và G9 (kết quả một ca). Lý do là các trang này cần một ca thi đang chạy hoặc đã kết thúc. Các trang này đã được kiểm tra phần tử và nhãn bằng test giao diện, và sẽ được kiểm tra bằng tay ở checklist thiết bị thật (mục 6).
+
+**Kết quả rà soát bảo mật (01/12/2026, US-52, tiêu chí 4):**
+
+| Mục OWASP 2021 | Kết quả | Bằng chứng |
+|---|---|---|
+| A01 Kiểm soát truy cập | Đạt | 27 file test API có ca 403/404. Ví dụ: người dạy khác lớp không đọc được kết quả, file Excel hay báo cáo (`reports.routes.test.ts`); người học không đọc được bài, ảnh của người khác (`results`, `evidence`); `/api/admin/*` chỉ cho quản trị viên (`settings.routes.test.ts`) |
+| A02 Lỗi mã hóa | Đạt | Mật khẩu băm scrypt (Better Auth); token phụ huynh chỉ lưu SHA-256; ảnh bằng chứng có chữ ký HMAC hết hạn 10 phút; production có HTTPS và HSTS qua Caddy |
+| A03 Injection | Đạt | Mọi đầu vào qua Zod; truy vấn qua Prisma, chỉ có `$queryRaw` dạng template (tham số hóa), không có `$queryRawUnsafe`; tìm kiếm `LIKE` escape `%` và `_` |
+| A04 Thiết kế không an toàn | Đạt | Bộ đếm vi phạm và trạng thái ca thi chỉ ở máy chủ, theo `Clock`; đáp án không gửi xuống trước khi ca kết thúc (`attempts.routes.test.ts`) |
+| A05 Cấu hình sai | Đạt một phần | `helmet` ở API; CSP, HSTS, `frame-ancestors 'none'` ở Caddy (chưa chạy thử); seed từ chối chạy ở production; `/dev/dang-nhap-nhanh` chỉ có khi chạy dev |
+| A06 Thành phần lỗi thời | Đạt một phần | `npm audit fix` ngày 01/12/2026 đã sửa `engine.io` (DoS) và `cross-spawn`. Còn hai mục cần nâng phiên bản lớn:<br>- `effect`: chỉ có trong Prisma CLI, dùng lúc migrate, không chạy khi phục vụ người dùng;<br>- `uuid`: qua exceljs; mã không gọi `uuid` với tham số `buf`.<br>Cần chạy `npm audit` trước mỗi lần triển khai |
+| A07 Xác thực | Đạt | Khóa 15 phút sau 5 lần sai; OTP và mã email có giới hạn; OAuth có state và PKCE; Microsoft kiểm tra `tid`; IP sau proxy lấy theo `TRUST_PROXY` |
+| A08 Toàn vẹn dữ liệu | Đạt | Lockfile cố định phiên bản; Docker build bằng `npm ci` |
+| A09 Ghi log | Đạt | `NHAT_KY` ghi các thao tác ở HD 8.14, xem và lọc ở Q3; log máy chủ không ghi cookie, token, chữ ký ảnh hay khóa API |
+| A10 SSRF | Đạt | Máy chủ chỉ gọi đến địa chỉ cố định trong biến môi trường (AI, SMTP); thông báo đẩy chỉ nhận endpoint của Google, Mozilla, Apple, Microsoft |
 
 ## 10. Tiêu chí kết thúc
 
