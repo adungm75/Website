@@ -71,7 +71,8 @@ Mã phía máy chủ viết theo hướng đối tượng (ADR 0009):
 | `attempts` | BAI_THI, TRA_LOI | Vào thi, tự lưu, nộp, chấm (`grading/`), xáo trộn, kết quả | 3 |
 | `scheduler` | — | Vòng lặp 30 giây: thông báo giao/sắp mở, tự nộp, dọn ảnh | 3, 5 |
 | `notify` | THONG_BAO, DANG_KY_DAY | Thông báo trong web, email, SMS, Web Push (đều qua Adapter) | 3, 4 |
-| `proctoring` | VI_PHAM, CAU_HINH_GIAM_SAT | Máy trạng thái vi phạm, bằng chứng, gỡ/mở lại/cộng phút | 4, 5 |
+| `proctoring` | VI_PHAM | Máy trạng thái vi phạm, bằng chứng, gỡ/mở lại/cộng phút | 4, 5 |
+| `settings` | CAU_HINH_GIAM_SAT (đọc NHAT_KY) | Q3: mặc định giám sát của ca mới, nhà cung cấp AI và hạn mức, xem nhật ký có lọc (ADR 0018) | 7 |
 | `consent` | DONG_Y | Đồng ý giám sát của người học (và của phụ huynh), rút lại | 5 |
 | `imports` | BAN_NHAP | Bộ đọc đề (dán, Word, Excel, CSV), file mẫu Excel, bản nháp, tạo đề từ bản nháp | 6 |
 | `ai` | PHIEN_AI | Adapter nhà cung cấp AI, trò chuyện, sinh bộ đề, hạn mức | 6 |
@@ -787,6 +788,35 @@ classDiagram
   ReportsService --> AcademicService : loại trường, múi giờ
   ReportsService --> SessionReportBuilder
   ReportsService --> ResultsWorkbook
+  class SettingsRepository {
+    <<interface>>
+    +get(key)
+    +set(key, value, db)
+  }
+  class PrismaSettingsRepository
+  SettingsRepository <|.. PrismaSettingsRepository
+  class AuditReader {
+    <<interface>>
+    +page(filter, skip, take)
+  }
+  class PrismaAuditReader
+  AuditReader <|.. PrismaAuditReader
+  class SettingsService {
+    +proctoringDefaults()
+    +sessionDefaults()
+    +updateProctoringDefaults(actor, input)
+    +aiSettings()
+    +updateAiSettings(actor, input)
+    +auditLog(query)
+  }
+  SettingsService --> SettingsRepository
+  SettingsService --> AuditReader
+  SettingsService --> AuditLog
+  class SwitchableAiProvider
+  AiProvider <|.. SwitchableAiProvider
+  SwitchableAiProvider --> FallbackProvider : nhà dự phòng của môi trường
+  SwitchableAiProvider ..> SettingsService : nhà đang chọn
+  AiService ..> SettingsService : hạn mức (AiSettingsSource)
   AttemptsService --> Clock
   ExamsService --> QuestionsService : forAttempt
   NotificationsService --> NotificationsRepository
@@ -1269,7 +1299,7 @@ Tiền tố `/api`. Phản hồi lỗi thống nhất `{ error: { code, message,
 | Nhóm | Endpoint |
 |---|---|
 | Auth | `/api/auth/*` (Better Auth), `GET /api/me`, `PATCH /api/me` (họ tên, ngày sinh, mã số), `GET /api/config` (loại trường, tên hệ thống, các cách đăng nhập đang bật) |
-| Quản trị | `GET/PATCH /api/admin/school`, CRUD `/api/admin/years`, `/api/admin/terms`, `/api/admin/subjects`, `GET /api/admin/users`, `PATCH /api/admin/users/:id/role`, `GET/PATCH /api/admin/proctoring-defaults`, `GET/PATCH /api/admin/ai-settings`, `GET /api/admin/audit-log` |
+| Quản trị | `GET/PATCH /api/admin/school`, CRUD `/api/admin/years`, `/api/admin/terms`, `/api/admin/subjects`, `GET /api/admin/users`, `PATCH /api/admin/users/:id/role`, `GET/PATCH /api/admin/proctoring-defaults`, `GET/PATCH /api/admin/ai-settings` (chỉ chọn nhà đã có khóa), `GET /api/admin/audit-log?actor=&action=&from=&to=&page=`; `GET /api/session-defaults` (người dạy: cấu hình mà ca mới bắt đầu từ đó) |
 | Lớp | `GET/POST /api/classes?termId=`, `GET/PATCH/DELETE /api/classes/:id`, `POST /api/classes/:id/members/import` (Excel), `POST /api/classes/:id/members/home-class`, `DELETE /api/classes/:id/members/:userId`, `POST /api/classes/join` (mã tham gia), `GET /api/me/classes` |
 | Câu hỏi | `GET/POST /api/questions?subjectId=&chapter=&difficulty=&type=&source=`, `GET/PATCH/DELETE /api/questions/:id` |
 | Nhập đề | `POST /api/imports/text`, `POST /api/imports/file?subjectId=&name=` (thân là byte của file .docx/.xlsx/.csv, tối đa 5 MB), `GET /api/imports/template.xlsx`, `GET /api/drafts` (bản nháp chưa tạo đề), `GET/PATCH /api/drafts/:id` (PATCH lưu danh sách câu và kiểm tra lại, thay cho `/validate` riêng), `POST /api/drafts/:id/create-exam` (một giao dịch: `CAU_HOI` + `DE_THI` sẵn sàng, bản nháp `da_tao_de`) |

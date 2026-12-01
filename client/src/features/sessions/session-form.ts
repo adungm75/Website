@@ -40,7 +40,11 @@ export interface SessionFormValues {
   stored?: { assignAt: string | null; openAt: string; closeAt: string };
 }
 
-export function emptyForm(examId = ''): SessionFormValues {
+/** A new session, from the school's defaults (US-51) or those of section 8.4. */
+export function emptyForm(
+  examId = '',
+  config: SessionConfig = DEFAULT_SESSION_CONFIG,
+): SessionFormValues {
   return {
     examId,
     classroomIds: [],
@@ -51,7 +55,7 @@ export function emptyForm(examId = ''): SessionFormValues {
     durationMinutes: '45',
     lateFullTime: true,
     maxAttempts: '1',
-    config: structuredClone(DEFAULT_SESSION_CONFIG),
+    config: structuredClone(config),
   };
 }
 

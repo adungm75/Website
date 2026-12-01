@@ -46,6 +46,18 @@ function build(name: AiEnv['AI_PROVIDER'], env: AiEnv, fetcher?: typeof fetch): 
   }
 }
 
+/** Every provider this server can call: Mock, and each real one whose key it has (US-51). */
+export function availableProviders(
+  env: AiEnv,
+  fetcher?: typeof fetch,
+): Map<AiEnv['AI_PROVIDER'], AiProvider> {
+  const providers = new Map<AiEnv['AI_PROVIDER'], AiProvider>([['mock', build('mock', env)]]);
+  if (env.GROQ_API_KEY) providers.set('groq', build('groq', env, fetcher));
+  if (env.OPENROUTER_API_KEY) providers.set('openrouter', build('openrouter', env, fetcher));
+  if (env.OLLAMA_MODEL) providers.set('ollama', build('ollama', env, fetcher));
+  return providers;
+}
+
 /** The provider chosen by `AI_PROVIDER`, behind `AI_FALLBACK_PROVIDER` when one is set. */
 export function createAiProvider(
   env: AiEnv,

@@ -27,6 +27,7 @@ import { SchedulePage } from '@/features/schedule/SchedulePage';
 import { EditSessionPage, NewSessionPage } from '@/features/sessions/SessionFormPage';
 import { MonitorPage } from '@/features/monitor/MonitorPage';
 import { SessionsPage } from '@/features/sessions/SessionsPage';
+import { SystemPage } from '@/features/system/SystemPage';
 import { GuestOnly, RequireAuth, RoleShell } from './guards';
 import { ExamLayout } from './layouts/ExamLayout';
 import { LearnerLayout } from './layouts/LearnerLayout';
@@ -52,6 +53,7 @@ const PAGES: Record<string, ReactElement> = {
   '/tai-khoan': <AccountPage />,
   '/qt/nguoi-dung': <UsersPage />,
   '/qt/hoc-vu': <AcademicPage />,
+  '/qt/he-thong': <SystemPage />,
   '/gv': <OverviewPage />,
   '/gv/lop': <ClassesPage />,
   '/gv/lop/:id': <ClassDetailPage />,

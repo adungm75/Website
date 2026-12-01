@@ -260,8 +260,12 @@ function ExamScreen({ attempt }: { attempt: AttemptView & ServerAnchor }) {
   // Each reported event sends the answers at once: if it is the 4th violation, they are in.
   // The camera's own events (01 to 03) go the way of the browser's, with their photo.
   const reportRef = useRef<((type: CameraType) => void) | null>(null);
-  const camera = useCamera(attempt.device, working && cameraWanted, (type) =>
-    reportRef.current?.(type),
+  const camera = useCamera(
+    attempt.device,
+    working && cameraWanted,
+    (type) => reportRef.current?.(type),
+    undefined,
+    attempt.proctoring.thresholds,
   );
   const report = useProctoring(
     attempt,

@@ -1,4 +1,4 @@
-import type { CameraType, Device } from '@app/shared';
+import type { CameraThresholds, CameraType, Device } from '@app/shared';
 import { useEffect, useRef, useState } from 'react';
 import { BrowserCameraPorts } from './browser-camera';
 import { CameraMonitor, type CameraPorts, type CameraStatus } from './camera-monitor';
@@ -25,6 +25,8 @@ export function useCamera(
   enabled: boolean,
   onViolation?: (type: CameraType) => void,
   ports: () => CameraPorts = () => new BrowserCameraPorts(),
+  /** The session's (US-51); read when the camera starts. */
+  thresholds?: CameraThresholds,
 ): CameraHandle {
   const [status, setStatus] = useState<CameraStatus | null>(null);
   const [stream, setStream] = useState<MediaStream | null>(null);
@@ -32,19 +34,26 @@ export function useCamera(
   const monitor = useRef<CameraMonitor | null>(null);
   const report = useRef(onViolation);
   const makePorts = useRef(ports);
+  const limits = useRef(thresholds);
   useEffect(() => {
     report.current = onViolation;
+    limits.current = thresholds;
   });
 
   useEffect(() => {
     if (!enabled) return;
-    const camera = new CameraMonitor(device, makePorts.current(), {
-      status: (next) => {
-        setStatus(next);
-        setStream(camera.stream);
+    const camera = new CameraMonitor(
+      device,
+      makePorts.current(),
+      {
+        status: (next) => {
+          setStatus(next);
+          setStream(camera.stream);
+        },
+        violation: (type) => report.current?.(type),
       },
-      violation: (type) => report.current?.(type),
-    });
+      limits.current,
+    );
     monitor.current = camera;
     void camera.start();
     return () => {

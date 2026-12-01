@@ -127,7 +127,7 @@ Demo: dán một đề có đáp án thành ca thi đã lên lịch; từ một 
 |---|---|---:|:---:|
 | US-49 | Tổng quan của người dạy (G1) | 2 | ☑ |
 | US-50 | Kết quả, thống kê, xuất Excel (G9) | 5 | ☑ |
-| US-51 | Trang hệ thống: mặc định giám sát, AI, nhật ký (Q3) | 3 | ☐ |
+| US-51 | Trang hệ thống: mặc định giám sát, AI, nhật ký (Q3) | 3 | ☑ |
 | US-52 | Rà soát giao diện và truy cập; k6; bảo mật; triển khai production; README | 3 | ☐ |
 
 Demo: toàn bộ hệ thống chạy bằng `docker compose up`; sẵn sàng đưa lên VPS.

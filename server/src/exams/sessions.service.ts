@@ -28,6 +28,15 @@ import type {
 
 type Actor = Pick<SessionUser, 'id' | 'role'>;
 type CreateSessions = z.output<typeof createSessionsSchema>;
+
+/** The administrator's proctoring defaults (Q3, US-51); `SettingsService` provides them. */
+export interface ProctoringDefaultsSource {
+  proctoringDefaults(): Promise<SessionConfig['proctoring']>;
+}
+
+/** `{ a: 1, b: undefined }` → `{ a: 1 }`, so a spread keeps what it would overwrite. */
+const stripUndefined = <T extends object>(value: T): Partial<T> =>
+  Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as Partial<T>;
 type UpdateSession = z.output<typeof updateSessionSchema>;
 
 /** What attempts need to know about a session of the learner's class. */
@@ -98,6 +107,7 @@ export class SessionsService {
     private readonly audit: AuditLog,
     private readonly clock: Clock,
     private readonly notifications: NotificationsService,
+    private readonly defaults: ProctoringDefaultsSource,
   ) {}
 
   async list(actor: Actor, termId: string): Promise<SessionView[]> {
@@ -294,6 +304,26 @@ export class SessionsService {
     return this.view(row, (await this.repository.attemptStats([id])).get(id));
   }
 
+  /**
+   * The proctoring a new session gets: what the request says, over the administrator's
+   * defaults (US-51). A session keeps its own copy, so later changes of the defaults never
+   * reach it.
+   */
+  private async withDefaults(config: CreateSessions['config']): Promise<SessionConfig> {
+    const defaults = await this.defaults.proctoringDefaults();
+    const own = config.proctoring ?? {};
+    return {
+      ...config,
+      proctoring: {
+        enabled: own.enabled ?? defaults.enabled,
+        camera: own.camera ?? defaults.camera,
+        countedTypes: own.countedTypes ?? defaults.countedTypes,
+        fullscreen: own.fullscreen ?? defaults.fullscreen,
+        thresholds: { ...defaults.thresholds, ...stripUndefined(own.thresholds ?? {}) },
+      },
+    };
+  }
+
   /** One session per class, all or none (section 8.4). */
   async create(actor: Actor, input: CreateSessions): Promise<SessionView[]> {
     const now = this.clock.now();
@@ -316,7 +346,7 @@ export class SessionsService {
         durationMinutes: input.durationMinutes,
         lateFullTime: input.lateFullTime,
         maxAttempts: input.maxAttempts,
-        config: canonicalConfig(input.config),
+        config: canonicalConfig(await this.withDefaults(input.config)),
       };
       const created: SessionRow[] = [];
       for (const item of classes) {

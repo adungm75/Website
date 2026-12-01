@@ -1,4 +1,10 @@
-import { CAMERA_LIMITS, cameraTypesOf, type CameraType, type Device } from '@app/shared';
+import {
+  CAMERA_LIMITS,
+  cameraTypesOf,
+  type CameraThresholds,
+  type CameraType,
+  type Device,
+} from '@app/shared';
 
 /** What the worker saw in one frame: how many faces, and the main face's turn in degrees. */
 export interface FaceReading {
@@ -48,14 +54,22 @@ class Stretch {
  * ended. Pure: the time comes with each reading, so tests run without a clock.
  */
 export class CameraRules {
-  private readonly noFace = new Stretch('01', CAMERA_LIMITS.noFaceMs, true);
+  private readonly noFace: Stretch;
   private readonly manyFaces = new Stretch('02', CAMERA_LIMITS.manyFacesMs, false);
   private readonly turned = new Stretch('03', CAMERA_LIMITS.turnedMs, true);
   private readonly types: ReadonlySet<CameraType>;
+  private readonly turnDegrees: number;
   private lastAt: number | null = null;
 
-  constructor(device: Device) {
+  /** @param thresholds the session's (Q3, US-51); section 8.9 without them. */
+  constructor(device: Device, thresholds?: CameraThresholds) {
     this.types = new Set(cameraTypesOf(device));
+    this.noFace = new Stretch(
+      '01',
+      thresholds ? thresholds.noFaceSeconds * 1000 : CAMERA_LIMITS.noFaceMs,
+      true,
+    );
+    this.turnDegrees = thresholds?.turnDegrees ?? CAMERA_LIMITS.turnDegrees;
   }
 
   /** @param at milliseconds on a steady clock (`performance.now()`). */
@@ -66,7 +80,7 @@ export class CameraRules {
     const fired = [
       this.noFace.step(reading.faces === 0, at),
       this.manyFaces.step(reading.faces >= 2, at),
-      this.turned.step(yaw !== null && Math.abs(yaw) > CAMERA_LIMITS.turnDegrees, at),
+      this.turned.step(yaw !== null && Math.abs(yaw) > this.turnDegrees, at),
     ];
     return fired.filter((type): type is CameraType => type !== null && this.types.has(type));
   }

@@ -1,4 +1,4 @@
-import { CAMERA_FPS, type CameraType, type Device } from '@app/shared';
+import { CAMERA_FPS, type CameraThresholds, type CameraType, type Device } from '@app/shared';
 import type { FromCameraWorker, ToCameraWorker } from '@/workers/camera-protocol';
 import { CameraRules } from './camera-rules';
 
@@ -68,8 +68,9 @@ export class CameraMonitor {
     private readonly device: Device,
     private readonly ports: CameraPorts,
     private readonly listener: CameraListener,
+    thresholds?: CameraThresholds,
   ) {
-    this.rules = new CameraRules(device);
+    this.rules = new CameraRules(device, thresholds);
   }
 
   /** The camera's stream for a preview, while it is on. */

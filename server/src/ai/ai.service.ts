@@ -79,6 +79,11 @@ export interface AiSettings {
   provider: AiUsage['provider'];
 }
 
+/** Where the quota and the provider's name come from: Q3 can change them at any time (US-51). */
+export interface AiSettingsSource {
+  current(): Promise<AiSettings>;
+}
+
 /**
  * The teacher's AI assistant (section 8.12): the daily quota, the requests to the provider and
  * the check of what comes back. The AI never writes to the bank: a valid answer becomes a draft
@@ -94,14 +99,15 @@ export class AiService {
     private readonly mapper: AiQuestionMapper,
     private readonly clock: Clock,
     private readonly logger: Pick<Logger, 'warn'>,
-    private readonly settings: AiSettings,
+    private readonly settings: AiSettingsSource,
   ) {}
 
   async usage(actor: Actor): Promise<AiUsage> {
+    const settings = await this.settings.current();
     return {
       used: await this.usedToday(actor.id),
-      limit: this.settings.dailyLimit,
-      provider: this.settings.provider,
+      limit: settings.dailyLimit,
+      provider: settings.provider,
     };
   }
 
@@ -433,13 +439,14 @@ export class AiService {
     turn: Pick<StoredMessage, 'kind' | 'content'>,
   ): Promise<string> {
     const message: StoredMessage = { role: 'user', at: this.clock.now().toISOString(), ...turn };
+    const { dailyLimit } = await this.settings.current();
     return this.sessions.transaction(async (db) => {
       await this.sessions.lockTeacher(actor.id, db);
-      if ((await this.usedToday(actor.id, db)) >= this.settings.dailyLimit) {
+      if ((await this.usedToday(actor.id, db)) >= dailyLimit) {
         throw new AppError(
           429,
           'AI_QUOTA',
-          `Bạn đã dùng hết ${this.settings.dailyLimit} lượt trợ lý AI hôm nay. Hạn mức được tính lại từ 0 giờ.`,
+          `Bạn đã dùng hết ${dailyLimit} lượt trợ lý AI hôm nay. Hạn mức được tính lại từ 0 giờ.`,
         );
       }
       if (sessionId === undefined) {

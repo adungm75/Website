@@ -13,7 +13,8 @@ import type { AiProvider } from './ai/ai-provider';
 import { AiQuestionMapper } from './ai/ai-question-mapper';
 import { PrismaAiSessionsRepository } from './ai/ai-sessions.repository';
 import { AiService } from './ai/ai.service';
-import { createAiProvider } from './ai/create-provider';
+import { availableProviders } from './ai/create-provider';
+import { SwitchableAiProvider } from './ai/switchable-provider';
 import { AcademicService } from './academic/academic.service';
 import { InMemoryAttemptLimiter } from './auth/attempt-limiter';
 import { AuthGateway, CLAIM_TTL_SECONDS } from './auth/auth.gateway';
@@ -77,6 +78,8 @@ import { Scheduler } from './scheduler/scheduler';
 import { ReportsService } from './reports/reports.service';
 import { ResultsWorkbook } from './reports/results-workbook';
 import { SessionReportBuilder } from './reports/session-report';
+import { PrismaAuditReader, PrismaSettingsRepository } from './settings/settings.repository';
+import { SettingsService } from './settings/settings.service';
 import { PrismaSystemRepository } from './system/system.repository';
 import { SystemService } from './system/system.service';
 
@@ -117,6 +120,7 @@ export interface Container extends BaseDeps {
   push: PushService;
   results: ResultsService;
   reports: ReportsService;
+  settings: SettingsService;
   notifications: NotificationsService;
   /** Attached to the Socket.IO server once it exists (server.ts). */
   realtime: SocketRelay;
@@ -218,8 +222,25 @@ export function buildContainer(base: BaseDeps): Container {
     new QuestionValidator(),
     clock,
   );
+  // Q3 (US-51): an administrator picks among the providers this server has keys for.
+  const aiProviders = availableProviders(env);
+  const settings = new SettingsService(
+    new PrismaSettingsRepository(prisma),
+    new PrismaAuditReader(prisma),
+    audit,
+    {
+      available: [...aiProviders.keys()],
+      initial: { provider: env.AI_PROVIDER, dailyLimit: env.AI_DAILY_LIMIT_PER_TEACHER },
+    },
+  );
   const ai = new AiService(
-    base.aiProvider ?? createAiProvider(env, logger),
+    base.aiProvider ??
+      new SwitchableAiProvider(
+        aiProviders,
+        async () => (await settings.aiSettings()).provider,
+        env.AI_FALLBACK_PROVIDER,
+        logger,
+      ),
     new PrismaAiSessionsRepository(prisma),
     drafts,
     academic,
@@ -227,7 +248,7 @@ export function buildContainer(base: BaseDeps): Container {
     new AiQuestionMapper(),
     clock,
     logger,
-    { dailyLimit: env.AI_DAILY_LIMIT_PER_TEACHER, provider: env.AI_PROVIDER },
+    { current: () => settings.aiSettings() },
   );
 
   const sessions = new SessionsService(
@@ -238,6 +259,7 @@ export function buildContainer(base: BaseDeps): Container {
     audit,
     clock,
     notifications,
+    settings,
   );
 
   const push = new PushService(
@@ -349,6 +371,7 @@ export function buildContainer(base: BaseDeps): Container {
     scheduler,
     results,
     reports,
+    settings,
     exams,
     attempts,
     proctoring,

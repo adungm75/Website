@@ -251,6 +251,7 @@ export class AttemptsService {
         fullscreen: session.config.proctoring.fullscreen,
         // Without a consent that lets the camera run when it started, the attempt has none.
         camera: attempt.consentAt ? session.config.proctoring.camera : 'tat',
+        thresholds: session.config.proctoring.thresholds,
       },
       questions: shown.map((question) => ({
         id: question.id,

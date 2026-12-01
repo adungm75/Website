@@ -100,6 +100,26 @@ describe('session list (US-22)', () => {
   });
 });
 
+describe('scheduling form starts from the school defaults (US-51)', () => {
+  it("takes the administrator's proctoring defaults", async () => {
+    mockApi({
+      'GET /api/me': TEACHER,
+      'GET /api/terms': [TERM],
+      'GET /api/exams': [EXAM],
+      'GET /api/classes': [classOf('c1', 'Nhóm 01')],
+      'GET /api/session-defaults': {
+        ...DEFAULT_SESSION_CONFIG,
+        proctoring: { enabled: true, camera: 'tat', countedTypes: ['05'], fullscreen: false },
+      },
+    });
+    renderApp('/gv/ca-thi/moi');
+    const form = await screen.findByRole('form', { name: 'Lên lịch ca thi' });
+    expect(within(form).getByLabelText('Camera')).toHaveValue('tat');
+    expect(within(form).getByLabelText('04 · Chuyển sang tab khác')).not.toBeChecked();
+    expect(within(form).getByLabelText('Yêu cầu toàn màn hình trên máy tính')).not.toBeChecked();
+  });
+});
+
 describe('scheduling form (G7, US-22)', () => {
   it('starts from the defaults, previews the times and makes one session per class', async () => {
     const api = mockApi({

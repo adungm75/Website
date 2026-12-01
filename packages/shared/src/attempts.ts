@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { questionTypeSchema } from './question.schema';
 import { SESSION_STATES } from './session-schedule';
-import { CAMERA_MODES, DEVICE_RULES } from './sessions';
+import { CAMERA_MODES, DEVICE_RULES, cameraThresholdsSchema } from './sessions';
 
 /** `BAI_THI.thiet_bi`: decided by the server from the browser, not chosen by the learner. */
 export const DEVICES = ['may_tinh', 'dien_thoai'] as const;
@@ -94,6 +94,8 @@ export const attemptViewSchema = z.object({
     fullscreen: z.boolean(),
     /** Whether the camera runs is `cameraUseOf(proctoring, device)` (US-38). */
     camera: z.enum(CAMERA_MODES),
+    /** The session's camera thresholds (US-51); without them, those of section 8.9. */
+    thresholds: cameraThresholdsSchema.optional(),
   }),
   questions: z.array(
     z.object({

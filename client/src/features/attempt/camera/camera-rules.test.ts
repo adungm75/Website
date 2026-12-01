@@ -21,6 +21,19 @@ const one: FaceReading = { faces: 1, yaw: 0 };
 const two: FaceReading = { faces: 2, yaw: 0 };
 const turned = (yaw: number): FaceReading => ({ faces: 1, yaw });
 
+describe("the session's thresholds (Q3, US-51)", () => {
+  it('uses the absence time and the head angle the administrator set', () => {
+    const rules = new CameraRules('may_tinh', { noFaceSeconds: 5, turnDegrees: 45 });
+    expect(feed(rules, none, 0, 5000)).toEqual([]);
+    expect(feed(rules, none, 5200, 5400)).toEqual([{ at: 5200, type: '01' }]);
+
+    const turning = new CameraRules('may_tinh', { noFaceSeconds: 5, turnDegrees: 45 });
+    // 40° is past the 35° of section 8.9 but not past 45°.
+    expect(feed(turning, turned(40), 0, 6000)).toEqual([]);
+    expect(feed(turning, turned(50), 6200, 9600)).toEqual([{ at: 9400, type: '03' }]);
+  });
+});
+
 describe('01 · no face for more than 3 seconds (US-38 criterion 1)', () => {
   it('fires once, just after 3 seconds without a face', () => {
     const rules = new CameraRules('may_tinh');

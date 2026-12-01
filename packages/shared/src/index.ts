@@ -27,4 +27,5 @@ export * from './results';
 export * from './schedule';
 export * from './session-schedule';
 export * from './sessions';
+export * from './system-settings';
 export * from './text-question-reader';

@@ -485,6 +485,12 @@ export function NewSessionPage() {
       apiFetch<ClassSummary[]>(`/classes?termId=${encodeURIComponent(term!.id)}`, { signal }),
     enabled: term !== undefined,
   });
+  // The administrator's proctoring defaults (US-51); without them the form still opens.
+  const defaults = useQuery<SessionConfig, ApiError>({
+    queryKey: ['session-defaults'],
+    queryFn: ({ signal }) => apiFetch<SessionConfig>('/session-defaults', { signal }),
+    staleTime: 0,
+  });
 
   let body: ReactNode;
   if (terms.isError) body = <LoadError what="danh sách kì học" query={terms} />;
@@ -493,14 +499,21 @@ export function NewSessionPage() {
     body = <Alert tone="info">Kì này đã kết thúc nên không giao bài mới được.</Alert>;
   else if (exams.isError) body = <LoadError what="danh sách đề thi" query={exams} />;
   else if (classes.isError) body = <LoadError what="danh sách lớp" query={classes} />;
-  else if (!exams.isSuccess || !classes.isSuccess) body = <ListSkeleton />;
+  else if (!exams.isSuccess || !classes.isSuccess || defaults.isPending) body = <ListSkeleton />;
   else {
     body = (
-      <SessionForm
-        initial={emptyForm(params.get('examId') ?? '')}
-        exams={exams.data.filter((exam) => exam.status === 'san_sang')}
-        classes={classes.data}
-      />
+      <>
+        {defaults.isError && (
+          <Alert tone="info">
+            Không tải được cấu hình giám sát mặc định của trường; biểu mẫu đang dùng mặc định chung.
+          </Alert>
+        )}
+        <SessionForm
+          initial={emptyForm(params.get('examId') ?? '', defaults.data)}
+          exams={exams.data.filter((exam) => exam.status === 'san_sang')}
+          classes={classes.data}
+        />
+      </>
     );
   }
 

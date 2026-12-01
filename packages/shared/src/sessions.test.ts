@@ -21,14 +21,24 @@ describe('session configuration (US-22 criterion 2)', () => {
         camera: 'bat_buoc_may_tinh',
         countedTypes: ['01', '02', '03', '04', '05', '07', '08', '09', '10'],
         fullscreen: true,
+        // Section 8.9: absent for more than 3 s, head turned past 35° (Q3 may change them).
+        thresholds: { noFaceSeconds: 3, turnDegrees: 35 },
       },
     });
     const parsed = createSessionsSchema.parse({ examId: 'e1', classroomIds: ['c1'], ...times });
     expect(parsed).toMatchObject({
       lateFullTime: true,
       maxAttempts: 1,
-      config: DEFAULT_SESSION_CONFIG,
+      config: {
+        shuffleQuestions: true,
+        shuffleOptions: true,
+        review: 'chi_diem',
+        reviewAfter: { amount: 1, unit: 'ngay' },
+        devices: 'ca_hai',
+      },
     });
+    // Proctoring left out is filled on the server from the administrator's defaults (US-51).
+    expect(parsed.config.proctoring).toBeUndefined();
   });
 
   it('has no violation type 06: the loss of network is never a violation', () => {
