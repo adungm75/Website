@@ -6,8 +6,9 @@ import {
   type Device,
 } from '@app/shared';
 
-/** What the worker saw in one frame: how many faces, and the main face's turn in degrees. */
+/** What the worker saw in one frame: faces, head turn and an optional phone detection. */
 export interface FaceReading {
+  phone?: boolean;
   faces: number;
   /** Left or right turn of the main face; null when no face or the pose could not be read. */
   yaw: number | null;
@@ -54,6 +55,7 @@ class Stretch {
  * ended. Pure: the time comes with each reading, so tests run without a clock.
  */
 export class CameraRules {
+  private readonly phone = new Stretch('11', 2500, false);
   private readonly noFace: Stretch;
   private readonly manyFaces = new Stretch('02', CAMERA_LIMITS.manyFacesMs, false);
   private readonly turned = new Stretch('03', CAMERA_LIMITS.turnedMs, true);
@@ -78,6 +80,7 @@ export class CameraRules {
     this.lastAt = at;
     const yaw = reading.faces >= 1 ? reading.yaw : null;
     const fired = [
+      this.phone.step(reading.phone === true, at),
       this.noFace.step(reading.faces === 0, at),
       this.manyFaces.step(reading.faces >= 2, at),
       this.turned.step(yaw !== null && Math.abs(yaw) > this.turnDegrees, at),
@@ -86,6 +89,7 @@ export class CameraRules {
   }
 
   reset(): void {
+    this.phone.reset();
     this.noFace.reset();
     this.manyFaces.reset();
     this.turned.reset();

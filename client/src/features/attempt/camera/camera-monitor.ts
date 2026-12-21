@@ -69,6 +69,7 @@ export class CameraMonitor {
     private readonly ports: CameraPorts,
     private readonly listener: CameraListener,
     thresholds?: CameraThresholds,
+    private readonly phoneDetection = false,
   ) {
     this.rules = new CameraRules(device, thresholds);
   }
@@ -133,7 +134,12 @@ export class CameraMonitor {
       this.halt();
       this.setStatus({ kind: 'model_failed' });
     };
-    this.post({ kind: 'init', device: this.device, base: MODELS_BASE });
+    this.post({
+      kind: 'init',
+      device: this.device,
+      base: MODELS_BASE,
+      ...(this.phoneDetection && { phoneDetection: true }),
+    });
     this.setStatus({ kind: 'running', faces: null });
   }
 

@@ -40,6 +40,7 @@ export const prepareSchema = z.object({
       enabled: z.boolean(),
       camera: z.enum(CAMERA_MODES),
       fullscreen: z.boolean(),
+      phoneDetection: z.boolean().optional(),
     }),
   }),
   state: z.enum(SESSION_STATES),
@@ -93,6 +94,7 @@ export const attemptViewSchema = z.object({
   proctoring: z.object({
     enabled: z.boolean(),
     fullscreen: z.boolean(),
+    phoneDetection: z.boolean().optional(),
     /** Whether the camera runs is `cameraUseOf(proctoring, device)` (US-38). */
     camera: z.enum(CAMERA_MODES),
     /** The session's camera thresholds (US-51); without them, those of section 8.9. */

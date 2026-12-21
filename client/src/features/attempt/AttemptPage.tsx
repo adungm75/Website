@@ -258,14 +258,19 @@ function ExamScreen({ attempt }: { attempt: AttemptView & ServerAnchor }) {
     () => cameraUse === 'required' || (cameraUse === 'optional' && cameraChosen(attempt.sessionId)),
   );
   // Each reported event sends the answers at once: if it is the 4th violation, they are in.
-  // The camera's own events (01 to 03) go the way of the browser's, with their photo.
+  // Camera and browser events share the same evidence flow.
   const reportRef = useRef<((type: CameraType) => void) | null>(null);
   const camera = useCamera(
     attempt.device,
     working && cameraWanted,
-    (type) => reportRef.current?.(type),
+    (type) => {
+      if (type === '11')
+        setNotice('Camera có thể đã thấy điện thoại. Hãy đưa điện thoại ra khỏi khung hình.');
+      reportRef.current?.(type);
+    },
     undefined,
     attempt.proctoring.thresholds,
+    attempt.proctoring.phoneDetection,
   );
   const report = useProctoring(
     attempt,
@@ -671,7 +676,7 @@ function ExamScreen({ attempt }: { attempt: AttemptView & ServerAnchor }) {
             </p>
           </SheetContent>
         </Sheet>
-        <Notice text={notice} onDone={() => setNotice(null)} />
+        <Notice text={toast || alertNotice ? null : notice} onDone={() => setNotice(null)} />
         <ViolationToast notice={toast} onDone={() => setToast(null)} />
         <ViolationDialog
           notice={alertNotice}
@@ -755,7 +760,7 @@ function ExamScreen({ attempt }: { attempt: AttemptView & ServerAnchor }) {
           )}
         </aside>
       </div>
-      <Notice text={notice} onDone={() => setNotice(null)} />
+      <Notice text={toast || alertNotice ? null : notice} onDone={() => setNotice(null)} />
       <ViolationToast notice={toast} onDone={() => setToast(null)} />
       <ViolationDialog
         notice={alertNotice}

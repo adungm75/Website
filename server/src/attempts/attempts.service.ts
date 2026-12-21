@@ -139,6 +139,7 @@ export class AttemptsService {
           enabled: session.config.proctoring.enabled,
           camera: session.config.proctoring.camera,
           fullscreen: session.config.proctoring.fullscreen,
+          ...(session.config.proctoring.phoneDetection && { phoneDetection: true }),
         },
       },
       state: session.state,
@@ -322,6 +323,7 @@ export class AttemptsService {
       proctoring: {
         enabled: session.config.proctoring.enabled,
         fullscreen: session.config.proctoring.fullscreen,
+        ...(session.config.proctoring.phoneDetection && { phoneDetection: true }),
         // Without a consent that lets the camera run when it started, the attempt has none.
         camera: attempt.consentAt ? session.config.proctoring.camera : 'tat',
         thresholds: session.config.proctoring.thresholds,

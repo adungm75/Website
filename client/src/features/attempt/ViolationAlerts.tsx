@@ -23,6 +23,7 @@ const WHAT_HAPPENED: Record<ViolationType, string> = {
   '07': 'Bạn vừa chuyển sang cửa sổ khác',
   '08': 'Chuột vừa rời vùng thi',
   '09': 'Bạn vừa bấm phím chụp màn hình',
+  '11': 'Camera phát hiện điện thoại. Vui lòng đưa điện thoại ra khỏi khu vực thi',
   '10': 'Bạn vừa thoát chế độ toàn màn hình',
 };
 

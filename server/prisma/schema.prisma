@@ -462,7 +462,7 @@ model Answer {
 model Violation {
   id            String            @id @default(cuid())
   attemptId     String            @map("bai_thi_id")
-  /// Behaviour code '01'..'10' (section 8.7).
+  /// Behaviour code '01'..'11' (section 8.7).
   type          String            @map("loai") @db.Char(2)
   counted       Boolean           @map("duoc_tinh")
   /// 1..4, null when the event is recorded but not counted.

@@ -6,7 +6,18 @@ import { refineSchedule, scheduleFields, SESSION_STATES } from './session-schedu
  * recorded as a violation (US-28, decisions of 27/11 and 29/11/2026); the codes of the others
  * keep their numbers.
  */
-export const VIOLATION_TYPES = ['01', '02', '03', '04', '05', '07', '08', '09', '10'] as const;
+export const VIOLATION_TYPES = [
+  '01',
+  '02',
+  '03',
+  '04',
+  '05',
+  '07',
+  '08',
+  '09',
+  '10',
+  '11',
+] as const;
 export const violationTypeSchema = z.enum(VIOLATION_TYPES);
 export type ViolationType = z.infer<typeof violationTypeSchema>;
 
@@ -19,6 +30,7 @@ export const VIOLATION_LABELS: Record<ViolationType, string> = {
   '07': 'Cửa sổ mất tiêu điểm',
   '08': 'Chuột rời vùng thi',
   '09': 'Bấm phím chụp màn hình',
+  '11': 'Phát hiện điện thoại trong khung hình',
   '10': 'Thoát chế độ toàn màn hình',
 };
 
@@ -68,6 +80,7 @@ export const proctoringOverrideSchema = z.object({
   enabled: z.boolean().optional(),
   camera: z.enum(CAMERA_MODES).optional(),
   countedTypes: countedTypes.optional(),
+  phoneDetection: z.boolean().optional(),
   fullscreen: z.boolean().optional(),
   thresholds: z
     .object({ noFaceSeconds: noFaceSeconds.optional(), turnDegrees: turnDegrees.optional() })
@@ -100,7 +113,8 @@ export const sessionConfigSchema = z.object({
     .object({
       enabled: z.boolean().default(true),
       camera: z.enum(CAMERA_MODES).default('bat_buoc_may_tinh'),
-      countedTypes: countedTypes.default([...VIOLATION_TYPES]),
+      countedTypes: countedTypes.default(VIOLATION_TYPES.filter((t) => t !== '11')),
+      phoneDetection: z.boolean().optional(),
       fullscreen: z.boolean().default(true),
       /** The camera's thresholds (section 8.9; Q3, US-51); 02 stays at one second. */
       thresholds: cameraThresholdsSchema.prefault({}),

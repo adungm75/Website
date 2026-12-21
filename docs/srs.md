@@ -282,6 +282,7 @@ Là người dạy, tôi muốn thấy ngay ai đang vi phạm để xử lý k�
 2. *Cho* AI đang chạy, *khi* xử lý khung hình, *thì* chạy trong Web Worker, không làm đứng giao diện; máy tính 5 khung hình/giây, điện thoại 1–2.
 3. *Cho* H3, *khi* kiểm tra camera, *thì* có xem trước và dòng "Thấy 1 khuôn mặt".
 4. *Cho* file mô hình, *khi* trang chạy, *thì* tải từ `client/public/models/`, không phụ thuộc CDN.
+5. Người dạy có thể bật phát hiện điện thoại khi camera hoạt động. Sự kiện 11 mặc định chỉ ghi nhận để xem xét. Muốn tính vi phạm phải chọn riêng loại 11.
 
 #### US-39 · Ảnh bằng chứng (5)
 1. *Cho* camera bật và có vi phạm, *khi* ghi nhận, *thì* một khung hình JPEG (≤ 640 px, ≤ 100 KB) được tải lên và gắn vào vi phạm đó.

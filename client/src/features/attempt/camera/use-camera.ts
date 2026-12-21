@@ -18,7 +18,7 @@ export interface CameraHandle {
 
 /**
  * Runs the camera while `enabled` (US-38): started when it turns true, released when it turns
- * false or the page goes. `onViolation` gets 01 to 03 as `CameraRules` reports them.
+ * false or the page goes. `onViolation` gets camera events as `CameraRules` reports them.
  */
 export function useCamera(
   device: Device,
@@ -27,6 +27,7 @@ export function useCamera(
   ports: () => CameraPorts = () => new BrowserCameraPorts(),
   /** The session's (US-51); read when the camera starts. */
   thresholds?: CameraThresholds,
+  phoneDetection = false,
 ): CameraHandle {
   const [status, setStatus] = useState<CameraStatus | null>(null);
   const [stream, setStream] = useState<MediaStream | null>(null);
@@ -53,6 +54,7 @@ export function useCamera(
         violation: (type) => report.current?.(type),
       },
       limits.current,
+      phoneDetection,
     );
     monitor.current = camera;
     void camera.start();
@@ -62,7 +64,7 @@ export function useCamera(
       setStatus(null);
       setStream(null);
     };
-  }, [device, enabled, round]);
+  }, [device, enabled, round, phoneDetection]);
 
   return {
     status,

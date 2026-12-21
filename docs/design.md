@@ -907,7 +907,7 @@ Mẫu thiết kế trong sơ đồ:
 
 ### 3.2 AI camera phía giao diện (Bản 5, US-38)
 
-Chạy trên máy người học; máy chủ chỉ nhận loại vi phạm 01 đến 03 qua `proctor:event` (ADR 0013).
+Mô hình chạy trên thiết bị người học. Trình duyệt báo sự kiện 01–03 và 11 qua `proctor:event`. Máy chủ kiểm tra cấu hình, sự đồng ý và phiên làm bài trước khi xử lý.
 
 ```mermaid
 classDiagram
@@ -933,13 +933,13 @@ classDiagram
     +reset()
   }
   class FaceAnalyzer {
-    +create(device, base)$ FaceAnalyzer
+    +create(device, base, phoneDetection)$ FaceAnalyzer
     +analyze(frame, at) FaceReading
     +close()
   }
   CameraMonitor --> CameraPorts : trình duyệt thật hoặc bản giả khi test
   CameraMonitor --> CameraRules : số mặt, góc quay
-  CameraRules *-- Stretch : 01, 02, 03
+  CameraRules *-- Stretch : 01, 02, 03, 11
   CameraMonitor ..> FaceAnalyzer : ImageBitmap qua Web Worker
 ```
 
@@ -947,6 +947,8 @@ classDiagram
 - `FaceAnalyzer` (trong `proctoring.worker.ts`) bọc MediaPipe: Face Detector đếm mặt, Face Landmarker (chỉ máy tính) cho góc quay đầu (`yawDegrees`).
 - `CameraRules` là lớp thuần, nhận giờ theo từng khung hình nên test không cần đồng hồ.
 - `useCamera` (hook React) tạo và dừng `CameraMonitor` theo vòng đời trang H3, H4.
+
+- Khi bật phát hiện điện thoại, worker tải thêm [EfficientDet Lite0 int8 phiên bản 1](https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/int8/1/efficientdet_lite0.tflite) từ bản sao trong `client/public/models/`. Chỉ xét nhãn `cell phone` với điểm từ 0,55 trong ít nhất 2,5 giây. Các lần thấy liên tiếp tạo một sự kiện cho đến khi vật biến mất. Đây là ngưỡng thử nghiệm, cần đánh giá với thiết bị thật.
 
 ## 4. Cơ sở dữ liệu
 

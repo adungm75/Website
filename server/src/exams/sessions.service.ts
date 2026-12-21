@@ -317,6 +317,7 @@ export class SessionsService {
       proctoring: {
         enabled: own.enabled ?? defaults.enabled,
         camera: own.camera ?? defaults.camera,
+        ...(own.phoneDetection && { phoneDetection: true }),
         countedTypes: own.countedTypes ?? defaults.countedTypes,
         fullscreen: own.fullscreen ?? defaults.fullscreen,
         thresholds: { ...defaults.thresholds, ...stripUndefined(own.thresholds ?? {}) },

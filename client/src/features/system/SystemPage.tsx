@@ -185,7 +185,7 @@ function ProctoringForm({ initial }: { initial: ProctoringDefaults }) {
       </fieldset>
       <fieldset className="flex flex-col">
         <legend className="font-medium">Loại vi phạm được tính</legend>
-        {VIOLATION_TYPES.map((type) => (
+        {VIOLATION_TYPES.filter((t) => t !== '11').map((type) => (
           <Check
             key={type}
             label={`${type} · ${VIOLATION_LABELS[type]}`}

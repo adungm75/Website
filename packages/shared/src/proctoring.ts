@@ -6,7 +6,7 @@ import { VIOLATION_TYPES, type SessionConfig } from './sessions';
 export const HEARTBEAT_SECONDS = 10;
 export const SIGNAL_LOST_SECONDS = 30;
 
-/** The violation types a browser detects by itself; 01 to 03 come from the camera (Bản 5). */
+/** The violation types a browser detects by itself; 01 to 03 and 11 come from the camera. */
 export const BROWSER_TYPES = ['04', '05', '07', '08', '09', '10'] as const;
 export type BrowserType = (typeof BROWSER_TYPES)[number];
 
@@ -20,7 +20,7 @@ export function browserTypesOf(device: Device): readonly BrowserType[] {
 }
 
 /** The violation types the camera detects (section 8.9, US-38). */
-export const CAMERA_TYPES = ['01', '02', '03'] as const;
+export const CAMERA_TYPES = ['01', '02', '03', '11'] as const;
 export type CameraType = (typeof CAMERA_TYPES)[number];
 
 /** Every type a page may report: never 06 (US-32). */
@@ -29,7 +29,7 @@ export type ProctorType = (typeof PROCTOR_TYPES)[number];
 
 /** A turned head (03) is told only on a computer: a phone is held, and turns with the head. */
 export function cameraTypesOf(device: Device): readonly CameraType[] {
-  return device === 'dien_thoai' ? ['01', '02'] : CAMERA_TYPES;
+  return device === 'dien_thoai' ? ['01', '02', '11'] : CAMERA_TYPES;
 }
 
 /**

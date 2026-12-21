@@ -17,7 +17,9 @@ test.describe('Bản 5: AI camera', () => {
       openIn: -5,
       closeIn: 600,
       durationMinutes: 30,
-      config: { proctoring: { camera: 'bat_buoc_may_tinh', fullscreen: false } },
+      config: {
+        proctoring: { camera: 'bat_buoc_may_tinh', fullscreen: false, phoneDetection: true },
+      },
     });
     const elsewhere: string[] = [];
     const site = new URL(testInfo.project.use.baseURL!).host;
@@ -74,6 +76,7 @@ test.describe('Bản 5: AI camera', () => {
         '/models/wasm/vision_wasm_module_internal.wasm',
         '/models/blaze_face_short_range.tflite',
         '/models/face_landmarker.task',
+        '/models/efficientdet_lite0.tflite',
       ]),
     );
     expect(elsewhere).toEqual([]);

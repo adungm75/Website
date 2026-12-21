@@ -16,7 +16,7 @@ self.onmessage = async (event: MessageEvent<ToCameraWorker>) => {
   const message = event.data;
   if (message.kind === 'init') {
     try {
-      analyzer = await FaceAnalyzer.create(message.device, message.base);
+      analyzer = await FaceAnalyzer.create(message.device, message.base, message.phoneDetection);
       reply({ kind: 'ready' });
     } catch (error) {
       reply({ kind: 'failed', reason: error instanceof Error ? error.message : String(error) });

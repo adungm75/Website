@@ -49,6 +49,13 @@ describe('US-31 · receiving browser events', () => {
     });
   });
 
+  it('requires opt-in for phone detection and records without counting by default', async () => {
+    expect(await proctoring.receive(learner(), event('11'))).toBe(false);
+    await useSession({ proctoring: { camera: 'tuy_chon', phoneDetection: true } });
+    expect(await proctoring.receive(learner(), event('11'))).toBe(true);
+    expect((await violations())[0]).toMatchObject({ counted: false, type: '11' });
+    expect((await attempt()).violationCount).toBe(0);
+  });
   it('accepts every type a computer reports', async () => {
     for (const type of ['04', '05', '07', '08', '09', '10']) {
       expect(await proctoring.receive(learner(), event(type))).toBe(true);

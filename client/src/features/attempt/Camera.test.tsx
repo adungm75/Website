@@ -96,6 +96,14 @@ describe('the camera on the exam page (US-38)', () => {
     ]);
   });
 
+  it('asks the learner to remove a phone without increasing the warning count locally', async () => {
+    open({ proctoring: { ...ATTEMPT.proctoring, phoneDetection: true } });
+    await screen.findByText('Câu 1 / 1');
+    act(() => camera.report?.('11'));
+    expect(screen.getByTestId('notice')).toHaveTextContent('điện thoại');
+    expect(screen.getByTestId('warning-chip')).toHaveTextContent('0/3');
+    expect(sent('proctor:event')[0]?.payload).toMatchObject({ type: '11' });
+  });
   it('says in the heartbeat whether the camera is on and the faces it sees', async () => {
     open();
     await screen.findByText('Câu 1 / 1');

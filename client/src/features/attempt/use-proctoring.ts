@@ -43,7 +43,7 @@ function browserEvidence(): EvidenceSender {
  * when the session proctors, every browser event sent to the server as it happens. The device's
  * time goes with each event only for the record; the server dates it by its own clock. With the
  * camera on, each event takes a photo of that moment for its violation (US-39).
- * @returns how the camera reports its own events (01 to 03) the same way.
+ * @returns how the camera reports its own events the same way.
  */
 export function useProctoring(
   attempt: Watched,

@@ -303,6 +303,12 @@ export function PreparePage() {
         ))}
       </dl>
 
+      {session.proctoring.phoneDetection && cameraUse !== 'off' && (
+        <Alert tone="info">
+          Khi bật camera, hệ thống sẽ kiểm tra điện thoại trong khung hình và có thể lưu ảnh để giám
+          thị xem xét.
+        </Alert>
+      )}
       {view.activeAttemptId && (
         <Alert tone="info">
           Bạn đang làm dở bài này. Thời gian vẫn đang chạy. Khi tiếp tục, phiên ở thiết bị hoặc tab

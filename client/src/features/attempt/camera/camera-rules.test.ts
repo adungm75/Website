@@ -129,3 +129,11 @@ describe('gaps between frames', () => {
     expect(feed(rules, two, 1000, 1800)).toEqual([]);
   });
 });
+
+it('reports a visible phone once after sustained readings and resets on absence', () => {
+  const rules = new CameraRules('dien_thoai');
+  const reading = { faces: 1, yaw: null, phone: true };
+  expect(feed(rules, reading, 0, 5000, 500)).toEqual([{ at: 2500, type: '11' }]);
+  rules.observe({ ...reading, phone: false }, 5500);
+  expect(feed(rules, reading, 6000, 7500, 500)).toEqual([]);
+});

@@ -23,11 +23,11 @@ describe('what the browser reports on each device (US-31, section 8.7)', () => {
 
 describe('what the camera reports on each device (US-38 criterion 1)', () => {
   it('a computer reports no face, several faces and a turned head', () => {
-    expect(cameraTypesOf('may_tinh')).toEqual(['01', '02', '03']);
+    expect(cameraTypesOf('may_tinh')).toEqual(['01', '02', '03', '11']);
   });
 
   it('a phone does not report a turned head (computer only)', () => {
-    expect(cameraTypesOf('dien_thoai')).toEqual(['01', '02']);
+    expect(cameraTypesOf('dien_thoai')).toEqual(['01', '02', '11']);
   });
 });
 
@@ -67,7 +67,7 @@ describe('the event and heartbeat messages', () => {
   });
 
   it('refuses type 06 and an unknown type, which the page never sends', () => {
-    for (const type of ['06', '11', 4]) {
+    for (const type of ['06', '99', 4]) {
       expect(
         proctorEventSchema.safeParse({ attemptId: 'a1', type, at: at(0).toISOString() }),
       ).toMatchObject({ success: false });

@@ -423,6 +423,26 @@ function SessionForm({
                   </option>
                 ))}
               </SelectField>
+              {values.config.proctoring.camera !== 'tat' && (
+                <>
+                  <Check
+                    label="Phát hiện điện thoại trong khung hình (thử nghiệm)"
+                    checked={!!values.config.proctoring.phoneDetection}
+                    onChange={(phoneDetection) =>
+                      setProctoring({
+                        phoneDetection,
+                        countedTypes: values.config.proctoring.countedTypes.filter(
+                          (t) => t !== '11',
+                        ),
+                      })
+                    }
+                  />
+                  <p className="text-[13px] text-subtle">
+                    Chỉ hoạt động khi bật camera. Mặc định ghi nhận để giám thị xem xét. Kiểm tra độ
+                    chính xác trước khi chọn tính vi phạm số 11.
+                  </p>
+                </>
+              )}
               <Check
                 label="Yêu cầu toàn màn hình trên mọi thiết bị"
                 checked={values.config.proctoring.fullscreen}
@@ -433,7 +453,12 @@ function SessionForm({
                 <p className="text-[13px] text-subtle">
                   Mất kết nối mạng chỉ được ghi nhận, không bao giờ tính.
                 </p>
-                {VIOLATION_TYPES.map((type) => (
+                {VIOLATION_TYPES.filter(
+                  (t) =>
+                    t !== '11' ||
+                    (values.config.proctoring.camera !== 'tat' &&
+                      values.config.proctoring.phoneDetection),
+                ).map((type) => (
                   <Check
                     key={type}
                     label={`${type} · ${VIOLATION_LABELS[type]}`}
