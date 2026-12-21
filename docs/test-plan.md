@@ -55,13 +55,12 @@ Ngoài 14 kịch bản trên, `e2e/tests/smoke.spec.ts` (Bản 0) kiểm tra n�
 | Một file test | `npx vitest run <đường dẫn>` | MySQL nếu là test API |
 | Độ phủ | `npm run test:coverage` | MySQL |
 | Đầu cuối | `npm run test:e2e` | MySQL; Playwright tự bật server và client |
-| Trên Windows không có Docker | `dev.cmd exec npm test`, `dev.cmd exec npm run test:e2e` | `.tools/` |
 
 - **CSDL test:** test API dùng CSDL riêng `thi_trac_nghiem_test` (biến `TEST_DATABASE_URL`). `server/test/global-setup.ts` tự tạo và áp migration trước khi chạy; `resetDatabase()` làm trống bảng trước mỗi test. Mã test từ chối chạy nếu tên CSDL không kết thúc bằng `_test`.
 - **Test API chạy tuần tự** theo file (dùng chung một CSDL); test đơn vị không đụng CSDL.
 - **Đồng hồ:** `createTestContext()` trong `server/test/context.ts` nối service thật với `FakeClock` đặt ở 10:00 ngày 16/11/2026 (giờ Việt Nam).
 - **Thiết bị giả lập:** Desktop Chrome, iPhone 13, Pixel 7, ngôn ngữ `vi-VN`, múi giờ `Asia/Ho_Chi_Minh`.
-- **WebKit:** bản WebKit của Playwright không ký số nên bị Windows Smart App Control chặn. Trên máy như vậy đặt `E2E_WEBKIT=off` (`dev.cmd exec` tự đặt): profile iPhone 13 chạy bằng Chromium với cùng kích thước màn hình, cảm ứng và user agent. CI (Linux) luôn chạy WebKit thật. Hành vi riêng của Safari phải kiểm trên iPhone thật (mục 6).
+- **WebKit:** bản WebKit của Playwright không ký số nên bị Windows Smart App Control chặn. Trên máy như vậy đặt `E2E_WEBKIT=off`: profile iPhone 13 chạy bằng Chromium với cùng kích thước màn hình, cảm ứng và user agent. CI (Linux) luôn chạy WebKit thật. Hành vi riêng của Safari phải kiểm trên iPhone thật (mục 6).
 - **CI:** `.github/workflows/ci.yml` chạy lint, typecheck, test (dịch vụ MySQL 8.4), build cho mọi push và pull request; E2E chỉ trên nhánh `main`.
 
 ## 5. Dữ liệu kiểm thử

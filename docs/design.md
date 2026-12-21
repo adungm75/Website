@@ -1391,8 +1391,7 @@ Xác thực bằng phiên đăng nhập khi bắt tay.
 | Môi trường | Thành phần |
 |---|---|
 | Phát triển (Docker) | `docker-compose.yml`: `db` (MySQL 8.4), `mailpit`, `server`, `client` chạy dev. **Chưa kiểm thử** |
-| Phát triển (Windows không Docker) | `dev.cmd`: MySQL, Mailpit, Node.js portable trong `.tools/`; đã kiểm thử |
-| Sản xuất (Bản 7) | `docker-compose.prod.yml`: `db`, `server` (chạy `prisma migrate deploy` khi khởi động), `client` build tĩnh, `caddy` (HTTPS tự động, chuyển tiếp `/api` và `/socket.io`, bật WebSocket); volume cho `uploads/` và dữ liệu MySQL |
+| Sản xuất (Bản 7) | `docker-compose.prod.yml`: `db`, `server` (chạy `prisma migrate deploy` khi khởi động), `web` dùng Caddy phục vụ client tĩnh (HTTPS tự động, chuyển tiếp `/api` và `/socket.io`, bật WebSocket); volume cho `uploads/` và dữ liệu MySQL |
 
 ```mermaid
 flowchart LR

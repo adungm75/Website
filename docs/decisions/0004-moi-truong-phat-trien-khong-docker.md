@@ -1,7 +1,7 @@
 # ADR 0004: Môi trường phát triển không có Docker
 
 - Ngày: 16/11/2026
-- Trạng thái: Chấp nhận (người dùng xác nhận ngày 16/11/2026)
+- Trạng thái — Đã ngừng áp dụng khi chuyển sang Ubuntu. Xem [hướng dẫn hiện tại](../../README.md).
 
 ## Bối cảnh
 

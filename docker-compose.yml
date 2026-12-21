@@ -3,8 +3,7 @@
 #   docker compose up -d db mailpit   only the services that `npm run dev` needs
 #   docker compose up                 the whole system with sample data (http://localhost:5173)
 #   docker compose up --watch         same, and source changes are synced into the containers
-#
-# NOT TESTED yet: written on a machine without Docker (see PROGRESS.md).
+
 name: thi-trac-nghiem
 
 services:

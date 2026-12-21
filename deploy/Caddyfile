@@ -1,6 +1,5 @@
 # Production entry point: HTTPS (automatic certificates for {$DOMAIN}), the built client, and
 # the API and Socket.IO on the same origin, so the session cookie stays same-site.
-# NOT TESTED yet: written on a machine without Docker (see README, "Triển khai lên VPS").
 
 {$DOMAIN} {
 	encode zstd gzip

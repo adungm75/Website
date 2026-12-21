@@ -1,9 +1,8 @@
 # Production stack on one VPS: MySQL, the API, and Caddy (HTTPS + client).
 #
 #   cp .env.example .env   # then fill DOMAIN, BETTER_AUTH_SECRET, passwords, keys
-#   scripts/deploy.sh
+#   docker compose -f docker-compose.prod.yml up -d --no-build  # after docker load
 #
-# NOT TESTED yet: written on a machine without Docker (see README, "Triển khai lên VPS").
 name: thi-trac-nghiem-prod
 
 services:
