@@ -95,6 +95,8 @@ export type NotEnoughQuestions = z.infer<typeof notEnoughQuestionsSchema>;
 
 /** One exam in the list. */
 export const examSummarySchema = z.object({
+  archived: z.boolean().optional(),
+  used: z.boolean().optional(),
   id: z.string(),
   subject: z.object({ id: z.string(), code: z.string(), name: z.string() }),
   title: z.string(),

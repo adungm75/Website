@@ -4,13 +4,13 @@ import type { Classroom, Subject } from '../generated/prisma/client';
 const withRefs = {
   subject: true,
   teacher: { select: { id: true, name: true } },
-  _count: { select: { members: true } },
+  _count: { select: { members: true, examSessions: true } },
 } as const;
 
 export type ClassWithRefs = Classroom & {
   subject: Subject;
   teacher: { id: string; name: string };
-  _count: { members: number };
+  _count: { members: number; examSessions: number };
 };
 
 export type ClassWithTerm = Classroom & {
@@ -39,6 +39,8 @@ const withTerm = {
 
 /** LOP_HOC and THANH_VIEN_LOP. */
 export interface ClassesRepository {
+  setArchived(id: string, archived: boolean, now: Date): Promise<boolean>;
+  teachers(): Promise<{ id: string; name: string; code: string | null }[]>;
   /** Classes of a term, of one teacher or (teacherId null) of everyone. */
   listInTerm(termId: string, teacherId: string | null): Promise<ClassWithRefs[]>;
   findById(id: string): Promise<ClassWithRefs | null>;
@@ -70,6 +72,31 @@ type NewClass = Parameters<ClassesRepository['create']>[0];
 /** LOP_HOC and THANH_VIEN_LOP in MySQL through Prisma. */
 export class PrismaClassesRepository implements ClassesRepository {
   constructor(private readonly prisma: PrismaClient) {}
+  async setArchived(id: string, archived: boolean, now: Date) {
+    return this.prisma.$transaction(async (db) => {
+      await db.$queryRaw`SELECT id FROM lop_hoc WHERE id = ${id} FOR UPDATE`;
+      if (
+        archived &&
+        (await db.examSession.count({
+          where: {
+            classroomId: id,
+            cancelledAt: null,
+            OR: [{ closeAt: { gt: now } }, { attempts: { some: { status: 'dang_lam' } } }],
+          },
+        }))
+      )
+        return false;
+      await db.classroom.update({ where: { id }, data: { archived } });
+      return true;
+    });
+  }
+  teachers() {
+    return this.prisma.user.findMany({
+      where: { role: 'nguoi_day' },
+      select: { id: true, name: true, code: true },
+      orderBy: { name: 'asc' },
+    });
+  }
 
   listInTerm(termId: string, teacherId: string | null): Promise<ClassWithRefs[]> {
     return this.prisma.classroom.findMany({
@@ -84,7 +111,10 @@ export class PrismaClassesRepository implements ClassesRepository {
   }
 
   findByJoinCode(joinCode: string): Promise<ClassWithTerm | null> {
-    return this.prisma.classroom.findUnique({ where: { joinCode }, include: withTerm });
+    return this.prisma.classroom.findUnique({
+      where: { joinCode, archived: false },
+      include: withTerm,
+    });
   }
 
   listMembers(classroomId: string): Promise<MemberRow[]> {

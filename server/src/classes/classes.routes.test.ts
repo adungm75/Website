@@ -274,7 +274,7 @@ describe('US-14 · removing a member', () => {
 });
 
 describe('US-14 · administrators, finished terms and exam sessions', () => {
-  it('lets an administrator see and manage every class, but not create one', async () => {
+  it('lets an administrator see and manage every class, and create one for a teacher', async () => {
     const admin = await signUpVerified(app, ctx, { email: 'qt@example.com', name: 'Quản Trị' });
     await ctx.prisma.user.update({
       where: { email: 'qt@example.com' },
@@ -289,7 +289,15 @@ describe('US-14 · administrators, finished terms and exam sessions', () => {
     await admin.get(`/api/classes/${theirs.id}`).expect(200);
     await admin.patch(`/api/classes/${theirs.id}`).send({ name: 'Đổi tên' }).expect(200);
     // Classes belong to the people who teach them (section 8.2).
-    await admin.post('/api/classes').send(CLASS()).expect(403);
+    await admin.post('/api/classes').send(CLASS()).expect(400);
+    await admin
+      .post('/api/classes')
+      .send({ ...CLASS(), teacherId: theirs.teacher.id })
+      .expect(201);
+    await teacherA
+      .post('/api/classes')
+      .send({ ...CLASS(), teacherId: theirs.teacher.id })
+      .expect(403);
   });
 
   it('keeps the members of a class in a finished term', async () => {
@@ -337,6 +345,14 @@ describe('US-14 · administrators, finished terms and exam sessions', () => {
 
     const res = await teacherA.delete(`/api/classes/${created.id}`).expect(409);
     expect(res.body.error.message).toBe('Lớp này đã có ca thi, không xóa được.');
+    await teacherA.delete('/api/exams/' + exam.id).expect(409);
+    await ctx.prisma.examSession.updateMany({ data: { cancelledAt: ctx.clock.now() } });
+    for (const path of ['/api/classes/' + created.id, '/api/exams/' + exam.id]) {
+      await teacherB.post(path + '/archive').expect(403);
+      await teacherA.post(path + '/archive').expect(204);
+      await teacherA.post(path + '/restore').expect(204);
+    }
+    expect(await ctx.prisma.examSession.count()).toBe(1);
   });
 
   it('adds a learner once even when the same code is sent twice at the same time', async () => {

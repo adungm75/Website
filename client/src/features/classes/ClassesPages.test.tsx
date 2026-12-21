@@ -104,6 +104,27 @@ describe('class list of a teacher (G2, US-14)', () => {
     expect(await screen.findByRole('link', { name: /Nhóm 02/ })).toBeInTheDocument();
   });
 
+  it('lets an administrator assign a class to a teacher', async () => {
+    const api = mockApi({
+      'GET /api/me': makeMe({ role: 'quan_tri' }),
+      'GET /api/terms': [TERM],
+      'GET /api/classes': [],
+      'GET /api/subjects': [SUBJECT],
+      'GET /api/classes/teachers': [TEACHER],
+      'POST /api/classes': CLASS,
+    });
+    renderApp('/gv/lop');
+    const click = userEvent.setup();
+    await click.click(await screen.findByRole('button', { name: 'Tạo lớp' }));
+    const form = within(screen.getByRole('form', { name: 'Tạo lớp' }));
+    await click.type(form.getByLabelText('Tên lớp học phần'), 'Nhóm 02');
+    await click.selectOptions(form.getByLabelText('Môn học'), 's1');
+    await click.selectOptions(form.getByRole('combobox', { name: /Giảng viên phụ trách/ }), 'gv');
+    await click.click(form.getByRole('button', { name: 'Tạo lớp' }));
+    await waitFor(() =>
+      expect(api.callsTo('POST /api/classes')[0]?.body).toMatchObject({ teacherId: 'gv' }),
+    );
+  });
   it('offers no new class in a finished term', async () => {
     mockApi({
       'GET /api/me': TEACHER,

@@ -3,6 +3,7 @@ import type { PrismaClient } from '../common/prisma';
 import type { Exam, Prisma } from '../generated/prisma/client';
 
 export type ExamRow = Exam & {
+  _count: { sessions: number };
   subject: { id: string; code: string; name: string };
   createdBy: { id: string; name: string };
   /** In exam order. */
@@ -16,6 +17,8 @@ export interface ExamItemRow {
 
 /** DE_THI and DE_THI_CAU_HOI. */
 export interface ExamsRepository {
+  setArchived(id: string, archived: boolean, now: Date): Promise<boolean>;
+  delete(id: string): Promise<void>;
   /** Newest first; every exam when `createdById` is not given. */
   list(filter: { createdById?: string; subjectId?: string }): Promise<ExamRow[]>;
   findById(id: string, db?: Prisma.TransactionClient): Promise<ExamRow | null>;
@@ -46,6 +49,7 @@ export interface ExamsRepository {
 }
 
 const withRefs = {
+  _count: { select: { sessions: true } },
   subject: { select: { id: true, code: true, name: true } },
   createdBy: { select: { id: true, name: true } },
   questions: {
@@ -63,6 +67,27 @@ const positioned = (items: ExamItemRow[]) =>
 
 export class PrismaExamsRepository implements ExamsRepository {
   constructor(private readonly prisma: PrismaClient) {}
+  async setArchived(id: string, archived: boolean, now: Date) {
+    return this.prisma.$transaction(async (db) => {
+      await db.$queryRaw`SELECT id FROM de_thi WHERE id = ${id} FOR UPDATE`;
+      if (
+        archived &&
+        (await db.examSession.count({
+          where: {
+            examId: id,
+            cancelledAt: null,
+            OR: [{ closeAt: { gt: now } }, { attempts: { some: { status: 'dang_lam' } } }],
+          },
+        }))
+      )
+        return false;
+      await db.exam.update({ where: { id }, data: { archived } });
+      return true;
+    });
+  }
+  async delete(id: string) {
+    await this.prisma.exam.delete({ where: { id } });
+  }
 
   list(filter: { createdById?: string; subjectId?: string }): Promise<ExamRow[]> {
     return this.prisma.exam.findMany({

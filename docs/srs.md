@@ -123,6 +123,7 @@ Là người dạy, tôi muốn tạo lớp và cho người học tự vào b�
 2. *Cho* người học ở H2, *khi* nhập đúng mã tham gia, *thì* trở thành thành viên lớp; mã sai thì báo lỗi; đã là thành viên thì không thêm trùng.
 3. *Cho* người dạy A, *khi* gọi API của lớp do người dạy B tạo, *thì* nhận 403.
 4. *Cho* người dạy, *khi* xóa một thành viên khỏi lớp, *thì* người đó không còn thấy lớp và ca thi của lớp.
+5. Quản trị viên chọn người dạy phụ trách khi tạo lớp. Người dạy chỉ tạo lớp cho mình. Xóa lớp chưa có ca trong kì mở giữ nguyên tài khoản người học. Lớp đã có lịch sử được lưu trữ và khôi phục.
 
 #### US-15 · Nhập danh sách người học và thêm theo lớp gốc (5)
 1. *Cho* file Excel có mã, họ tên, ngày sinh, email, *khi* người dạy tải lên, *thì* người đã có tài khoản (khớp email đã xác minh hoặc mã) được thêm vào lớp; người chưa có được tạo dòng `NGUOI_DUNG` chờ kích hoạt.
@@ -159,6 +160,7 @@ Là người dạy, tôi muốn soạn và quản lý câu hỏi 4 loại theo m
 2. *Cho* yêu cầu rút ngẫu nhiên N câu theo chương và độ khó, *khi* ngân hàng đủ câu, *thì* đề nhận đúng N câu khớp; không đủ thì báo số còn thiếu.
 3. *Cho* đề đã có ca thi bắt đầu, *khi* thử sửa câu, *thì* bị từ chối và được gợi ý nhân bản để sửa.
 4. *Cho* một đề, *khi* nhân bản, *thì* có đề mới ở trạng thái nháp với cùng câu và điểm.
+5. Người tạo đề hoặc quản trị viên có thể xóa đề chưa có ca, giữ nguyên ngân hàng câu hỏi. Đề đã có ca chỉ được lưu trữ. Cấm lưu trữ lớp hoặc đề còn ca chưa kết thúc hoặc bài đang làm.
 
 ### Bản 3 – Ca thi và làm bài (45 điểm)
 

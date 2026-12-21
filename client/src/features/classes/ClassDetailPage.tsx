@@ -4,6 +4,7 @@ import { UserMinus } from 'lucide-react';
 import { useState } from 'react';
 import { useParams } from 'react-router';
 import { ListSkeleton, LoadError } from '@/components/load-error';
+import { ArchiveAction } from '@/components/ArchiveAction';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -54,6 +55,7 @@ export function ClassDetailPage() {
     <div className="flex flex-col gap-4">
       <div>
         <h1 className="text-xl font-semibold">{row.name}</h1>
+        <ArchiveAction resource="classes" row={row} name={row.name} detail closed={!open} />
         <p className="mt-1 text-subtle">
           {row.subject.code} · {row.subject.name}
           {term && ` · ${termLabel(term)}`}

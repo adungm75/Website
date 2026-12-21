@@ -37,6 +37,8 @@ export type RosterAccounts = Pick<
 const MAX_CODE_DRAWS = 5;
 
 const toSummary = (row: ClassWithRefs): ClassSummary => ({
+  archived: row.archived,
+  used: row._count.examSessions > 0,
   id: row.id,
   termId: row.termId,
   name: row.name,
@@ -79,6 +81,18 @@ export class ClassesService {
     private readonly joinCodes: JoinCodeGenerator,
   ) {}
 
+  async setArchived(actor: Actor, id: string, archived: boolean) {
+    await this.ownedClass(actor, id);
+    if (!(await this.repository.setArchived(id, archived, this.clock.now())))
+      throw new AppError(
+        409,
+        'CONFLICT',
+        'Không thể lưu trữ khi còn ca thi sắp diễn ra hoặc đang làm bài.',
+      );
+  }
+  teachers() {
+    return this.repository.teachers();
+  }
   async listClasses(actor: Actor, termId: string): Promise<ClassSummary[]> {
     const rows = await this.repository.listInTerm(
       termId,
@@ -136,12 +150,16 @@ export class ClassesService {
 
   async createClass(actor: Actor, input: CreateClassInput): Promise<ClassSummary> {
     await this.academic.assertTermOpen(input.termId);
+    if (actor.role !== 'quan_tri' && input.teacherId)
+      throw new AppError(403, 'FORBIDDEN', 'Bạn không thể tạo lớp thay người dạy khác.');
+    if (actor.role === 'quan_tri' && !(await this.teachers()).some((t) => t.id === input.teacherId))
+      throw new AppError(400, 'VALIDATION_ERROR', 'Hãy chọn người dạy hợp lệ.');
     for (let draw = 1; ; draw++) {
       try {
         const row = await this.repository.create({
           termId: input.termId,
           subjectId: input.subjectId,
-          teacherId: actor.id,
+          teacherId: input.teacherId ?? actor.id,
           name: input.name,
           joinCode: this.joinCodes.next(),
           createdAt: this.clock.now(),

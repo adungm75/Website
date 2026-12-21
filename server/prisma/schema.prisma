@@ -272,6 +272,7 @@ model Subject {
 
 /// LOP_HOC: a course section (university) or one subject of one class (high school).
 model Classroom {
+  archived Boolean @default(false) @map("luu_tru")
   id        String   @id @default(cuid())
   termId    String   @map("hoc_ky_id")
   subjectId String   @map("mon_hoc_id")
@@ -335,6 +336,7 @@ model Question {
 
 /// DE_THI: exam content only; scheduling lives in CA_THI so one exam serves many classes.
 model Exam {
+  archived Boolean @default(false) @map("luu_tru")
   id          String     @id @default(cuid())
   subjectId   String     @map("mon_hoc_id")
   title       String     @map("tieu_de")

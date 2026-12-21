@@ -19,11 +19,14 @@ export const createClassSchema = z.object({
   termId: z.string().min(1, 'Vui lòng chọn kì học.'),
   subjectId: z.string().min(1, 'Vui lòng chọn môn học.'),
   name: className,
+  teacherId: z.string().min(1).optional(),
 });
 export type CreateClassInput = z.input<typeof createClassSchema>;
 
 /** `PATCH /api/classes/:id`: a class stays in the term it was created in. */
-export const updateClassSchema = createClassSchema.omit({ termId: true }).partial();
+export const updateClassSchema = createClassSchema
+  .omit({ termId: true, teacherId: true })
+  .partial();
 export type UpdateClassInput = z.input<typeof updateClassSchema>;
 
 /** `GET /api/classes?termId=` */
@@ -42,6 +45,8 @@ const subjectRef = z.object({ id: z.string(), code: z.string(), name: z.string()
 
 /** One class as its teacher sees it. */
 export const classSummarySchema = z.object({
+  archived: z.boolean().optional(),
+  used: z.boolean().optional(),
   id: z.string(),
   termId: z.string(),
   name: z.string(),

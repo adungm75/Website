@@ -4,6 +4,7 @@ import { Copy, Plus } from 'lucide-react';
 import { useId, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { ListSkeleton, LoadError } from '@/components/load-error';
+import { ArchiveAction } from '@/components/ArchiveAction';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { TextField } from '@/components/ui/text-field';
@@ -101,10 +102,12 @@ export function ExamsPage() {
   usePageTitle('Đề thi');
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const [archived, setArchived] = useState(false);
   const [creating, setCreating] = useState(false);
   const exams = useQuery<ExamSummary[], ApiError>({
-    queryKey: ['exams'],
-    queryFn: ({ signal }) => apiFetch<ExamSummary[]>('/exams', { signal }),
+    queryKey: ['exams', archived],
+    queryFn: ({ signal }) =>
+      apiFetch<ExamSummary[]>(archived ? '/exams?archived=true' : '/exams', { signal }),
   });
   const duplicate = useMutation({
     mutationFn: (exam: ExamSummary) =>
@@ -132,10 +135,16 @@ export function ExamsPage() {
         )}
       </div>
 
+      <label className="flex items-center gap-2">
+        <input type="checkbox" checked={archived} onChange={(e) => setArchived(e.target.checked)} />
+        Đã lưu trữ
+      </label>
       {creating && <CreateExamForm onDone={() => setCreating(false)} />}
       {duplicate.isError && <Alert tone="danger">{duplicate.error.message}</Alert>}
 
-      {exams.isPending ? (
+      {archived && exams.data?.length === 0 ? (
+        <p>Chưa có đề thi nào được lưu trữ.</p>
+      ) : exams.isPending ? (
         <ListSkeleton />
       ) : exams.isError ? (
         <LoadError what="danh sách đề thi" query={exams} />
@@ -174,6 +183,7 @@ export function ExamsPage() {
                 <Copy aria-hidden="true" />
                 Nhân bản
               </Button>
+              <ArchiveAction resource="exams" row={exam} name={exam.title} />
             </li>
           ))}
         </ul>

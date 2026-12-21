@@ -1,3 +1,4 @@
+import { AppError } from '../common/errors';
 import type { PrismaClient } from '../common/prisma';
 import type { ExamSession, Prisma } from '../generated/prisma/client';
 
@@ -150,7 +151,7 @@ export class PrismaSessionsRepository implements SessionsRepository {
     return result;
   }
 
-  create(
+  async create(
     data: SessionData & {
       examId: string;
       classroomId: string;
@@ -159,6 +160,10 @@ export class PrismaSessionsRepository implements SessionsRepository {
     },
     db: Prisma.TransactionClient,
   ): Promise<SessionRow> {
+    const rows = await db.$queryRaw<
+      { id: string }[]
+    >`SELECT id FROM lop_hoc WHERE id=${data.classroomId} AND luu_tru=false FOR UPDATE`;
+    if (!rows.length) throw new AppError(409, 'CONFLICT', 'Lớp không còn hoạt động.');
     return db.examSession.create({
       data: { ...data, config: data.config as Prisma.InputJsonValue },
       include: withRefs,

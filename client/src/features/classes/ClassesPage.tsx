@@ -4,6 +4,7 @@ import { Plus } from 'lucide-react';
 import { useId, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { ListSkeleton, LoadError } from '@/components/load-error';
+import { ArchiveAction } from '@/components/ArchiveAction';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { TextField } from '@/components/ui/text-field';
@@ -20,6 +21,14 @@ function CreateClassForm({ termId, onDone }: { termId: string; onDone: () => voi
   const terms = useTerms();
   const queryClient = useQueryClient();
   const subjectFieldId = useId();
+  const admin = useMe().data?.role === 'quan_tri';
+  const [teacherId, setTeacher] = useState('');
+  const teachers = useQuery({
+    queryKey: ['class-teachers'],
+    queryFn: () =>
+      apiFetch<{ id: string; name: string; code: string | null }[]>('/classes/teachers'),
+    enabled: admin,
+  });
   const [values, setValues] = useState({ name: '', subjectId: '' });
   const subjects = useQuery<Subject[], ApiError>({
     queryKey: ['subjects'],
@@ -39,7 +48,7 @@ function CreateClassForm({ termId, onDone }: { termId: string; onDone: () => voi
 
   function onSubmit(event: FormEvent) {
     event.preventDefault();
-    create.mutate({ termId, ...values });
+    create.mutate({ termId, ...values, ...(admin && { teacherId }) });
   }
 
   return (
@@ -49,6 +58,26 @@ function CreateClassForm({ termId, onDone }: { termId: string; onDone: () => voi
       className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-4"
     >
       <div className="grid gap-3 sm:grid-cols-2">
+        {admin && (
+          <label className="flex flex-col gap-1.5 font-medium">
+            {terms.teacher} phụ trách
+            <select
+              className="h-11 rounded-md border bg-surface px-3"
+              required
+              value={teacherId}
+              onChange={(e) => setTeacher(e.target.value)}
+            >
+              <option value="">
+                {teachers.isError ? 'Không tải được danh sách' : 'Chọn ' + lower(terms.teacher)}
+              </option>
+              {teachers.data?.map((t) => (
+                <option value={t.id} key={t.id}>
+                  {t.name} {t.code}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <TextField
           label={`Tên ${lower(terms.class)}`}
           placeholder={terms.classExample}
@@ -110,15 +139,17 @@ export function ClassesPage() {
   usePageTitle('Lớp học');
   const terms = useTerms();
   const { term, terms: termList } = useSelectedTerm();
+  const [archived, setArchived] = useState(false);
   const [creating, setCreating] = useState(false);
   const classes = useQuery<ClassSummary[], ApiError>({
-    queryKey: ['classes', term?.id],
+    queryKey: ['classes', term?.id, archived],
     queryFn: ({ signal }) =>
-      apiFetch<ClassSummary[]>(`/classes?termId=${encodeURIComponent(term!.id)}`, { signal }),
+      apiFetch<ClassSummary[]>(
+        `/classes?termId=${encodeURIComponent(term!.id)}${archived ? '&archived=true' : ''}`,
+        { signal },
+      ),
     enabled: term !== undefined,
   });
-  // Classes belong to the people who teach them; administrators only look after them.
-  const isTeacher = useMe().data?.role === 'nguoi_day';
   const open = term?.status === 'dang_hoc';
 
   return (
@@ -130,7 +161,7 @@ export function ClassesPage() {
             {term ? termLabel(term) : 'Chọn kì học ở thanh đầu trang.'}
           </p>
         </div>
-        {open && isTeacher && !creating && (
+        {open && !creating && (
           <Button onClick={() => setCreating(true)}>
             <Plus aria-hidden="true" />
             Tạo lớp
@@ -138,6 +169,10 @@ export function ClassesPage() {
         )}
       </div>
 
+      <label className="flex items-center gap-2">
+        <input type="checkbox" checked={archived} onChange={(e) => setArchived(e.target.checked)} />
+        Đã lưu trữ
+      </label>
       {creating && term && open && (
         <CreateClassForm termId={term.id} onDone={() => setCreating(false)} />
       )}
@@ -153,6 +188,8 @@ export function ClassesPage() {
         <LoadError what="danh sách lớp" query={classes} />
       ) : !classes.isSuccess ? (
         <ListSkeleton />
+      ) : archived && classes.data.length === 0 ? (
+        <p>Chưa có lớp nào được lưu trữ.</p>
       ) : classes.data.length === 0 ? (
         <div className="rounded-xl border border-border bg-surface p-6 text-center">
           <p className="font-medium">Chưa có lớp nào trong kì này</p>
@@ -180,7 +217,8 @@ export function ClassesPage() {
                   {item.subject.name} · {item.memberCount} {lower(terms.learner)}
                 </p>
               </div>
-              <JoinCode code={item.joinCode} />
+              {!archived && <JoinCode code={item.joinCode} />}
+              <ArchiveAction resource="classes" row={item} name={item.name} closed={!open} />
             </li>
           ))}
         </ul>

@@ -166,3 +166,4 @@ Rà theo OWASP Top 10, mỗi mục có ít nhất một test API:
 ## Kiểm tra bổ sung cho bản 0.8
 
 - Mở trang chủ ở 360 px và trên máy tính. Kiểm tra logo, tiêu đề, đăng nhập trực tiếp, điều hướng theo vai trò và đường dẫn cũ.
+- Quản trị viên tạo lớp cho người dạy. Xác nhận xóa lớp, đề chưa dùng. Thử lưu trữ khi còn ca mở, sau khi hủy ca và sau khi có kết quả. Khôi phục và đối chiếu kết quả.
