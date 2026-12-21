@@ -424,7 +424,7 @@ function SessionForm({
                 ))}
               </SelectField>
               <Check
-                label="Yêu cầu toàn màn hình trên máy tính"
+                label="Yêu cầu toàn màn hình trên mọi thiết bị"
                 checked={values.config.proctoring.fullscreen}
                 onChange={(fullscreen) => setProctoring({ fullscreen })}
               />

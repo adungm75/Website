@@ -234,7 +234,7 @@ Là người dạy, tôi muốn giao một đề cho một hay nhiều lớp v�
 #### US-31 · Thu sự kiện trình duyệt (5)
 1. *Cho* người học đang làm bài trên máy tính, *khi* chuyển tab, thu nhỏ, mất tiêu điểm, chuột rời vùng thi, bấm PrintScreen hoặc thoát toàn màn hình, *thì* trình duyệt gửi sự kiện loại 04, 05, 07, 08, 09, 10 tương ứng.
 2. *Cho* điện thoại, *khi* trang bị ẩn (về màn hình chính, mở ứng dụng khác, khóa máy), *thì* gửi một sự kiện loại 05 (dùng `visibilitychange`).
-3. *Cho* ca thi bật toàn màn hình, *khi* vào thi trên máy tính, *thì* được yêu cầu bật toàn màn hình; thoát ra thì có nút "Vào lại toàn màn hình".
+3. Với ca bắt buộc toàn màn hình, chặn thiết bị không hỗ trợ ở bước chuẩn bị. Che đề khi chưa bật hoặc đã thoát toàn màn hình trên cả hai loại thiết bị. Trên điện thoại, che đề khi mất tiêu điểm và gửi sự kiện 05 nếu phát hiện cửa sổ thu nhỏ kéo dài. Trình duyệt không đảm bảo phát hiện mọi lớp phủ hay thao tác chụp màn hình của hệ điều hành.
 4. *Cho* trang thi đang mở, *khi* chạy, *thì* gửi tín hiệu mỗi 10 giây; mất tín hiệu quá 30 giây thì máy chủ ghi nhận bất thường.
 
 #### US-32 · Máy trạng thái vi phạm bốn bước (5)

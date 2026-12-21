@@ -54,6 +54,9 @@ Khai báo thành biến CSS trong Tailwind/shadcn (để sau thêm chế độ t
 - **Vào thi:** từ H3 sang H4 là vào chế độ thi; chỉ rời chế độ thi khi nộp bài, hết giờ hoặc bị dừng ở lần vi phạm thứ 4.
 - **Hai luồng gặp nhau 3 lần:** ca thi lên lịch ở G7 hiện ra ở H1 khi tới giờ giao; khi thi, sự kiện từ H4 lên ngay G8; điểm công bố ở G9 hiện ra ở H5.
 
+- Khi tiếp tục bài trên thiết bị mới, màn hình chuẩn bị giải thích ảnh hưởng trước khi người học bấm **Làm tiếp**. Trang làm bài cũ chuyển sang thông báo kết thúc phiên.
+- Nếu ca yêu cầu toàn màn hình, hộp thoại ở giữa thay toàn bộ phần câu hỏi cho tới khi trình duyệt xác nhận. Đồng hồ vẫn chạy. Giao diện lưu trữ lớp và đề có bộ lọc **Đã lưu trữ** và nút **Khôi phục**.
+
 ### 10.4 Danh sách màn hình và đường dẫn
 
 | Mã | Màn hình | Đường dẫn | Nội dung chính | Thiết bị chính |

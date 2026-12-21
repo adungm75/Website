@@ -32,6 +32,7 @@ afterEach(() => {
   camera.enabled = [];
 });
 
+Object.defineProperty(document, 'fullscreenEnabled', { configurable: true, value: true });
 const LEARNER = makeMe();
 const view = (extra: Partial<PrepareView> = {}): PrepareView => ({
   session: {
@@ -99,7 +100,7 @@ describe('preparing to start (H3, US-26)', () => {
 
     expect(await screen.findByText('40 câu')).toBeInTheDocument();
     expect(
-      screen.getByText('Bắt buộc bật camera khi làm trên máy tính, toàn màn hình trên máy tính'),
+      screen.getByText('Bắt buộc bật camera khi làm trên máy tính, toàn màn hình bắt buộc'),
     ).toBeInTheDocument();
     await click.click(screen.getByRole('button', { name: 'Vào thi' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/lam-bai/bai1'));

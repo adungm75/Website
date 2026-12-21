@@ -162,7 +162,7 @@ function ProctoringForm({ initial }: { initial: ProctoringDefaults }) {
         </SelectField>
       </div>
       <Check
-        label="Yêu cầu toàn màn hình trên máy tính"
+        label="Yêu cầu toàn màn hình trên mọi thiết bị"
         checked={values.fullscreen}
         onChange={(fullscreen) => set({ fullscreen })}
       />

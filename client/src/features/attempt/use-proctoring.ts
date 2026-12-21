@@ -2,7 +2,7 @@ import { examTab } from '@/lib/exam-tab';
 import { HEARTBEAT_SECONDS, type AttemptView, type ProctorType } from '@app/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { realtime } from '@/lib/realtime';
-import { BrowserEventCollector } from './browser-events';
+import { BrowserEventCollector, mobileWindowReduced } from './browser-events';
 import { EvidenceSender, EvidenceUploadError } from './camera/evidence';
 
 type Watched = Pick<AttemptView, 'id' | 'device' | 'proctoring'>;
@@ -97,16 +97,12 @@ export function useProctoring(
 }
 
 /**
- * Full screen on a computer when the session asks for it (US-31 criterion 3). A browser lets a
+ * Full screen when the session asks for it (US-31 criterion 3). A browser lets a
  * page enter it only on a click, so the page asks with a button, and again after leaving it.
  */
 export function useFullscreen(attempt: Watched, active: boolean) {
-  const required =
-    active &&
-    attempt.device === 'may_tinh' &&
-    attempt.proctoring.enabled &&
-    attempt.proctoring.fullscreen &&
-    document.fullscreenEnabled === true;
+  const required = active && attempt.proctoring.enabled && attempt.proctoring.fullscreen;
+  const [failed, setFailed] = useState(false);
   const [inFullscreen, setInFullscreen] = useState(() => Boolean(document.fullscreenElement));
   const [left, setLeft] = useState(false);
   const wasIn = useRef(inFullscreen);
@@ -126,10 +122,75 @@ export function useFullscreen(attempt: Watched, active: boolean) {
   return {
     /** The page should ask now. */
     asking: required && !inFullscreen,
+    failed,
     /** The learner was in full screen and left it. */
     left,
     enter: () => {
-      document.documentElement.requestFullscreen?.().catch(() => undefined);
+      setFailed(false);
+      if (!document.fullscreenEnabled || !document.documentElement.requestFullscreen)
+        return setFailed(true);
+      void document.documentElement.requestFullscreen().catch(() => setFailed(true));
     },
   };
+}
+
+/** Hide immediately on loss of focus. Only persistent window reduction is a reportable signal. */
+export function useMobileGuard(
+  active: boolean,
+  report: (type: ProctorType, details?: Record<string, string>) => void,
+) {
+  const [blocked, setBlocked] = useState(false);
+  useEffect(() => {
+    if (!active) return;
+    let timer = 0;
+    let blurred = false;
+    let reported = false;
+    let lastExit = -Infinity;
+    const check = () => {
+      window.clearTimeout(timer);
+      const reduced = mobileWindowReduced();
+      setBlocked(reduced || blurred || document.hidden);
+      if (!reduced) {
+        reported = false;
+        return;
+      }
+      timer = window.setTimeout(() => {
+        if (!mobileWindowReduced()) {
+          check();
+          return;
+        }
+        if (!reported && !document.hidden && performance.now() - lastExit > 3000) {
+          report('05', { reason: 'reduced_window' });
+        }
+        reported = true;
+      }, 1200);
+    };
+    const blur = () => {
+      blurred = true;
+      check();
+    };
+    const focus = () => {
+      blurred = false;
+      check();
+    };
+    const exit = () => {
+      if (!document.fullscreenElement) lastExit = performance.now();
+      check();
+    };
+    check();
+    window.addEventListener('blur', blur);
+    window.addEventListener('focus', focus);
+    window.addEventListener('resize', check);
+    document.addEventListener('fullscreenchange', exit);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('blur', blur);
+      window.removeEventListener('focus', focus);
+      window.removeEventListener('resize', check);
+      document.removeEventListener('fullscreenchange', exit);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, [active, report]);
+  return active && blocked;
 }

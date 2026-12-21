@@ -116,7 +116,9 @@ describe('scheduling form starts from the school defaults (US-51)', () => {
     const form = await screen.findByRole('form', { name: 'Lên lịch ca thi' });
     expect(within(form).getByLabelText('Camera')).toHaveValue('tat');
     expect(within(form).getByLabelText('04 · Chuyển sang tab khác')).not.toBeChecked();
-    expect(within(form).getByLabelText('Yêu cầu toàn màn hình trên máy tính')).not.toBeChecked();
+    expect(
+      within(form).getByLabelText('Yêu cầu toàn màn hình trên mọi thiết bị'),
+    ).not.toBeChecked();
   });
 });
 

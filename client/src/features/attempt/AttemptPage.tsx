@@ -41,7 +41,7 @@ import { cameraChosen } from './camera/camera-choice';
 import { CameraCard, CameraLine } from './camera/CameraPanel';
 import { cameraWorking } from './camera/camera-status';
 import { useCamera } from './camera/use-camera';
-import { useFullscreen, useProctoring } from './use-proctoring';
+import { useFullscreen, useProctoring, useMobileGuard } from './use-proctoring';
 import { StoppedPage, ViolationDialog, ViolationToast, WarningChip } from './ViolationAlerts';
 import {
   cellState,
@@ -277,6 +277,10 @@ function ExamScreen({ attempt }: { attempt: AttemptView & ServerAnchor }) {
     reportRef.current = report;
   });
   const fullscreen = useFullscreen(attempt, working);
+  const reduced = useMobileGuard(
+    working && attempt.device === 'dien_thoai' && attempt.proctoring.enabled,
+    report,
+  );
   const done = async (method: 'nguoi_hoc' | 'het_gio') => {
     outbox.clear();
     await queryClient.invalidateQueries({ queryKey: ['schedule'] });
@@ -377,7 +381,7 @@ function ExamScreen({ attempt }: { attempt: AttemptView & ServerAnchor }) {
   const onKey = (event: KeyboardEvent) => {
     const target = event.target as HTMLElement;
     // A violation dialog holds the exam until the learner says they understood (section 10.7).
-    if (alertNotice) return;
+    if (alertNotice || fullscreen.asking || reduced) return;
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (
       ['INPUT', 'SELECT', 'TEXTAREA'].includes(target.tagName) &&
@@ -525,6 +529,43 @@ function ExamScreen({ attempt }: { attempt: AttemptView & ServerAnchor }) {
     );
   }
 
+  if (fullscreen.asking || reduced)
+    return (
+      <div className="grid min-h-dvh place-items-center bg-background p-4">
+        <section
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="exam-guard"
+          className="flex w-full max-w-md flex-col items-center gap-4 rounded-2xl border border-border bg-surface p-6 text-center shadow-lg"
+        >
+          <Timer
+            deadlineAt={deadlineAt}
+            anchor={attempt}
+            onFiveMinutes={() => setNotice('Còn 5 phút')}
+            onTimeUp={timeIsUp}
+          />
+          <h1 id="exam-guard" className="text-xl font-semibold">
+            {fullscreen.left
+              ? 'Bạn đã thoát chế độ toàn màn hình'
+              : fullscreen.asking
+                ? 'Yêu cầu toàn màn hình'
+                : 'Hãy mở rộng cửa sổ thi'}
+          </h1>
+          <p>Đóng cửa sổ nổi hoặc chế độ chia màn hình và quay lại bài thi. Đồng hồ vẫn chạy.</p>
+          <WarningChip count={violationCount} />
+          {fullscreen.failed && (
+            <p role="alert">
+              Không thể bật toàn màn hình. Hãy kiểm tra quyền trình duyệt hoặc đổi thiết bị.
+            </p>
+          )}
+          {fullscreen.asking && (
+            <Button onClick={fullscreen.enter}>
+              {fullscreen.left ? 'Vào lại toàn màn hình' : 'Vào toàn màn hình'}
+            </Button>
+          )}
+        </section>
+      </div>
+    );
   if (phone) {
     return (
       <div className="flex min-h-dvh flex-col bg-background pb-[calc(4.5rem+env(safe-area-inset-bottom))]">
@@ -652,9 +693,6 @@ function ExamScreen({ attempt }: { attempt: AttemptView & ServerAnchor }) {
   return (
     <div className="flex min-h-dvh flex-col bg-background">
       <header className="sticky top-0 z-10 border-b border-border bg-surface">
-        {fullscreen.asking && (
-          <FullscreenPrompt left={fullscreen.left} onEnter={fullscreen.enter} />
-        )}
         {save.offline && <OfflineBanner />}
         {save.state.kind === 'error' && <SaveError message={save.state.message} />}
         {submit.isError &&
@@ -780,25 +818,6 @@ function SaveError({ message }: { message: string }) {
       className="border-b border-danger-border bg-danger-soft px-4 py-2 text-[13px] text-danger-foreground"
     >
       {message}
-    </div>
-  );
-}
-
-/** Section 8.7: the session asks for full screen on a computer (US-31 criterion 3). */
-function FullscreenPrompt({ left, onEnter }: { left: boolean; onEnter: () => void }) {
-  return (
-    <div
-      role="status"
-      className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-warning-border bg-warning-soft px-4 py-2 text-sm text-warning-foreground"
-    >
-      <span>
-        {left
-          ? 'Bạn đã thoát chế độ toàn màn hình. Ca thi này yêu cầu làm bài ở chế độ toàn màn hình.'
-          : 'Ca thi này yêu cầu làm bài ở chế độ toàn màn hình.'}
-      </span>
-      <Button size="sm" className="min-h-11" onClick={onEnter}>
-        {left ? 'Vào lại toàn màn hình' : 'Vào toàn màn hình'}
-      </Button>
     </div>
   );
 }

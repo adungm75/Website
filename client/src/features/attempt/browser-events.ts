@@ -2,6 +2,27 @@ import { browserTypesOf, type BrowserType, type Device } from '@app/shared';
 
 type Report = (type: BrowserType, details?: Record<string, string>) => void;
 
+// Detect large reductions only. Browser chrome, keyboards and rotation change the viewport too.
+export function reducedWindow(w: number, h: number, sw: number, sh: number, typing: boolean) {
+  if (!sw || !sh || !w || !h) return false;
+  const rotated = sw > sh !== w > h;
+  if (rotated && Math.abs(w - sh) < 12 && Math.abs(h - sw) < 96) return false;
+  return w < sw * 0.85 || (!typing && h < sh * 0.68);
+}
+export function mobileWindowReduced() {
+  const typing =
+    document.activeElement?.matches(
+      'input:not([type=radio]):not([type=checkbox]),textarea,[contenteditable=true]',
+    ) ?? false;
+  return reducedWindow(
+    window.outerWidth || innerWidth,
+    window.outerHeight || innerHeight,
+    screen.width,
+    screen.height,
+    typing,
+  );
+}
+
 /**
  * Turns browser events into the violation types of section 8.7 (US-31). It only reports; the
  * server decides what counts (US-32). On a computer a hidden page is a switched tab (04), which

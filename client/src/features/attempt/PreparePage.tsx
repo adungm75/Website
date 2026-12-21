@@ -7,7 +7,8 @@ import {
   type StartResult,
 } from '@app/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { mobileWindowReduced } from './browser-events';
 import { Link, useNavigate, useParams } from 'react-router';
 import { ListSkeleton, LoadError } from '@/components/load-error';
 import { Alert } from '@/components/ui/alert';
@@ -206,8 +207,15 @@ function ConsentStep({ onAgreed }: { onAgreed: () => void }) {
   );
 }
 
-/** H3: what the session is, and the Start button once it may be pressed (US-26). */
+function subscribeToSize(check: () => void) {
+  window.addEventListener('resize', check);
+  return () => window.removeEventListener('resize', check);
+}
+
+/** H3: session details and preflight checks, also when transferring an attempt. */
 export function PreparePage() {
+  const smallWindow = useSyncExternalStore(subscribeToSize, mobileWindowReduced);
+
   const id = String(useParams().id);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -248,6 +256,11 @@ export function PreparePage() {
     : 'off';
   const withdrawn =
     view.consent.withdrawn && cameraUseOf(session.proctoring, view.device) !== 'off';
+  const reduced = session.proctoring.enabled && view.device === 'dien_thoai' && smallWindow;
+  const unsupported =
+    session.proctoring.enabled &&
+    session.proctoring.fullscreen &&
+    document.fullscreenEnabled !== true;
   const canStart = view.blocked === null || view.blocked === 'chua_mo';
 
   const facts = [
@@ -266,7 +279,7 @@ export function PreparePage() {
             withdrawn
               ? `${CAMERA_TEXT[session.proctoring.camera]} (camera tắt với bạn vì bạn đã rút lại đồng ý)`
               : CAMERA_TEXT[session.proctoring.camera],
-            session.proctoring.fullscreen ? 'toàn màn hình trên máy tính' : null,
+            session.proctoring.fullscreen ? 'toàn màn hình bắt buộc' : null,
           ]
             .filter(Boolean)
             .join(', ')
@@ -345,10 +358,23 @@ export function PreparePage() {
           onWorking={setCameraOk}
         />
       )}
+      {reduced && (
+        <Alert tone="danger">
+          Hãy mở rộng cửa sổ thi và tắt chế độ chia màn hình trước khi vào thi.
+        </Alert>
+      )}
+      {unsupported && (
+        <Alert tone="danger">
+          Trình duyệt này không hỗ trợ toàn màn hình. Hãy dùng trình duyệt hoặc thiết bị khác trước
+          khi vào thi.
+        </Alert>
+      )}
       {start.isError && <Alert tone="danger">{start.error.message}</Alert>}
       <Button
         className="self-start"
         disabled={
+          reduced ||
+          unsupported ||
           view.blocked !== null ||
           view.consent.needed ||
           view.consent.birthDateNeeded ||

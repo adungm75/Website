@@ -1,6 +1,6 @@
 import type { BrowserType } from '@app/shared';
 import { afterEach, describe, expect, it } from 'vitest';
-import { BrowserEventCollector } from './browser-events';
+import { BrowserEventCollector, reducedWindow } from './browser-events';
 
 let collector: BrowserEventCollector | undefined;
 afterEach(() => {
@@ -86,4 +86,12 @@ describe('BrowserEventCollector on a phone (US-31 criterion 2)', () => {
     exitFullscreen();
     expect(reports).toEqual([{ type: '10' }]);
   });
+});
+
+it('recognises a reduced mobile window without treating rotation or a keyboard as a split', () => {
+  expect(reducedWindow(360, 800, 360, 800, false)).toBe(false);
+  expect(reducedWindow(800, 360, 800, 360, false)).toBe(false);
+  expect(reducedWindow(360, 400, 360, 800, true)).toBe(false);
+  expect(reducedWindow(265, 480, 360, 800, false)).toBe(true);
+  expect(reducedWindow(360, 420, 360, 800, false)).toBe(true);
 });

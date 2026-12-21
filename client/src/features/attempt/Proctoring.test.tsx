@@ -65,7 +65,7 @@ const sent = (event: string) => socket.sent.filter((message) => message.event ==
 
 describe('the exam page watches the browser (US-31)', () => {
   it('sends what happens to the server as it happens (criterion 1)', async () => {
-    open();
+    open({ proctoring: { ...ATTEMPT.proctoring, fullscreen: false } });
     await screen.findByText('Câu 1 / 1');
     Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
     document.dispatchEvent(new Event('visibilitychange'));
@@ -114,9 +114,11 @@ describe('the exam page watches the browser (US-31)', () => {
     expect(requestFullscreen).toHaveBeenCalledTimes(2);
   });
 
-  it('does not ask a phone for full screen', async () => {
+  it('protects the questions on a phone until full screen is confirmed', async () => {
     open({ device: 'dien_thoai' });
-    await screen.findByText(/Câu 1\/1/);
-    expect(screen.queryByRole('button', { name: /toàn màn hình/ })).toBeNull();
+    const button = await screen.findByRole('button', { name: 'Vào toàn màn hình' });
+    expect(screen.queryByText('Câu một?')).toBeNull();
+    await userEvent.setup().click(button);
+    expect(await screen.findByText(/Câu 1\/1/)).toBeInTheDocument();
   });
 });
