@@ -200,6 +200,7 @@ export function SignUpPage() {
         <TextField
           label="Mật khẩu"
           type="password"
+          revealable
           value={password}
           onChange={(event) => setPassword(event.target.value)}
           error={errors.password}

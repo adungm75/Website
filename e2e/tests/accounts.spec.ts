@@ -89,7 +89,7 @@ test.describe('Bản 1: tài khoản', () => {
     await page.goto('/dang-ky');
     await page.getByLabel('Họ và tên').fill('Người Dùng Thử');
     await page.getByLabel('Email').fill(email);
-    await page.getByLabel('Mật khẩu').fill('Matkhau@e2e123');
+    await page.getByLabel('Mật khẩu', { exact: true }).fill('Matkhau@e2e123');
     await page.getByRole('button', { name: 'Đăng ký', exact: true }).click();
 
     await page.getByLabel('Mã xác minh').fill(await mailedCode(email));
