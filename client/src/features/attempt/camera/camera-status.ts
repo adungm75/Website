@@ -8,10 +8,13 @@ export function describeCamera(status: CameraStatus | null): { text: string; ton
   switch (status.kind) {
     case 'starting':
       return { text: 'Đang mở camera…', tone: 'neutral' };
-    case 'running':
+    case 'running': {
       if (status.faces === null) return { text: 'Đang khởi động AI camera…', tone: 'neutral' };
-      if (status.faces === 0) return { text: 'Không thấy khuôn mặt', tone: 'warn' };
-      return { text: `Thấy ${status.faces} khuôn mặt`, tone: status.faces === 1 ? 'ok' : 'warn' };
+      const text = status.faces === 0 ? 'Không thấy khuôn mặt' : `Thấy ${status.faces} khuôn mặt`;
+      if (status.phone)
+        return { text: `${text} · Có thể có điện thoại trong khung hình`, tone: 'warn' };
+      return { text, tone: status.faces === 1 ? 'ok' : 'warn' };
+    }
     case 'model_failed':
       return {
         text: 'Camera đang bật nhưng AI camera không chạy được trên trình duyệt này',

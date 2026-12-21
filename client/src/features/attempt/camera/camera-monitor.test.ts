@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FromCameraWorker, ToCameraWorker } from '@/workers/camera-protocol';
 import { CameraMonitor, type CameraPorts, type CameraStatus } from './camera-monitor';
+import { describeCamera } from './camera-status';
 
 class FakeWorker {
   sent: ToCameraWorker[] = [];
@@ -68,6 +69,35 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe('CameraMonitor (US-38)', () => {
+  it('shows a sustained phone next to the unchanged face count until it disappears', async () => {
+    const camera = new CameraMonitor(
+      'may_tinh',
+      ports(),
+      {
+        status: (status) => statuses.push(status),
+        violation: (type) => violations.push(type),
+      },
+      undefined,
+      true,
+    );
+    await camera.start();
+    expect(worker.sent[0]).toMatchObject({ phoneDetection: true });
+    worker.reply({ kind: 'ready' });
+    const reading = (at: number, phone: boolean) =>
+      worker.reply({ kind: 'reading', at, faces: 1, yaw: 0, phone });
+    for (let at = 0; at < 2500; at += 500) reading(at, true);
+    expect(describeCamera(statuses.at(-1)!).text).toBe('Thấy 1 khuôn mặt');
+    reading(2500, true);
+    reading(3000, true);
+    expect(violations).toEqual(['11']);
+    expect(describeCamera(statuses.at(-1)!)).toEqual({
+      text: 'Thấy 1 khuôn mặt · Có thể có điện thoại trong khung hình',
+      tone: 'warn',
+    });
+    reading(3500, false);
+    expect(describeCamera(statuses.at(-1)!).text).toBe('Thấy 1 khuôn mặt');
+  });
+
   it('says so when the learner refuses the camera, and starts no worker', async () => {
     const denied = Object.assign(new Error('no'), { name: 'NotAllowedError' });
     const camera = monitor('may_tinh', { getUserMedia: () => Promise.reject(denied) });

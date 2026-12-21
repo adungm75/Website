@@ -42,6 +42,10 @@ class Stretch {
     return this.type;
   }
 
+  get active(): boolean {
+    return this.reported;
+  }
+
   reset(): void {
     this.since = null;
     this.reported = false;
@@ -51,7 +55,8 @@ class Stretch {
 /**
  * Turns the camera's readings into the violations of US-38 criterion 1: no face for more than
  * 3 seconds (01), two faces or more for at least 1 second (02), a head turned past 35° for more
- * than 3 seconds (03, computer only). Each is reported once, and again only after the condition
+ * than 3 seconds (03, computer only), or a phone for at least 2.5 seconds (11).
+ * Each is reported once, and again only after the condition
  * ended. Pure: the time comes with each reading, so tests run without a clock.
  */
 export class CameraRules {
@@ -72,6 +77,10 @@ export class CameraRules {
       true,
     );
     this.turnDegrees = thresholds?.turnDegrees ?? CAMERA_LIMITS.turnDegrees;
+  }
+
+  get phoneVisible(): boolean {
+    return this.phone.active;
   }
 
   /** @param at milliseconds on a steady clock (`performance.now()`). */

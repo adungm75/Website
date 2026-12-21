@@ -5,8 +5,6 @@ import {
   CAMERA_MODES,
   cameraThresholdsSchema,
   type CameraThresholds,
-  VIOLATION_LABELS,
-  VIOLATION_TYPES,
   type AiSettingsInput,
   type AiSettingsView,
   type AuditPage,
@@ -14,6 +12,7 @@ import {
 } from '@app/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent, type ReactNode } from 'react';
+import { ViolationSettings } from '@/components/ViolationSettings';
 import { ListSkeleton, LoadError } from '@/components/load-error';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -183,23 +182,7 @@ function ProctoringForm({ initial }: { initial: ProctoringDefaults }) {
           error={thresholdErrors.turnDegrees}
         />
       </fieldset>
-      <fieldset className="flex flex-col">
-        <legend className="font-medium">Loại vi phạm được tính</legend>
-        {VIOLATION_TYPES.filter((t) => t !== '11').map((type) => (
-          <Check
-            key={type}
-            label={`${type} · ${VIOLATION_LABELS[type]}`}
-            checked={values.countedTypes.includes(type)}
-            onChange={(on) =>
-              set({
-                countedTypes: on
-                  ? [...values.countedTypes, type]
-                  : values.countedTypes.filter((item) => item !== type),
-              })
-            }
-          />
-        ))}
-      </fieldset>
+      <ViolationSettings values={values} onChange={set} />
       {save.isError && <Alert tone="danger">{save.error.message}</Alert>}
       {save.isSuccess && <Alert tone="success">Đã lưu mặc định giám sát.</Alert>}
       <div>

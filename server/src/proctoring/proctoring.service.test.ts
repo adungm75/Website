@@ -114,6 +114,16 @@ describe('US-31 · receiving browser events', () => {
 });
 
 describe('US-38 · camera events', () => {
+  it('counts a phone as 11 when selected and gives the learner the phone reason', async () => {
+    await useSession({ proctoring: { phoneDetection: true, countedTypes: ['02', '11'] } });
+    expect(await proctoring.receive(learner(), event('11'))).toBe(true);
+    expect((await attempt()).violationCount).toBe(1);
+    const history = await proctoring.violationsOf(learner(), attemptId);
+    expect(history.violations).toMatchObject([
+      { type: '11', reason: expect.stringContaining('điện thoại') },
+    ]);
+  });
+
   it('accepts 01 to 03 from a computer when the session uses the camera', async () => {
     for (const type of ['01', '02', '03']) {
       expect(await proctoring.receive(learner(), event(type))).toBe(true);

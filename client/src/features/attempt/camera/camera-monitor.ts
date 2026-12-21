@@ -10,7 +10,7 @@ export type CameraStatus =
   /** No camera, or a browser without one. */
   | { kind: 'unavailable' }
   /** The camera is on; `faces` is null until the first frame is read. */
-  | { kind: 'running'; faces: number | null }
+  | { kind: 'running'; faces: number | null; phone?: boolean }
   /** The camera is on but the AI could not load on this browser. */
   | { kind: 'model_failed' }
   /** The camera was turned off or unplugged after it started. */
@@ -51,7 +51,7 @@ const MODELS_BASE = '/models';
  * at a time to the worker, at 5 a second on a computer and 2 on a phone. A frame is sent only once
  * the worker answered the last one, so a slow device reads fewer frames instead of falling behind,
  * and the page never waits for the AI. The worker's readings go through `CameraRules`, which says
- * when to report 01 to 03.
+ * when to report 01 to 03 and 11.
  */
 export class CameraMonitor {
   private readonly rules: CameraRules;
@@ -166,11 +166,14 @@ export class CameraMonitor {
     }
     this.busy = false;
     if (message.kind === 'skipped') return;
-    if (message.faces !== this.lastFaces) {
+    const events = this.rules.observe(message, message.at);
+    const phone = this.rules.phoneVisible;
+    const wasVisible = this.current.kind === 'running' && !!this.current.phone;
+    if (message.faces !== this.lastFaces || phone !== wasVisible) {
       this.lastFaces = message.faces;
-      this.setStatus({ kind: 'running', faces: message.faces });
+      this.setStatus({ kind: 'running', faces: message.faces, ...(phone && { phone }) });
     }
-    for (const type of this.rules.observe(message, message.at)) this.listener.violation(type);
+    for (const type of events) this.listener.violation(type);
   }
 
   private async tick(): Promise<void> {

@@ -1,8 +1,6 @@
 import {
   CAMERA_MODES,
   REVIEW_MODES,
-  VIOLATION_LABELS,
-  VIOLATION_TYPES,
   type ClassSummary,
   type CreateSessionsInput,
   type ExamSummary,
@@ -13,6 +11,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useId, useState, type FormEvent, type ReactNode } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
+import { ViolationSettings } from '@/components/ViolationSettings';
 import { ListSkeleton, LoadError } from '@/components/load-error';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -423,54 +422,12 @@ function SessionForm({
                   </option>
                 ))}
               </SelectField>
-              {values.config.proctoring.camera !== 'tat' && (
-                <>
-                  <Check
-                    label="Phát hiện điện thoại trong khung hình (thử nghiệm)"
-                    checked={!!values.config.proctoring.phoneDetection}
-                    onChange={(phoneDetection) =>
-                      setProctoring({
-                        phoneDetection,
-                        countedTypes: values.config.proctoring.countedTypes.filter(
-                          (t) => t !== '11',
-                        ),
-                      })
-                    }
-                  />
-                  <p className="text-[13px] text-subtle">
-                    Chỉ hoạt động khi bật camera. Mặc định ghi nhận để giám thị xem xét. Kiểm tra độ
-                    chính xác trước khi chọn tính vi phạm số 11.
-                  </p>
-                </>
-              )}
               <Check
                 label="Yêu cầu toàn màn hình trên mọi thiết bị"
                 checked={values.config.proctoring.fullscreen}
                 onChange={(fullscreen) => setProctoring({ fullscreen })}
               />
-              <fieldset className="flex flex-col">
-                <legend className="font-medium">Loại vi phạm được tính</legend>
-                <p className="text-[13px] text-subtle">
-                  Mất kết nối mạng chỉ được ghi nhận, không bao giờ tính.
-                </p>
-                {VIOLATION_TYPES.filter(
-                  (t) =>
-                    t !== '11' ||
-                    (values.config.proctoring.camera !== 'tat' &&
-                      values.config.proctoring.phoneDetection),
-                ).map((type) => (
-                  <Check
-                    key={type}
-                    label={`${type} · ${VIOLATION_LABELS[type]}`}
-                    checked={values.config.proctoring.countedTypes.includes(type)}
-                    onChange={(checked) =>
-                      setProctoring({
-                        countedTypes: toggle(values.config.proctoring.countedTypes, type, checked),
-                      })
-                    }
-                  />
-                ))}
-              </fieldset>
+              <ViolationSettings values={values.config.proctoring} onChange={setProctoring} />
             </>
           )}
         </Group>

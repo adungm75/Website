@@ -948,7 +948,8 @@ classDiagram
 - `CameraRules` là lớp thuần, nhận giờ theo từng khung hình nên test không cần đồng hồ.
 - `useCamera` (hook React) tạo và dừng `CameraMonitor` theo vòng đời trang H3, H4.
 
-- Khi bật phát hiện điện thoại, worker tải thêm [EfficientDet Lite0 int8 phiên bản 1](https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/int8/1/efficientdet_lite0.tflite) từ bản sao trong `client/public/models/`. Chỉ xét nhãn `cell phone` với điểm từ 0,55 trong ít nhất 2,5 giây. Các lần thấy liên tiếp tạo một sự kiện cho đến khi vật biến mất. Đây là ngưỡng thử nghiệm, cần đánh giá với thiết bị thật.
+- Khi bật phát hiện điện thoại, worker tải thêm [EfficientDet Lite0 int8 phiên bản 1](https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/int8/1/efficientdet_lite0.tflite) từ bản sao trong `client/public/models/`. Nếu nhãn `cell phone` đạt từ 0,15 đến dưới 0,55 và khung hình không vuông, worker kiểm tra lại trên vùng vuông quanh vật. Chỉ kết quả đạt ít nhất 0,55 ở một trong hai lần mới xác nhận điện thoại trong khung hình đó. Sau 2,5 giây liên tục, trang thi hiển thị thông báo bên cạnh số khuôn mặt và gửi sự kiện 11 một lần cho đến khi vật biến mất.
+- Khi thấy điện thoại và từ hai khuôn mặt trở lên, worker loại các khung mặt có ít nhất 75% diện tích nằm trong vùng điện thoại, giữ tối thiểu một mặt. Cách này giảm nguy cơ đếm cụm ống kính là mặt thứ hai. Hai mặt riêng biệt ngoài vùng điện thoại vẫn có thể gây cảnh báo 02. Các ngưỡng này cần được đánh giá thêm trên thiết bị thật.
 
 ## 4. Cơ sở dữ liệu
 

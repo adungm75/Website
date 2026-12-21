@@ -30,8 +30,8 @@ export const VIOLATION_LABELS: Record<ViolationType, string> = {
   '07': 'Cửa sổ mất tiêu điểm',
   '08': 'Chuột rời vùng thi',
   '09': 'Bấm phím chụp màn hình',
-  '11': 'Phát hiện điện thoại trong khung hình',
   '10': 'Thoát chế độ toàn màn hình',
+  '11': 'Phát hiện điện thoại trong khung hình',
 };
 
 /** `cau_hinh.xem_lai`: how much a learner sees of a submitted attempt (section 8.6). */
@@ -64,13 +64,13 @@ export const cameraThresholdsSchema = z.object({
 export type CameraThresholds = z.infer<typeof cameraThresholdsSchema>;
 
 /**
- * The proctoring of a session with every field required: what the administrator saves on Q3
- * (US-51), so that a change of one field never resets the others to section 8.4.
+ * The administrator's defaults on Q3 (US-51). Older settings omit phone detection.
  */
 export const proctoringSettingsSchema = z.object({
   enabled: z.boolean(),
   camera: z.enum(CAMERA_MODES),
   countedTypes,
+  phoneDetection: z.boolean().optional(),
   fullscreen: z.boolean(),
   thresholds: z.object({ noFaceSeconds, turnDegrees }),
 });

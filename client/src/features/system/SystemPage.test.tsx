@@ -37,6 +37,24 @@ const routes = (extra: Record<string, unknown> = {}) => ({
 });
 
 describe('system page Q3 (US-51)', () => {
+  it('lets the administrator opt into counting visible phones for new sessions', async () => {
+    const api = mockApi(
+      routes({
+        'PATCH /api/admin/proctoring-defaults': (call: { body: unknown }) => call.body as object,
+      }),
+    );
+    renderApp('/qt/he-thong');
+    const click = userEvent.setup();
+    await click.click(await screen.findByLabelText(/11 · .*điện thoại/));
+    await click.click(screen.getByRole('button', { name: 'Lưu mặc định giám sát' }));
+    await waitFor(() =>
+      expect(api.callsTo('PATCH /api/admin/proctoring-defaults')[0]?.body).toMatchObject({
+        phoneDetection: true,
+        countedTypes: expect.arrayContaining(['11']),
+      }),
+    );
+  });
+
   it('saves the proctoring defaults', async () => {
     const api = mockApi(
       routes({

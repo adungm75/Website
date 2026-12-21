@@ -34,6 +34,22 @@ const STRICT: ProctoringDefaults = {
 };
 
 describe('US-51 criterion 1 · proctoring defaults', () => {
+  it('inherits phone detection and honors an explicit opt-out by the teacher', async () => {
+    const defaults = {
+      ...DEFAULT_SESSION_CONFIG.proctoring,
+      phoneDetection: true,
+      countedTypes: ['11'],
+    };
+    await admin.patch('/api/admin/proctoring-defaults').send(defaults).expect(200);
+    const inherited = await openSession(ctx, fx);
+    expect(inherited.config.proctoring).toEqual(defaults);
+    const own = await openSession(ctx, fx, {
+      config: { proctoring: { phoneDetection: false } },
+    });
+    expect(own.config.proctoring.phoneDetection).toBeFalsy();
+    expect(own.config.proctoring.countedTypes).not.toContain('11');
+  });
+
   it('starts from section 8.4 and lets the administrator change it, with an audit entry', async () => {
     expect((await admin.get('/api/admin/proctoring-defaults').expect(200)).body).toEqual(
       DEFAULT_SESSION_CONFIG.proctoring,
