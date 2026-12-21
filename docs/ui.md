@@ -17,7 +17,8 @@ Bản vẽ tham khảo đã có trên bảng thiết kế của người dùng (
 - **Dùng tốt trên điện thoại:** vùng bấm cao tối thiểu 44 px; chữ câu hỏi từ 16 px; không có thao tác chỉ làm được bằng chuột; bấm vào chỗ nào trong thẻ đáp án cũng chọn được.
 - **Một bộ chọn kì học chung** cho người dạy ở thanh đầu trang.
 - **Đủ 4 trạng thái cho mỗi trang:** đang tải (skeleton), trống (kèm việc nên làm), lỗi (kèm nút thử lại), mất mạng.
-- **Không dùng logo**; tên hệ thống "Thi trắc nghiệm" dạng chữ màu chính.
+- **Quizz AI** dùng logo từ `logo.png` cho thanh điều hướng, tab trình duyệt và biểu tượng khi cài web. Bấm logo để về trang chính của vai trò hiện tại.
+- Trang `/` và `/dang-nhap` dùng chung màn hình. Máy tính đặt phần giới thiệu bên trái và biểu mẫu bên phải. Điện thoại đặt biểu mẫu ngay sau tiêu đề. Trạng thái máy chủ chỉ dành cho vận hành.
 - Không emoji trong giao diện. Biểu tượng dùng bộ nét (lucide-react), có `aria-hidden` khi chỉ để trang trí; nút chỉ có biểu tượng phải có `aria-label`.
 - Truy cập: dùng phần tử thật (`button`, `input`, `label`, `fieldset/legend`), focus thấy rõ, điều khiển được bằng bàn phím, hộp cảnh báo dùng `role="alertdialog"`.
 
@@ -57,7 +58,7 @@ Khai báo thành biến CSS trong Tailwind/shadcn (để sau thêm chế độ t
 
 | Mã | Màn hình | Đường dẫn | Nội dung chính | Thiết bị chính |
 |---|---|---|---|---|
-| C1 | Đăng nhập, đăng ký | `/dang-nhap`, `/dang-ky`, `/quen-mat-khau` | Các cách đăng nhập đang bật (Google lên đầu ở phổ thông); quên mật khẩu; nhập OTP/mã email | Cả hai |
+| C1 | Đăng nhập, đăng ký | `/`, `/dang-nhap`, `/dang-ky`, `/quen-mat-khau` | Các cách đăng nhập đang bật (Google lên đầu ở phổ thông); quên mật khẩu; nhập OTP/mã email | Cả hai |
 | C2 | Tài khoản | `/tai-khoan` | Hồ sơ, ngày sinh, liên kết Google/Microsoft, đổi mật khẩu, đồng ý giám sát (xem/rút), bật thông báo đẩy | Cả hai |
 | — | Xác nhận của phụ huynh | `/dong-y/:token` | Trang công khai, nội dung đồng ý, họ tên, quan hệ, nút "Tôi đồng ý" | Cả hai |
 | H1 | Lịch thi | `/lich-thi` | Ca thi đang mở, sắp tới, đã làm; lọc theo kì | Điện thoại |
@@ -191,7 +192,7 @@ Quy ước thành phần:
 - **Nút** (`client/src/components/ui/button.tsx`): cao mặc định 44 px (`h-11`), cỡ `sm` 36 px chỉ dùng trong bảng dày đặc trên máy tính, cỡ `lg` 48 px; biến thể `default` (màu chính), `outline` (nút phụ, viền `--border-strong`), `secondary`, `ghost`, `link`. **Không có biến thể màu đỏ** vì nút thường không bao giờ màu đỏ.
 - **Thành phần shadcn/ui** nằm trong `client/src/components/ui/` (style `radix-vega`); thêm bằng `npx shadcn@latest add <tên>`, sau đó chỉnh theo token ở trên và đổi chữ tiếng Anh thành tiếng Việt.
 - **Biểu tượng** dùng `lucide-react`, có `aria-hidden="true"` khi chỉ để trang trí; nút chỉ có biểu tượng phải có `aria-label`.
-- **Tên hệ thống** hiển thị bằng thành phần `SystemName` (chữ màu chính, không logo).
+- **Tên hệ thống** hiển thị bằng thành phần `SystemName` (logo kèm chữ Quizz AI màu chính).
 - **Tên gọi theo loại trường** lấy từ `client/src/lib/terms.ts` qua hook `useTerms()`.
 - **Bảng màn hình và đường dẫn** (mục 10.4) nằm trong `client/src/app/screens.ts`; bộ định tuyến sinh từ bảng này.
 

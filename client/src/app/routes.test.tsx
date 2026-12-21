@@ -64,28 +64,16 @@ describe('router', () => {
     mockApi(AS[visitor]);
     renderApp(path);
     expect(await heading(title)).toBeInTheDocument();
-    await waitFor(() => expect(document.title).toBe(`${title} · Thi trắc nghiệm`));
+    await waitFor(() => expect(document.title).toBe(`${title} · Quizz AI`));
   });
 
-  it('shows the home page with the system name as text and a sign-in link', async () => {
-    mockApi({ 'GET /api/health': { status: 'ok', database: 'ok' } });
+  it('offers sign-in directly on the branded home page', async () => {
+    mockApi();
     renderApp('/');
-    expect(await heading('Thi trắc nghiệm')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Đăng nhập' })).toHaveAttribute('href', '/dang-nhap');
-    expect(await screen.findByText('Máy chủ hoạt động bình thường')).toBeInTheDocument();
-    expect(document.querySelector('img')).toBeNull(); // decision 15: no logo
-  });
-
-  it('offers a retry on the home page when the server cannot be reached', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => {
-        throw new TypeError('Failed to fetch');
-      }),
-    );
-    renderApp('/');
-    expect(await screen.findByText('Không kết nối được tới máy chủ')).toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: 'Thử lại' }).length).toBeGreaterThan(0);
+    expect(await heading('Đăng nhập')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Quizz AI' })).toHaveAttribute('href', '/');
+    expect(screen.getByLabelText('Mật khẩu')).toBeInTheDocument();
+    expect(document.title).toBe('Quizz AI');
   });
 
   it('shows a not-found page with a way back for unknown paths', async () => {
@@ -95,10 +83,10 @@ describe('router', () => {
     expect(screen.getByRole('link', { name: 'Về trang chủ' })).toHaveAttribute('href', '/');
   });
 
-  it('uses the system name of the installation in the tab title', async () => {
+  it('keeps the product brand in the tab title', async () => {
     mockApi({ 'GET /api/config': { ...DEFAULT_CONFIG, systemName: 'Thi thử THPT' } });
     renderApp('/dang-nhap');
-    await waitFor(() => expect(document.title).toBe('Đăng nhập · Thi thử THPT'));
+    await waitFor(() => expect(document.title).toBe('Đăng nhập · Quizz AI'));
   });
 });
 

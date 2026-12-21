@@ -11,7 +11,7 @@ import { ExamLayout } from './layouts/ExamLayout';
 import { LearnerLayout } from './layouts/LearnerLayout';
 import { PublicLayout } from './layouts/PublicLayout';
 import { StaffLayout } from './layouts/StaffLayout';
-import { HomePage } from './pages/HomePage';
+
 import { NotFoundPage } from './pages/NotFoundPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
 import { RouteErrorPage } from './pages/RouteErrorPage';
@@ -70,6 +70,7 @@ export interface RouteHandle {
 
 /** Screens that exist; every other entry of the screen table is still a titled placeholder. */
 const PAGES: Record<string, ReactElement> = {
+  '/': <SignInPage />,
   '/dang-nhap': <SignInPage />,
   '/dang-ky': <SignUpPage />,
   '/quen-mat-khau': <ForgotPasswordPage />,
@@ -124,10 +125,14 @@ export function createRoutes({ dev }: { dev: boolean }): RouteObject[] {
     {
       errorElement: <RouteErrorPage />,
       children: [
-        { path: '/', element: <HomePage /> },
         {
           element: <GuestOnly />,
-          children: [{ element: <PublicLayout />, children: screenRoutes('guest') }],
+          children: [
+            {
+              element: <PublicLayout />,
+              children: screenRoutes('guest'),
+            },
+          ],
         },
         {
           element: <PublicLayout />,

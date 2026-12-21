@@ -26,6 +26,7 @@ export interface ScreenDef {
 
 export const SCREENS: readonly ScreenDef[] = [
   // Shared
+  { code: 'C1', path: '/', title: 'Quizz AI', area: 'guest', increment: 1 },
   { code: 'C1', path: '/dang-nhap', title: 'Đăng nhập', area: 'guest', increment: 1 },
   { code: 'C1', path: '/dang-ky', title: 'Đăng ký', area: 'guest', increment: 1 },
   { code: 'C1', path: '/quen-mat-khau', title: 'Quên mật khẩu', area: 'guest', increment: 1 },

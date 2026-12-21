@@ -1,4 +1,4 @@
-import { DEFAULT_SYSTEM_NAME, type PublicConfig, type SchoolType } from '@app/shared';
+import { type PublicConfig, type SchoolType } from '@app/shared';
 import { useQuery } from '@tanstack/react-query';
 import { createContext, useContext } from 'react';
 import { apiFetch } from './api';
@@ -12,7 +12,7 @@ export interface SchoolConfig {
 
 export const DEFAULT_SCHOOL_CONFIG: SchoolConfig = {
   schoolType: 'dai_hoc',
-  systemName: DEFAULT_SYSTEM_NAME,
+  systemName: 'Quizz AI',
 };
 
 /** Filled from the server by `SchoolConfigProvider`. */

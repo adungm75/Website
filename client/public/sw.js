@@ -12,7 +12,7 @@ function sameSitePath(value) {
 }
 
 self.addEventListener('push', (event) => {
-  let message = { title: 'Thi trắc nghiệm', body: '', url: '/', tag: '' };
+  let message = { title: 'Quizz AI', body: '', url: '/', tag: '' };
   try {
     message = { ...message, ...event.data.json() };
   } catch {
@@ -22,7 +22,7 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     self.registration.showNotification(message.title, {
       body: message.body,
-      icon: '/favicon.svg',
+      icon: '/quizz-192.png',
       // One per attempt: the alert of one learner does not replace another's.
       tag: message.tag || url,
       renotify: true,

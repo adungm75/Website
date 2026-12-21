@@ -25,7 +25,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from '@/components/ui/sheet';
-import { useSchoolConfig } from '@/lib/school-config';
+
 import { SelectedTermProvider } from '@/lib/SelectedTermProvider';
 import { useMe } from '@/lib/session';
 import { Breadcrumbs } from './Breadcrumbs';
@@ -88,14 +88,13 @@ function StaffNav({ role, onNavigate }: { role: Role | undefined; onNavigate?: (
 export function StaffLayout() {
   const role = useMe().data?.role;
   const [menuOpen, setMenuOpen] = useState(false);
-  const { systemName } = useSchoolConfig();
 
   return (
     <SelectedTermProvider>
       <div className="min-h-dvh md:grid md:grid-cols-[220px_minmax(0,1fr)]">
         <aside className="hidden border-r border-border bg-surface md:block">
           <div className="sticky top-0 flex max-h-dvh flex-col gap-2 overflow-y-auto p-3">
-            <SystemName to="/gv" className="px-3 py-2" />
+            <SystemName to={role === 'quan_tri' ? '/qt/nguoi-dung' : '/gv'} className="px-3 py-2" />
             <StaffNav role={role} />
           </div>
         </aside>
@@ -115,7 +114,9 @@ export function StaffLayout() {
               </SheetTrigger>
               <SheetContent side="left" className="w-64 gap-0">
                 <SheetHeader>
-                  <SheetTitle className="text-base font-bold text-primary">{systemName}</SheetTitle>
+                  <SheetTitle className="text-base font-bold text-primary">
+                    <SystemName to={role === 'quan_tri' ? '/qt/nguoi-dung' : '/gv'} />
+                  </SheetTitle>
                   <SheetDescription className="sr-only">Menu điều hướng</SheetDescription>
                 </SheetHeader>
                 <div className="overflow-y-auto px-3">

@@ -53,7 +53,7 @@ Là người phát triển, tôi muốn máy chủ có sẵn cấu trúc module,
 #### US-04 · Khung giao diện (2)
 Là người dùng, tôi muốn giao diện có sẵn bố cục và đường dẫn để mỗi màn hình về sau chỉ cần điền nội dung.
 1. *Cho* bất kỳ đường dẫn nào ở HD mục 10.4, *khi* mở nó, *thì* thấy một trang có tiêu đề đúng tên màn hình và tiêu đề tab "<tên> · Thi trắc nghiệm".
-2. *Cho* trang chủ, *khi* mở, *thì* thấy tên hệ thống dạng chữ màu `#2563EB` (không logo), chữ Be Vietnam Pro, nút "Đăng nhập" và trạng thái kết nối máy chủ (có nút "Thử lại" khi lỗi).
+2. Người chưa đăng nhập thấy logo Quizz AI, giới thiệu và biểu mẫu đăng nhập ngay trên trang chủ. Người đã đăng nhập được chuyển tới trang chính theo vai trò.
 3. *Cho* màn hình của người dạy, *khi* xem trên máy tính, *thì* có thanh bên với Trang chủ, Lớp học, Ngân hàng câu hỏi, Đề thi, Ca thi, Báo cáo (quản trị thêm Người dùng, Học vụ, Hệ thống); trên màn hình hẹp thanh bên thành ngăn kéo.
 4. *Cho* màn hình của người học, *khi* xem trên điện thoại, *thì* có thanh tab dưới cùng Lịch thi, Lớp, Kết quả, Tài khoản, mỗi tab cao ít nhất 44 px; trên máy tính là thanh ngang phía trên.
 5. *Cho* màn hình làm bài, *khi* mở, *thì* không có bất kỳ điều hướng nào.
@@ -386,7 +386,7 @@ Là người dạy, tôi muốn thấy ngay ai đang vi phạm để xử lý k�
 - Đáp án đúng chỉ hiện sau khi ca thi kết thúc. Trạng thái ca thi suy ra từ giờ máy chủ.
 - Học sinh dưới 16 tuổi: chưa có đồng ý của phụ huynh thì camera tắt.
 - Người học xem được ảnh bằng chứng của chính mình; ngoài ra chỉ người dạy của lớp.
-- Giao diện xanh dương và trắng, màu chính `#2563EB`, không logo, chữ Be Vietnam Pro, mỗi trang một câu hỏi.
+- Giao diện xanh dương và trắng, màu chính `#2563EB`, logo Quizz AI, chữ Be Vietnam Pro, mỗi trang một câu hỏi.
 
 ## 6. Kiểm tra yêu cầu theo 5 tiêu chí
 

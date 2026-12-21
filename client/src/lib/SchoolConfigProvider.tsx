@@ -14,7 +14,7 @@ export function SchoolConfigProvider({ children }: { children: ReactNode }) {
   const { data } = usePublicConfig();
   const value = useMemo<SchoolConfig>(
     () =>
-      data ? { schoolType: data.schoolType, systemName: data.systemName } : DEFAULT_SCHOOL_CONFIG,
+      data ? { ...DEFAULT_SCHOOL_CONFIG, schoolType: data.schoolType } : DEFAULT_SCHOOL_CONFIG,
     [data],
   );
   return <SchoolConfigContext.Provider value={value}>{children}</SchoolConfigContext.Provider>;

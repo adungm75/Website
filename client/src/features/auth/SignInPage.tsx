@@ -16,9 +16,9 @@ import { VerifyEmailStep } from './VerifyEmailStep';
 
 /** C1: sign in with Google or Microsoft, or with e-mail or phone number and a password. */
 export function SignInPage() {
-  usePageTitle('Đăng nhập');
   const [params] = useSearchParams();
   const location = useLocation();
+  usePageTitle(location.pathname === '/' ? undefined : 'Đăng nhập');
   const { data: config } = usePublicConfig();
   const refreshMe = useRefreshMe();
 

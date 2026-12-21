@@ -3,28 +3,14 @@ import { expect, test } from '@playwright/test';
 import { ADMIN, expectNoHorizontalOverflow, LEARNER, signInAs, TEACHER } from './support';
 
 test.describe('Bản 0: nền tảng', () => {
-  test('trang chủ hiện tên hệ thống, nối được máy chủ và dẫn tới trang đăng nhập', async ({
-    page,
-  }) => {
+  test('trang chủ tích hợp đăng nhập và logo', async ({ page }) => {
     await page.goto('/');
-    await expect(page.getByRole('heading', { level: 1, name: 'Thi trắc nghiệm' })).toBeVisible();
-    // The whole chain works: browser -> Vite proxy -> Express -> MySQL.
-    await expect(page.getByText('Máy chủ hoạt động bình thường')).toBeVisible();
-
-    await page.getByRole('link', { name: 'Đăng nhập' }).click();
-    await expect(page).toHaveURL(/\/dang-nhap$/);
-    await expect(page.getByRole('heading', { level: 1, name: 'Đăng nhập' })).toBeVisible();
-    await expect(page).toHaveTitle('Đăng nhập · Thi trắc nghiệm');
-  });
-
-  test('giao diện dùng chữ Be Vietnam Pro, màu chính #2563EB và không có logo', async ({
-    page,
-  }) => {
-    await page.goto('/');
-    const heading = page.getByRole('heading', { level: 1 });
-    await expect(heading).toHaveCSS('color', 'rgb(37, 99, 235)');
+    await expect(page.getByRole('link', { name: 'Quizz AI' })).toBeVisible();
+    await expect(page).toHaveTitle('Quizz AI');
+    const heading = page.getByRole('heading', { level: 1, name: 'Đăng nhập' });
+    await expect(heading).toBeVisible();
     await expect(heading).toHaveCSS('font-family', /Be Vietnam Pro/);
-    await expect(page.getByRole('link', { name: 'Đăng nhập' })).toHaveCSS(
+    await expect(page.getByRole('button', { name: 'Đăng nhập', exact: true })).toHaveCSS(
       'background-color',
       'rgb(37, 99, 235)',
     );
@@ -32,7 +18,7 @@ test.describe('Bản 0: nền tảng', () => {
     await expect
       .poll(() => page.evaluate(() => document.fonts.check('700 16px "Be Vietnam Pro"')))
       .toBe(true);
-    await expect(page.locator('img')).toHaveCount(0);
+    await expect(page.locator('img[src="/quizz-192.png"]')).toBeVisible();
   });
 
   test('người học: thanh tab ở dưới trên điện thoại, thanh ngang ở trên trên máy tính', async ({
