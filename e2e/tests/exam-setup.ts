@@ -102,11 +102,12 @@ export async function setUp(
           closeAt: at(times.closeIn),
           durationMinutes: times.durationMinutes,
           lateFullTime: times.lateFullTime ?? true,
-          // No camera unless a test asks for it: the fake camera shows no face, which counts.
+          // Only opt in to camera or fullscreen when the scenario handles their prompts.
           config: {
             ...times.config,
             proctoring: {
               camera: 'tat',
+              fullscreen: false,
               ...(times.config?.proctoring as Record<string, unknown> | undefined),
             },
           },
