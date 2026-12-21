@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { termLabel, useSelectedTerm } from '@/lib/selected-term';
 
 const SELECT_CLASS =
-  'h-11 w-40 min-w-0 truncate rounded-md border border-border-strong bg-surface px-2 text-sm sm:w-56 disabled:opacity-60';
+  'h-11 w-full min-w-0 truncate rounded-md border border-border-strong bg-surface px-2 text-sm sm:w-56 disabled:opacity-60';
 
 /** The term picker of the staff top bar: "Học kì 1 · 2026–2027" (docs/ui.md, section 10.3). */
 export function TermPicker() {
@@ -13,7 +13,7 @@ export function TermPicker() {
 
   if (terms.isPending) {
     return (
-      <div aria-hidden="true" className="h-11 w-40 animate-pulse rounded-md bg-muted sm:w-56" />
+      <div aria-hidden="true" className="h-11 w-full animate-pulse rounded-md bg-muted sm:w-56" />
     );
   }
   if (terms.isError) {

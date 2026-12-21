@@ -3,6 +3,7 @@ import { AlertDialog } from 'radix-ui';
 import { Octagon, ShieldAlert, TriangleAlert } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { Link } from 'react-router';
+import { ThemeToggle } from '@/components/ThemeToggle';
 import { EvidencePhoto } from '@/components/EvidencePhoto';
 import { Button } from '@/components/ui/button';
 import { formatSchoolClock } from '@/lib/school-time';
@@ -107,7 +108,7 @@ export function ViolationDialog({
     <AlertDialog.Root open={open} onOpenChange={(next) => !next && onClose()}>
       <AlertDialog.Portal>
         <AlertDialog.Overlay
-          className={cn('fixed inset-0 z-40', red ? 'bg-foreground/55' : 'bg-foreground/50')}
+          className={cn('fixed inset-0 z-40', red ? 'bg-overlay/55' : 'bg-overlay/50')}
         />
         {notice && (
           <AlertDialog.Content
@@ -217,7 +218,10 @@ export function StoppedPage({
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-4 p-4">
       <div className="flex flex-col items-start gap-2">
-        <Octagon aria-hidden="true" className="size-10 text-danger" />
+        <div className="flex w-full items-center justify-between">
+          <Octagon aria-hidden="true" className="size-10 text-danger" />
+          <ThemeToggle />
+        </div>
         <h1 className="text-xl font-semibold">Bài thi đã dừng</h1>
         <p className="text-subtle">{title}</p>
         <p>

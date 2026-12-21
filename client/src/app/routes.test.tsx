@@ -8,6 +8,8 @@ import { createRoutes } from './routes';
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  localStorage.removeItem('theme');
+  document.documentElement.classList.remove('dark');
 });
 
 const EMPTY_USER_LIST = { items: [], total: 0, page: 1, pageSize: 20 };
@@ -64,7 +66,23 @@ describe('router', () => {
     mockApi(AS[visitor]);
     renderApp(path);
     expect(await heading(title)).toBeInTheDocument();
+    expect(
+      await screen.findByRole('button', { name: 'Chuyển sang giao diện tối' }),
+    ).toBeInTheDocument();
     await waitFor(() => expect(document.title).toBe(`${title} · Quizz AI`));
+  });
+
+  it('keeps the chosen theme when switching layouts and saves both choices', async () => {
+    mockApi();
+    renderApp('/unknown');
+    fireEvent.click(screen.getByRole('button', { name: 'Chuyển sang giao diện tối' }));
+    expect(localStorage.getItem('theme')).toBe('dark');
+    fireEvent.click(screen.getByRole('link', { name: 'Về trang chủ' }));
+    await heading('Đăng nhập');
+    expect(document.documentElement).toHaveClass('dark');
+    fireEvent.click(screen.getByRole('button', { name: 'Chuyển sang giao diện sáng' }));
+    expect(document.documentElement).not.toHaveClass('dark');
+    expect(localStorage.getItem('theme')).toBe('light');
   });
 
   it('offers sign-in directly on the branded home page', async () => {

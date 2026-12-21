@@ -1,5 +1,6 @@
 import { CalendarDays, CircleUser, ClipboardCheck, Users, type LucideIcon } from 'lucide-react';
 import { NavLink, Outlet } from 'react-router';
+import { ThemeToggle } from '@/components/ThemeToggle';
 import { NotificationBell } from '@/components/NotificationBell';
 import { SystemName } from './SystemName';
 
@@ -18,9 +19,10 @@ export function LearnerLayout() {
   return (
     <div className="min-h-dvh pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:pb-0">
       <header className="sticky top-0 z-10 border-b border-border bg-surface">
-        <div className="mx-auto flex h-14 max-w-5xl items-center gap-6 px-4">
+        <div className="mx-auto flex h-14 max-w-5xl items-center gap-2 px-4 lg:gap-6">
           <SystemName to="/lich-thi" />
-          <div className="ml-auto md:order-last">
+          <div className="ml-auto flex items-center gap-1 md:order-last">
+            <ThemeToggle />
             <NotificationBell />
           </div>
           <nav

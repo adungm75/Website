@@ -62,10 +62,10 @@ function chipOf(row: MonitorLearner, now: number): { text: string; className: st
     case 'bi_dung':
       return {
         text: 'Bị dừng · 4 vi phạm',
-        className: 'border-danger-foreground bg-danger-foreground text-white',
+        className: 'border-danger-foreground bg-danger-foreground text-background',
       };
     case 'bao_do':
-      return { text: 'Báo đỏ 3/3', className: 'border-danger bg-danger text-white' };
+      return { text: 'Báo đỏ 3/3', className: 'border-danger bg-danger text-background' };
     case 'canh_bao':
       return {
         text: 'Cảnh báo 2/3',

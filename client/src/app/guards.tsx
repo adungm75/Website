@@ -1,6 +1,7 @@
 import type { Role } from '@app/shared';
 import { LoaderCircle } from 'lucide-react';
 import { Link, Navigate, Outlet, useLocation, useSearchParams } from 'react-router';
+import { ThemeToggle } from '@/components/ThemeToggle';
 import { Button } from '@/components/ui/button';
 import { ApiError } from '@/lib/api';
 import { destinationAfterSignIn, homePathFor, useCurrentUser, useMe } from '@/lib/session';
@@ -34,6 +35,7 @@ function SessionError({ error, onRetry }: { error: unknown; onRetry: () => void 
   const offline = error instanceof ApiError && error.isNetworkError;
   return (
     <CenteredMessage>
+      <ThemeToggle className="absolute top-3 right-4" />
       <p role="alert" className="text-base font-medium">
         {offline ? 'Không kết nối được tới máy chủ' : 'Không tải được phiên đăng nhập'}
       </p>
@@ -47,6 +49,7 @@ function ForbiddenPage({ home }: { home: string }) {
   usePageTitle('Không có quyền');
   return (
     <CenteredMessage>
+      <ThemeToggle className="absolute top-3 right-4" />
       <h1 className="text-xl font-semibold">Bạn không có quyền xem trang này</h1>
       <p className="text-subtle">Trang này dành cho vai trò khác với tài khoản của bạn.</p>
       <Button asChild>

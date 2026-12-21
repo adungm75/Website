@@ -12,7 +12,11 @@ export function SystemName({ to = '/', className }: { to?: string; className?: s
         className,
       )}
     >
-      <img src="/quizz-192.png" className="size-10 mix-blend-multiply" alt="" />
+      <img
+        src="/quizz-192.png"
+        className="size-10 rounded-lg mix-blend-multiply dark:mix-blend-normal"
+        alt=""
+      />
       {systemName}
     </Link>
   );

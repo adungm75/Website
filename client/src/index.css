@@ -20,6 +20,9 @@
   --primary-strong-text: #1e3a8a;
 
   /* Surfaces and text */
+  --public-background:
+    radial-gradient(ellipse at 15% 28%, #dbeafe, transparent 52%),
+    linear-gradient(120deg, #f8fbff, #eef2ff);
   --bg: #f8fafc;
   --surface: #ffffff;
   --text: #0f172a;
@@ -64,11 +67,14 @@
   --ring: var(--primary);
 }
 
-/* Dark theme of the exam page (docs/ui.md 10.1): the same tokens, redefined. */
+/* Dark theme across all screens and portals. */
 .dark {
-  /* The same blue as in light mode: white text on it keeps a 5:1 contrast. */
-  --primary: #2563eb;
-  --primary-hover: #1d4ed8;
+  --public-background:
+    radial-gradient(ellipse at 15% 28%, #172e57, transparent 54%),
+    linear-gradient(120deg, #0b1220, #101932);
+  --primary: #80b8ff;
+  --primary-hover: #a5ceff;
+  --primary-foreground: #0b1220;
   --primary-soft: #172554;
   --primary-strong-text: #bfdbfe;
 
@@ -109,6 +115,7 @@
   --radius-lg: 12px;
   --radius-xl: 16px;
 
+  --color-overlay: #0f172a;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-surface: var(--surface);

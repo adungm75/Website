@@ -18,12 +18,11 @@ import {
   CircleCheck,
   Flag,
   LayoutGrid,
-  Moon,
-  Sun,
   WifiOff,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
+import { ThemeToggle } from '@/components/ThemeToggle';
 import { ListSkeleton, LoadError } from '@/components/load-error';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -66,29 +65,6 @@ const CELL_LABEL: Record<CellState, string> = {
 };
 
 const points = (value: number) => `${String(value).replace('.', ',')} điểm`;
-
-/** Light or dark, for the whole exam page (docs/ui.md 10.1; US-27 criterion 6). */
-const THEME_KEY = 'examTheme';
-
-function useExamTheme() {
-  const [dark, setDark] = useState(() => {
-    try {
-      return window.localStorage.getItem(THEME_KEY) === 'dark';
-    } catch {
-      return false;
-    }
-  });
-  useEffect(() => {
-    document.documentElement.classList.toggle('dark', dark);
-    try {
-      window.localStorage.setItem(THEME_KEY, dark ? 'dark' : 'light');
-    } catch {
-      // Not remembered: the page still switches.
-    }
-    return () => document.documentElement.classList.remove('dark');
-  }, [dark]);
-  return [dark, () => setDark((value) => !value)] as const;
-}
 
 const FIVE_MINUTES = 5 * 60_000;
 /** A submit that hangs is given up after this, and tried again. */
@@ -206,7 +182,6 @@ function ExamScreen({ attempt }: { attempt: AttemptView & ServerAnchor }) {
   const { questions } = attempt;
   const phone = attempt.device === 'dien_thoai';
   const cardRef = useRef<HTMLElement>(null);
-  const [dark, toggleTheme] = useExamTheme();
   const [current, setCurrent] = useState(0);
   // The device's copy first: answers given offline or not yet sent before a reload win when
   // they are newer than the server's (US-28 criterion 3).
@@ -481,17 +456,6 @@ function ExamScreen({ attempt }: { attempt: AttemptView & ServerAnchor }) {
     </section>
   );
 
-  const themeButton = (
-    <Button
-      variant="ghost"
-      size="icon"
-      aria-label={dark ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối'}
-      onClick={toggleTheme}
-    >
-      {dark ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
-    </Button>
-  );
-
   if (stopped) {
     return (
       <StoppedScreen
@@ -508,6 +472,7 @@ function ExamScreen({ attempt }: { attempt: AttemptView & ServerAnchor }) {
   if (phase === 'time_up_sending') {
     return (
       <div className="mx-auto flex max-w-xl flex-col items-start gap-4 p-6">
+        <ThemeToggle className="self-end" />
         <h1 className="text-xl font-semibold">{attempt.title}</h1>
         <p role="status" className="text-lg font-medium">
           Hết giờ. Đang nộp bài…
@@ -523,6 +488,7 @@ function ExamScreen({ attempt }: { attempt: AttemptView & ServerAnchor }) {
   if (phase === 'time_up_done') {
     return (
       <div className="mx-auto flex max-w-xl flex-col items-start gap-4 p-6">
+        <ThemeToggle className="self-end" />
         <h1 className="text-xl font-semibold">{attempt.title}</h1>
         <p role="alert" className="text-lg font-medium">
           Hết giờ, bài đã được nộp tự động.
@@ -549,6 +515,7 @@ function ExamScreen({ attempt }: { attempt: AttemptView & ServerAnchor }) {
             onFiveMinutes={() => setNotice('Còn 5 phút')}
             onTimeUp={timeIsUp}
           />
+          <ThemeToggle />
           <h1 id="exam-guard" className="text-xl font-semibold">
             {fullscreen.left
               ? 'Bạn đã thoát chế độ toàn màn hình'
@@ -592,7 +559,7 @@ function ExamScreen({ attempt }: { attempt: AttemptView & ServerAnchor }) {
             />
             <SaveStatus save={save.state} pending={outbox.pendingCount > 0} compact />
             <div className="ml-auto flex items-center gap-1">
-              {themeButton}
+              <ThemeToggle />
               <WarningChip count={violationCount} />
             </div>
           </div>
@@ -714,7 +681,7 @@ function ExamScreen({ attempt }: { attempt: AttemptView & ServerAnchor }) {
           </div>
           <SaveStatus save={save.state} pending={outbox.pendingCount > 0} />
           <WarningChip count={violationCount} />
-          {themeButton}
+          <ThemeToggle />
           <Timer
             deadlineAt={deadlineAt}
             anchor={attempt}
@@ -1022,6 +989,7 @@ export function AttemptPage() {
   if (owner.error?.code === 'ATTEMPT_MOVED' || attempt.error?.code === 'ATTEMPT_MOVED')
     return (
       <main className="grid min-h-dvh place-content-center gap-4 p-5 text-center">
+        <ThemeToggle className="justify-self-end" />
         <h1 className="text-xl font-semibold">Phiên làm bài đã kết thúc</h1>
         <p>Bài thi đã chuyển sang phiên khác. Các câu trả lời đã lưu vẫn được giữ nguyên.</p>
         <Button asChild>
@@ -1033,6 +1001,7 @@ export function AttemptPage() {
   if (!attempt.isSuccess) {
     return (
       <div className="mx-auto flex max-w-3xl flex-col gap-4 p-4">
+        {attempt.isError && <ThemeToggle className="self-end" />}
         <h1 className="text-xl font-semibold">Làm bài</h1>
         {attempt.isError ? <LoadError what="bài làm" query={attempt} /> : <ListSkeleton />}
       </div>
@@ -1050,6 +1019,7 @@ export function AttemptPage() {
   if (attempt.data.status !== 'dang_lam') {
     return (
       <div className="mx-auto flex max-w-3xl flex-col items-start gap-4 p-4">
+        <ThemeToggle className="self-end" />
         <h1 className="text-xl font-semibold">{attempt.data.title}</h1>
         <p>Bài làm này đã được nộp.</p>
         <div className="flex flex-wrap gap-2">

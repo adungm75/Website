@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { Link, NavLink, Outlet } from 'react-router';
+import { ThemeToggle } from '@/components/ThemeToggle';
 import { Button } from '@/components/ui/button';
 import {
   Sheet,
@@ -100,7 +101,7 @@ export function StaffLayout() {
         </aside>
 
         <div className="flex min-h-dvh min-w-0 flex-col">
-          <header className="sticky top-0 z-10 flex h-14 items-center gap-2 border-b border-border bg-surface px-2 md:px-6">
+          <header className="sticky top-0 z-10 flex h-14 items-center sm:gap-2 border-b border-border bg-surface px-2 md:px-6">
             <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
               <SheetTrigger asChild>
                 <Button
@@ -127,9 +128,10 @@ export function StaffLayout() {
 
             <Breadcrumbs />
 
-            <div className="ml-auto shrink-0">
+            <div className="ml-auto min-w-0 flex-1 sm:flex-none">
               <TermPicker />
             </div>
+            <ThemeToggle />
             <NotificationBell />
             <Button asChild variant="ghost" size="icon" className="shrink-0">
               <Link to="/tai-khoan" aria-label="Tài khoản">

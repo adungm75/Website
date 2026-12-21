@@ -11,7 +11,8 @@ Bản vẽ tham khảo đã có trên bảng thiết kế của người dùng (
 
 ### 10.1 Nguyên tắc chung
 
-- **Chế độ thi tối giản:** khi làm bài, ẩn mọi điều hướng; chỉ còn câu hỏi, đồng hồ, trạng thái lưu, số cảnh báo và (trên máy tính) nút Nộp bài. Có chế độ tối, thay đổi bằng 1 nút bấm.
+- **Chế độ thi tối giản:** khi làm bài, ẩn mọi điều hướng; chỉ còn câu hỏi, đồng hồ, trạng thái lưu, số cảnh báo và (trên máy tính) nút Nộp bài.
+- **Giao diện sáng và tối** dùng chung trên mọi trang. Nút hình mặt trăng hoặc mặt trời ở đầu trang chuyển giao diện ngay, kể cả trong lúc làm bài. Trình duyệt lưu lựa chọn cho lần sau. Lần đầu mở trang, hệ thống dùng thiết lập cũ của màn hình làm bài nếu có, hoặc theo chế độ của thiết bị.
 - **Màu trạng thái dành riêng:** vàng cho cảnh báo, đỏ cho báo đỏ và dừng bài, xanh lá cho bình thường/đã lưu/đã nộp. Màu chủ đạo xanh dương; **nút thường không bao giờ màu đỏ**.
 - **Không chỉ dựa vào màu:** mọi trạng thái có chữ đi kèm ("Cảnh báo 2/3") và/hoặc biểu tượng.
 - **Dùng tốt trên điện thoại:** vùng bấm cao tối thiểu 44 px; chữ câu hỏi từ 16 px; không có thao tác chỉ làm được bằng chuột; bấm vào chỗ nào trong thẻ đáp án cũng chọn được.
@@ -24,7 +25,7 @@ Bản vẽ tham khảo đã có trên bảng thiết kế của người dùng (
 
 ### 10.2 Token thiết kế
 
-Khai báo thành biến CSS trong Tailwind/shadcn (để sau thêm chế độ tối không phải sửa từng màn hình).
+Các biến CSS trong Tailwind/shadcn dùng bảng màu sáng dưới đây và được định nghĩa lại cho giao diện tối.
 
 | Token | Giá trị | Dùng cho |
 |---|---|---|
@@ -166,7 +167,7 @@ Tên gọi "giảng viên" trong các câu trên lấy từ bảng tên gọi (p
 
 ## Phụ lục A. Cài đặt token trong mã
 
-Token khai báo một lần thành biến CSS trong `client/src/index.css` (khối `:root`), rồi đưa vào Tailwind bằng `@theme inline`. Màn hình **không viết mã màu trực tiếp**; chỉ dùng các lớp tiện ích dưới đây. Thêm chế độ tối chỉ cần định nghĩa lại khối `:root` dưới lớp `.dark`.
+Token khai báo một lần thành biến CSS trong `client/src/index.css` (khối `:root`), rồi đưa vào Tailwind bằng `@theme inline`. Màn hình **không viết mã màu trực tiếp**; chỉ dùng các lớp tiện ích dưới đây. Lớp `.dark` trên thẻ `html` đổi bảng màu cho cả trang và các hộp thoại.
 
 | Token (mục 10.2) | Biến CSS | Lớp Tailwind thường dùng |
 |---|---|---|

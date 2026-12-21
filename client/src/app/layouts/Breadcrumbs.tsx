@@ -16,10 +16,10 @@ export function Breadcrumbs() {
   }
 
   return (
-    <nav aria-label="Đường dẫn" className="min-w-0">
+    <nav aria-label="Đường dẫn" className="hidden min-w-0 sm:block">
       <ol className="flex items-center gap-1">
         {parents.map((parent) => (
-          <li key={parent.path} className="hidden items-center gap-1 sm:flex">
+          <li key={parent.path} className="hidden items-center gap-1 lg:flex">
             <Link
               to={generatePath(parent.path, params)}
               className="rounded-sm text-subtle hover:text-foreground"
