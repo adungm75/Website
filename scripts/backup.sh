@@ -1,8 +1,7 @@
 #!/usr/bin/env sh
 # Daily backup of the production stack: a dump of the database and the evidence photos.
 # Keeps the last $KEEP_DAYS days in $BACKUP_DIR. Example crontab line (02:30 every night):
-#   30 2 * * * cd /srv/thi-trac-nghiem && scripts/backup.sh >> backups/backup.log 2>&1
-# NOT TESTED yet: written on a machine without Docker (see README, "Triển khai lên VPS").
+#   30 2 * * * cd /srv/thi-trac-nghiem && umask 077 && mkdir -p backups && sh scripts/backup.sh >> backups/backup.log 2>&1
 set -eu
 
 COMPOSE="docker compose -f docker-compose.prod.yml"

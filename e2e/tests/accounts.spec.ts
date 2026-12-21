@@ -83,7 +83,7 @@ test.describe('Bản 1: tài khoản', () => {
   test('đăng ký bằng email, xác minh bằng mã trong thư, rồi đăng xuất', async ({
     page,
   }, testInfo) => {
-    test.skip(!(await mailpitIsUp()), 'Cần Mailpit để đọc mã xác minh (dev.cmd services)');
+    test.skip(!(await mailpitIsUp()), 'Cần Mailpit để đọc mã xác minh');
     const email = `e2e-${testInfo.project.name.replace(/\W/g, '').toLowerCase()}-${Date.now()}@example.com`;
 
     await page.goto('/dang-ky');

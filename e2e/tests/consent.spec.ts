@@ -29,7 +29,7 @@ test.describe('Bản 5: đồng ý giám sát', () => {
   test('US-40: chưa đồng ý thì phải đọc nội dung; từ chối thì không vào được; đồng ý rồi vào thi; rút lại ở Tài khoản', async ({
     browser,
   }, testInfo) => {
-    test.skip(!(await mailpitIsUp()), 'Cần Mailpit để tạo người học mới (dev.cmd services)');
+    test.skip(!(await mailpitIsUp()), 'Cần Mailpit để tạo người học mới');
     test.setTimeout(90_000);
     const page = await newLearner(browser, testInfo);
     const { schedule } = await setUp(browser, testInfo, ONE_QUESTION, [], { signedIn: [page] });

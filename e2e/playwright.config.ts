@@ -28,7 +28,7 @@ const iPhoneBrowser = process.env.E2E_WEBKIT === 'off' ? { browserName: 'chromiu
 
 /**
  * End-to-end tests (section 12.1) on a desktop browser and two emulated phones.
- * MySQL must be up (docker compose up -d db, or dev.cmd on Windows without Docker); Mailpit is
+ * MySQL must be up (docker compose up -d db); Mailpit is
  * optional (tests that read a mailed code are skipped without it).
  * Starting the API first resets and seeds the `_e2e` database.
  */

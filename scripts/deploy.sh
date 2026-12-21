@@ -1,7 +1,7 @@
 #!/usr/bin/env sh
+# For builds on the VPS only. Skip this script when loading prebuilt images.
 # Builds and (re)starts the production stack on the VPS. Run from the repository root.
 # Migrations run when the API container starts (Dockerfile, target `server`).
-# NOT TESTED yet: written on a machine without Docker (see README, "Triển khai lên VPS").
 set -eu
 
 COMPOSE="docker compose -f docker-compose.prod.yml"

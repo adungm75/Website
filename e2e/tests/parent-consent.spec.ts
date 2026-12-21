@@ -40,7 +40,7 @@ test.describe('Bản 5: đồng ý của phụ huynh', () => {
       testInfo.project.name !== 'Desktop Chrome',
       'Một lần là đủ: thư và G8 không theo thiết bị',
     );
-    test.skip(!(await mailpitIsUp()), 'Cần Mailpit để đọc thư (dev.cmd services)');
+    test.skip(!(await mailpitIsUp()), 'Cần Mailpit để đọc thư');
     test.setTimeout(120_000);
     const learner = await youngLearner(browser, testInfo);
     const { teacher, schedule } = await setUp(browser, testInfo, ONE_QUESTION, [], {
