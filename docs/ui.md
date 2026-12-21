@@ -47,7 +47,7 @@ Khai báo thành biến CSS trong Tailwind/shadcn (để sau thêm chế độ t
 
 ### 10.3 Điều hướng
 
-- **Người dạy và quản trị (máy tính):** thanh bên trái (rộng ~220 px): tên hệ thống, rồi Trang chủ, Lớp học, Ngân hàng câu hỏi, Đề thi, Ca thi, Báo cáo (quản trị thêm Người dùng, Học vụ, Hệ thống). Thanh đầu trang: breadcrumb, **bộ chọn kì học** ("Học kì 1 · 2026–2027"), chuông thông báo (chấm màu chính khi có mục chưa đọc), nút tài khoản. Màn hình hẹp: thanh bên thu thành biểu tượng hoặc ngăn kéo.
+- **Người dạy và quản trị (máy tính):** thanh bên trái (rộng ~220 px): tên hệ thống, rồi Trang chủ, Lớp học, Ngân hàng câu hỏi, Trợ lý AI, Đề thi, Ca thi, Báo cáo (quản trị thêm Người dùng, Học vụ, Hệ thống). Thanh đầu trang: breadcrumb, **bộ chọn kì học** ("Học kì 1 · 2026–2027"), chuông thông báo (chấm màu chính khi có mục chưa đọc), nút tài khoản. Màn hình hẹp: thanh bên thu thành biểu tượng hoặc ngăn kéo.
 - **Người dạy trên điện thoại:** thanh đầu gọn + ngăn kéo điều hướng; riêng trang giám sát có thanh dưới (mục 10.8).
 - **Người học trên điện thoại:** thanh tab dưới cùng: Lịch thi, Lớp, Kết quả, Tài khoản. Trên máy tính: thanh ngang phía trên.
 - **Vào thi:** từ H3 sang H4 là vào chế độ thi; chỉ rời chế độ thi khi nộp bài, hết giờ hoặc bị dừng ở lần vi phạm thứ 4.

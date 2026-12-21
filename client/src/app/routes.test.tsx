@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { apiError, DEFAULT_CONFIG, makeMe, mockApi } from '@/test/api-mock';
@@ -116,6 +116,7 @@ describe('access by sign-in state and role (US-09)', () => {
 
   it.each([
     ['learner', '/gv', '/lich-thi'],
+    ['learner', '/gv/tro-ly-ai', '/lich-thi'],
     ['learner', '/qt/nguoi-dung', '/lich-thi'],
     ['teacher', '/qt/nguoi-dung', '/gv'],
     ['teacher', '/lich-thi', '/gv'],
@@ -215,7 +216,7 @@ describe('layouts', () => {
     };
   };
 
-  it('gives teachers the six navigation entries of section 10.3 and no admin entries', async () => {
+  it('gives teachers the seven navigation entries of section 10.3 and no admin entries', async () => {
     mockApi(AS.teacher);
     renderApp('/gv');
     const { nav, names } = await navNames();
@@ -223,6 +224,7 @@ describe('layouts', () => {
       'Trang chủ',
       'Lớp học',
       'Ngân hàng câu hỏi',
+      'Trợ lý AI',
       'Đề thi',
       'Ca thi',
       'Báo cáo',
@@ -233,12 +235,23 @@ describe('layouts', () => {
     );
   });
 
+  it('opens the assistant from the mobile menu and closes the drawer', async () => {
+    mockApi(AS.teacher);
+    renderApp('/gv');
+    fireEvent.click(await screen.findByRole('button', { name: 'Mở menu điều hướng' }));
+    const drawer = await screen.findByRole('dialog');
+    fireEvent.click(within(drawer).getByRole('link', { name: 'Trợ lý AI' }));
+    expect(await heading('Trợ lý AI')).toBeInTheDocument();
+    expect(drawer).not.toBeInTheDocument();
+  });
+
   it('adds Người dùng, Học vụ and Hệ thống for administrators, on teacher screens too', async () => {
     mockApi(AS.admin);
     renderApp('/gv');
     const { names } = await navNames();
     expect(names.slice(-3)).toEqual(['Người dùng', 'Học vụ', 'Hệ thống']);
-    expect(names).toHaveLength(9);
+    expect(names).toContain('Trợ lý AI');
+    expect(names).toHaveLength(10);
   });
 
   it('shows where a nested staff page sits with a breadcrumb', async () => {

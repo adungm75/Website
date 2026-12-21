@@ -80,11 +80,16 @@ test.describe('Bản 0: nền tảng', () => {
       'Trang chủ',
       'Lớp học',
       'Ngân hàng câu hỏi',
+      'Trợ lý AI',
       'Đề thi',
       'Ca thi',
       'Báo cáo',
     ]);
 
+    await expect(nav.getByRole('link', { name: 'Trợ lý AI' })).toHaveAttribute(
+      'href',
+      '/gv/tro-ly-ai',
+    );
     await nav.getByRole('link', { name: 'Ngân hàng câu hỏi' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Ngân hàng câu hỏi' })).toBeVisible();
     if (isMobile) {

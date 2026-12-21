@@ -7,6 +7,7 @@ import {
   House,
   LibraryBig,
   Menu,
+  MessageCircle,
   School,
   Settings,
   UserCog,
@@ -44,6 +45,7 @@ const TEACHER_NAV: NavItem[] = [
   { to: '/gv', label: 'Trang chủ', icon: House, end: true },
   { to: '/gv/lop', label: 'Lớp học', icon: Users },
   { to: '/gv/cau-hoi', label: 'Ngân hàng câu hỏi', icon: LibraryBig },
+  { to: '/gv/tro-ly-ai', label: 'Trợ lý AI', icon: MessageCircle },
   { to: '/gv/de-thi', label: 'Đề thi', icon: FileText },
   { to: '/gv/ca-thi', label: 'Ca thi', icon: CalendarClock },
   { to: '/gv/bao-cao', label: 'Báo cáo', icon: ChartColumn },
@@ -116,7 +118,7 @@ export function StaffLayout() {
                   <SheetTitle className="text-base font-bold text-primary">{systemName}</SheetTitle>
                   <SheetDescription className="sr-only">Menu điều hướng</SheetDescription>
                 </SheetHeader>
-                <div className="px-3">
+                <div className="overflow-y-auto px-3">
                   <StaffNav role={role} onNavigate={() => setMenuOpen(false)} />
                 </div>
               </SheetContent>
