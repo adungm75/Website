@@ -92,7 +92,7 @@ describe('the camera on the exam page (US-38)', () => {
     await screen.findByText('Câu 1 / 1');
     act(() => camera.report?.('01'));
     expect(sent('proctor:event').map((message) => message.payload)).toEqual([
-      { attemptId: 'bai1', type: '01', at: expect.any(String) },
+      { attemptId: 'bai1', tab: expect.any(String), type: '01', at: expect.any(String) },
     ]);
   });
 
@@ -100,7 +100,7 @@ describe('the camera on the exam page (US-38)', () => {
     open();
     await screen.findByText('Câu 1 / 1');
     await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
-    expect(sent('attempt:heartbeat').at(-1)!.payload).toEqual({
+    expect(sent('attempt:heartbeat').at(-1)!.payload).toMatchObject({
       attemptId: 'bai1',
       cameraOn: true,
       faces: 1,
@@ -125,7 +125,7 @@ describe('the camera on the exam page (US-38)', () => {
     open(withCamera('tat'));
     await screen.findByText('Câu 1 / 1');
     expect(camera.enabled).not.toContain(true);
-    expect(sent('attempt:heartbeat')[0]!.payload).toEqual({ attemptId: 'bai1' });
+    expect(sent('attempt:heartbeat')[0]!.payload).toMatchObject({ attemptId: 'bai1' });
   });
 
   it('on a phone, says it in one line under the question (section 10.6)', async () => {

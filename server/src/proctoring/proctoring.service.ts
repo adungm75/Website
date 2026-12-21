@@ -14,7 +14,7 @@ import {
   type ViolationNotice,
   type ViolationType,
 } from '@app/shared';
-import type { AttemptsService } from '../attempts/attempts.service';
+import { examKey, type AttemptsService } from '../attempts/attempts.service';
 import type { SessionUser } from '../common/authz';
 import type { Clock } from '../common/clock';
 import type { Realtime } from '../realtime/relay';
@@ -25,7 +25,7 @@ import type { RedAlerts } from './teacher-alerts';
 import type { ProctoringRepository, RawEvent } from './proctoring.repository';
 import type { ViolationDecision, ViolationStateMachine } from './violation-state-machine';
 
-type Actor = Pick<SessionUser, 'id' | 'role'>;
+type Actor = Pick<SessionUser, 'id' | 'role' | 'sessionId'>;
 
 /**
  * What the attempt's page can report: its browser's types, and the camera's when it is used and
@@ -87,14 +87,16 @@ export class ProctoringService {
     const parsed = proctorEventSchema.safeParse(payload);
     if (!parsed.success) return null;
     const event = parsed.data;
+    const key = actor.sessionId ? examKey(actor, event.tab) : undefined;
     const found = await this.attempts.forProctoring(actor, event.attemptId);
     if (!found) return null;
     const { attempt, proctoring } = found;
+    if (key && key !== attempt.activeKey) return null;
     if (attempt.status !== 'dang_lam' || !proctoring.enabled) return null;
     if (!detectable(attempt, proctoring).includes(event.type)) return null;
     if (!this.budgets.attempt.take(attempt.id)) return null;
     const outcome = await this.queue.run(attempt.id, () =>
-      this.record(attempt.id, event, proctoring),
+      this.record(attempt.id, event, proctoring, key),
     );
     if (outcome === AttemptQueue.DROPPED || !outcome) return null;
     try {
@@ -129,7 +131,12 @@ export class ProctoringService {
     if (!this.budgets.heartbeat.take(actor.id)) return;
     const parsed = heartbeatSchema.safeParse(payload);
     if (!parsed.success) return;
-    await this.attempts.heartbeat(actor, parsed.data.attemptId, parsed.data.cameraOn);
+    await this.attempts.heartbeat(
+      actor,
+      parsed.data.attemptId,
+      parsed.data.cameraOn,
+      actor.sessionId ? examKey(actor, parsed.data.tab) : undefined,
+    );
   }
 
   /**
@@ -140,10 +147,12 @@ export class ProctoringService {
     attemptId: string,
     event: ProctorEvent,
     proctoring: SessionConfig['proctoring'],
+    key?: string,
   ): Promise<{ violationId: string; decision: ViolationDecision; at: Date } | null> {
     const raw: RawEvent = { ...event.details, type: event.type, clientAt: event.at };
     return this.attempts.underViolationLock(attemptId, async (attempt, control, db) => {
       const now = this.clock.now();
+      if (key && key !== attempt.activeKey) return null;
       if (attempt.status !== 'dang_lam' || now > attempt.deadlineAt) return null;
       const open = await this.repository.latestOpen(attemptId, db);
       const decision = this.machine.apply(

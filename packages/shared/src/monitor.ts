@@ -11,6 +11,9 @@ export const monitorLearnerSchema = z.object({
   attemptId: z.string().nullable(),
   status: z.enum(['chua_vao', 'dang_lam', 'da_nop', 'bi_dung']),
   device: z.enum(DEVICES).nullable(),
+  transfers: z
+    .array(z.object({ from: z.enum(DEVICES), to: z.enum(DEVICES), at: z.string() }))
+    .optional(),
   cameraOn: z.boolean(),
   answered: z.number().int(),
   /** `so_vi_pham`, 0..3. */

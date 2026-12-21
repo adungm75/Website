@@ -5,7 +5,7 @@ import {
   EVIDENCE_UPLOAD_SECONDS,
   type EvidenceLink,
 } from '@app/shared';
-import type { AttemptsService } from '../attempts/attempts.service';
+import { examKey, type AttemptsService } from '../attempts/attempts.service';
 import type { SessionUser } from '../common/authz';
 import type { Clock } from '../common/clock';
 import { AppError } from '../common/errors';
@@ -36,8 +36,16 @@ export class EvidenceService {
   ) {}
 
   /** `POST /api/attempts/:id/violations/:vid/evidence`. */
-  async upload(actor: Actor, attemptId: string, violationId: string, bytes: Buffer): Promise<void> {
+  async upload(
+    actor: Actor,
+    attemptId: string,
+    violationId: string,
+    bytes: Buffer,
+    tab?: string,
+  ): Promise<void> {
     const attempt = await this.attempts.requireOwn(actor, attemptId);
+    if (attempt.activeKey !== examKey(actor, tab))
+      throw new AppError(409, 'ATTEMPT_MOVED', 'Phiên làm bài đã kết thúc.');
     // US-40: no consent to the camera when the attempt started, no photo.
     if (!attempt.consentAt) {
       throw new AppError(403, 'NO_CAMERA_CONSENT', 'Bài làm này không dùng camera.');

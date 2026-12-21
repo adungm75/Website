@@ -219,7 +219,11 @@ export function PreparePage() {
   usePageTitle(prepare.data?.session.title ?? 'Chuẩn bị vào thi');
   const [cameraOk, setCameraOk] = useState(false);
   const start = useMutation({
-    mutationFn: () => apiFetch<StartResult>(`/sessions/${id}/start`, { method: 'POST', body: {} }),
+    mutationFn: () =>
+      apiFetch<StartResult>(`/sessions/${id}/start`, {
+        method: 'POST',
+        body: { transferVersion: prepare.data?.transferVersion },
+      }),
     onSuccess: async (result) => {
       await queryClient.invalidateQueries({ queryKey: ['schedule'] });
       await navigate(`/lam-bai/${result.attemptId}`);
@@ -286,82 +290,79 @@ export function PreparePage() {
         ))}
       </dl>
 
-      {view.activeAttemptId ? (
-        <>
-          <Alert tone="info">Bạn đang làm dở bài này. Thời gian vẫn đang chạy.</Alert>
-          <Button asChild className="self-start">
-            <Link to={`/lam-bai/${view.activeAttemptId}`}>Làm tiếp</Link>
-          </Button>
-        </>
-      ) : (
-        <>
-          {view.blocked === 'chua_mo' && (
-            <Countdown view={view} onOpen={() => void prepare.refetch()} />
-          )}
-          {view.blocked && view.blocked !== 'chua_mo' && (
-            <Alert tone="info">{START_BLOCK_MESSAGES[view.blocked]}</Alert>
-          )}
-          {canStart && view.consent.needed && (
-            <ConsentStep
-              onAgreed={() => {
-                void queryClient.invalidateQueries({ queryKey: ['consent'] });
-                void prepare.refetch();
-              }}
-            />
-          )}
-          {canStart && view.consent.birthDateNeeded && (
-            <Alert tone="info">
-              Hãy nhập ngày sinh ở <Link to="/tai-khoan">trang Tài khoản</Link> trước khi vào thi.
-            </Alert>
-          )}
-          {canStart && view.consent.parentNeeded && (
-            <section
-              aria-labelledby="parent-title"
-              className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-4"
-            >
-              <h2 id="parent-title" className="font-semibold">
-                Đồng ý của phụ huynh
-              </h2>
-              <p className="text-[13px] text-subtle">
-                Chưa có đồng ý của phụ huynh nên ca thi này không dùng camera; trình duyệt vẫn được
-                giám sát.
-              </p>
-              <ParentRequest />
-            </section>
-          )}
-          {canStart && withdrawn && (
-            <Alert tone="info">
-              Bạn đã rút lại đồng ý dùng camera nên ca thi này không dùng camera. Bạn có thể đồng ý
-              lại ở trang Tài khoản.
-            </Alert>
-          )}
-          {/* Only while the learner may still start: a closed session needs no camera. */}
-          {cameraUse !== 'off' && canStart && (
-            <CameraCheck
-              sessionId={session.id}
-              device={view.device}
-              use={cameraUse}
-              onWorking={setCameraOk}
-            />
-          )}
-          {start.isError && <Alert tone="danger">{start.error.message}</Alert>}
-          <Button
-            className="self-start"
-            disabled={
-              view.blocked !== null ||
-              view.consent.needed ||
-              view.consent.birthDateNeeded ||
-              start.isPending ||
-              (cameraUse === 'required' && !cameraOk)
-            }
-            onClick={() => start.mutate()}
-          >
-            Vào thi
-          </Button>
+      {view.activeAttemptId && (
+        <Alert tone="info">
+          Bạn đang làm dở bài này. Thời gian vẫn đang chạy. Khi tiếp tục, phiên ở thiết bị hoặc tab
+          khác sẽ bị khóa. Chỉ các câu trả lời đã lưu trên máy chủ được chuyển sang.
+        </Alert>
+      )}
+      {view.blocked === 'chua_mo' && (
+        <Countdown view={view} onOpen={() => void prepare.refetch()} />
+      )}
+      {view.blocked && view.blocked !== 'chua_mo' && (
+        <Alert tone="info">{START_BLOCK_MESSAGES[view.blocked]}</Alert>
+      )}
+      {canStart && view.consent.needed && (
+        <ConsentStep
+          onAgreed={() => {
+            void queryClient.invalidateQueries({ queryKey: ['consent'] });
+            void prepare.refetch();
+          }}
+        />
+      )}
+      {canStart && view.consent.birthDateNeeded && (
+        <Alert tone="info">
+          Hãy nhập ngày sinh ở <Link to="/tai-khoan">trang Tài khoản</Link> trước khi vào thi.
+        </Alert>
+      )}
+      {canStart && view.consent.parentNeeded && (
+        <section
+          aria-labelledby="parent-title"
+          className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-4"
+        >
+          <h2 id="parent-title" className="font-semibold">
+            Đồng ý của phụ huynh
+          </h2>
           <p className="text-[13px] text-subtle">
-            Khi vào thi, đồng hồ bắt đầu chạy theo giờ máy chủ và không dừng lại khi tải lại trang.
+            Chưa có đồng ý của phụ huynh nên ca thi này không dùng camera; trình duyệt vẫn được giám
+            sát.
           </p>
-        </>
+          <ParentRequest />
+        </section>
+      )}
+      {canStart && withdrawn && (
+        <Alert tone="info">
+          Bạn đã rút lại đồng ý dùng camera nên ca thi này không dùng camera. Bạn có thể đồng ý lại
+          ở trang Tài khoản.
+        </Alert>
+      )}
+      {/* Only while the learner may still start: a closed session needs no camera. */}
+      {cameraUse !== 'off' && canStart && (
+        <CameraCheck
+          sessionId={session.id}
+          device={view.device}
+          use={cameraUse}
+          onWorking={setCameraOk}
+        />
+      )}
+      {start.isError && <Alert tone="danger">{start.error.message}</Alert>}
+      <Button
+        className="self-start"
+        disabled={
+          view.blocked !== null ||
+          view.consent.needed ||
+          view.consent.birthDateNeeded ||
+          start.isPending ||
+          (cameraUse === 'required' && !cameraOk)
+        }
+        onClick={() => start.mutate()}
+      >
+        {view.activeAttemptId ? 'Làm tiếp' : 'Vào thi'}
+      </Button>
+      {!view.activeAttemptId && (
+        <p className="text-[13px] text-subtle">
+          Khi vào thi, đồng hồ bắt đầu chạy theo giờ máy chủ và không dừng lại khi tải lại trang.
+        </p>
       )}
     </div>
   );

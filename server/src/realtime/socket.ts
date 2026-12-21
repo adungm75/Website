@@ -59,6 +59,7 @@ export function createSocketServer(
     // message arrived, whether it was kept and in which violation, for its photo (US-39);
     // nothing about counting goes back this way.
     socket.on('proctor:event', (payload: unknown, ack?: unknown) => {
+      if (!user.sessionId) return;
       deps.proctoring
         .accept(user, payload)
         .then(
@@ -92,6 +93,7 @@ export function createSocketServer(
       if (typeof sessionId === 'string') void socket.leave(examSessionRoom(sessionId));
     });
     socket.on('attempt:heartbeat', (payload: unknown) => {
+      if (!user.sessionId) return;
       deps.proctoring.heartbeat(user, payload).catch((error: unknown) => {
         deps.logger.error({ err: error, userId: user.id }, 'could not record a heartbeat');
       });

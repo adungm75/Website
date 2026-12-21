@@ -167,3 +167,4 @@ Rà theo OWASP Top 10, mỗi mục có ít nhất một test API:
 
 - Mở trang chủ ở 360 px và trên máy tính. Kiểm tra logo, tiêu đề, đăng nhập trực tiếp, điều hướng theo vai trò và đường dẫn cũ.
 - Quản trị viên tạo lớp cho người dạy. Xác nhận xóa lớp, đề chưa dùng. Thử lưu trữ khi còn ca mở, sau khi hủy ca và sau khi có kết quả. Khôi phục và đối chiếu kết quả.
+- Chuyển qua lại giữa hai thiết bị, hai tab và thử chuyển đồng thời. Kiểm tra quyền đọc đề, lưu đáp án, nộp bài, tín hiệu giám sát, ảnh và thời gian còn lại. Ngắt mạng thiết bị cũ, kết nối lại và kiểm tra nó không lấy lại quyền.

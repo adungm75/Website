@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   fillBlankAnswerSchema,
   matchingAnswerSchema,
@@ -37,7 +38,20 @@ import type {
 import type { Grader } from './grading/grader';
 import type { Permutation, PermutationBuilder } from './permutation';
 
-type Actor = Pick<SessionUser, 'id' | 'role'>;
+type Actor = Pick<SessionUser, 'id' | 'role' | 'sessionId'>;
+export function examKey(actor: Actor, tab = '') {
+  return createHash('sha256')
+    .update(JSON.stringify([actor.sessionId, tab]))
+    .digest('hex');
+}
+function assertOwner(attempt: Pick<Attempt, 'activeKey'>, key: string) {
+  if (attempt.activeKey !== key)
+    throw new AppError(
+      409,
+      'ATTEMPT_MOVED',
+      'Phiên làm bài đã kết thúc. Hãy vào lịch thi để tiếp tục trên thiết bị này.',
+    );
+}
 type ExamContent = Awaited<ReturnType<ExamsService['contentForAttempt']>>;
 
 /** What the proctoring module may change on a locked attempt (US-32, US-36). */
@@ -132,7 +146,14 @@ export class AttemptsService {
       device,
       attemptsUsed: attempts.length,
       activeAttemptId: active?.id ?? null,
-      blocked: active ? null : this.blockOf(session, attempts, device),
+      ...(active && {
+        transferVersion: Array.isArray(active.transfers) ? active.transfers.length : 0,
+      }),
+      blocked: active
+        ? session.config.devices === 'chi_may_tinh' && device !== 'may_tinh'
+          ? 'sai_thiet_bi'
+          : null
+        : this.blockOf(session, attempts, device),
       consent: {
         needed: proctors && consent.state === 'chua',
         cameraAllowed: proctors && consent.cameraConsentAt !== null,
@@ -144,7 +165,14 @@ export class AttemptsService {
   }
 
   /** An attempt in progress is given back; otherwise a new one, if the learner may start. */
-  async start(actor: Actor, sessionId: string, userAgent?: string): Promise<StartResult> {
+  async start(
+    actor: Actor,
+    sessionId: string,
+    userAgent?: string,
+    tab?: string,
+    transferVersion?: unknown,
+  ): Promise<StartResult> {
+    const activeKey = examKey(actor, tab);
     const device = AttemptsService.deviceOf(userAgent);
     // Checked and read before the lock is taken, so the transaction itself stays short.
     const checked = await this.sessions.forLearner(actor, sessionId);
@@ -172,7 +200,39 @@ export class AttemptsService {
       const session = await this.sessions.reloadForAttempt(checked, db);
       const attempts = await this.repository.listOf(sessionId, actor.id, db);
       const active = attempts.find((attempt) => attempt.status === 'dang_lam');
-      if (active) return { attemptId: active.id, resumed: true, startedAt: active.startedAt };
+      if (active) {
+        if (session.config.devices === 'chi_may_tinh' && device !== 'may_tinh')
+          throw this.blockedError('sai_thiet_bi');
+        const locked = await this.repository.lock(active.id, db);
+        if (locked.status !== 'dang_lam') throw this.submittedError();
+        const moved = locked.activeKey !== activeKey || locked.device !== device;
+        if (moved) {
+          const history = Array.isArray(locked.transfers) ? locked.transfers : [];
+          if (history.length !== transferVersion)
+            throw new AppError(
+              409,
+              'TRANSFER_REQUIRED',
+              'Phiên thi đã thay đổi. Hãy xác nhận lại để chuyển thiết bị.',
+            );
+          if (consent.state === 'chua') throw this.consentRequired();
+          if (consent.birthDateNeeded) throw this.birthDateRequired();
+          await this.repository.transfer(
+            active.id,
+            {
+              activeKey,
+              device,
+              consentAt: consent.cameraConsentAt,
+              transfers: [
+                ...history,
+                { from: locked.device, to: device, at: this.clock.now().toISOString() },
+              ],
+            },
+            db,
+          );
+        }
+        return { attemptId: active.id, resumed: true, startedAt: active.startedAt, moved };
+      }
+      if (transferVersion !== undefined) throw this.submittedError();
       const blocked = this.blockOf(session, attempts, device);
       if (blocked) throw this.blockedError(blocked);
       // A proctored exam starts only after the learner agreed (or agreed and withdrew, in which
@@ -198,6 +258,7 @@ export class AttemptsService {
           attemptNo: (attempts[0]?.attemptNo ?? 0) + 1,
           permutation,
           device,
+          activeKey,
           startedAt: now,
           deadlineAt: session.schedule.deadline(now),
           consentAt: consent.cameraConsentAt,
@@ -206,6 +267,11 @@ export class AttemptsService {
       );
       return { attemptId: attempt.id, resumed: false, startedAt: now };
     });
+    if (result.moved)
+      this.observer.transferred?.(
+        { id: result.attemptId, examSessionId: sessionId, learnerId: actor.id },
+        this.clock.now(),
+      );
     if (!result.resumed) {
       this.observer.started(
         { id: result.attemptId, examSessionId: sessionId, learnerId: actor.id },
@@ -215,12 +281,19 @@ export class AttemptsService {
     return { attemptId: result.attemptId, resumed: result.resumed };
   }
 
-  async get(actor: Actor, attemptId: string): Promise<AttemptView> {
+  async checkOwner(actor: Actor, attemptId: string, tab?: string) {
+    const attempt = await this.repository.owner(attemptId);
+    if (!attempt || attempt.learnerId !== actor.id)
+      throw new AppError(404, 'NOT_FOUND', 'Không tìm thấy bài làm này.');
+    assertOwner(attempt, examKey(actor, tab));
+  }
+  async get(actor: Actor, attemptId: string, tab?: string): Promise<AttemptView> {
     const attempt = await this.repository.findById(attemptId);
     if (!attempt) throw new AppError(404, 'NOT_FOUND', 'Không tìm thấy bài làm này.');
     if (attempt.learnerId !== actor.id) {
       throw new AppError(403, 'FORBIDDEN', 'Đây không phải bài làm của bạn.');
     }
+    if (attempt.status === 'dang_lam') assertOwner(attempt, examKey(actor, tab));
     const session = await this.sessions.ofAttempt(attempt.examSessionId);
     const content = await this.exams.contentForAttempt(session.examId);
     const pointsOf = new Map(content.map((item) => [item.question.id, item.points]));
@@ -277,6 +350,7 @@ export class AttemptsService {
     actor: Actor,
     attemptId: string,
     input: z.output<typeof saveAnswersSchema>,
+    tab?: string,
   ): Promise<SaveAnswersResult> {
     const attempt = await this.owned(actor, attemptId);
     this.refuseIfClosed(attempt);
@@ -285,6 +359,7 @@ export class AttemptsService {
     const now = this.clock.now();
     const stored = await this.repository.transaction(async (db) => {
       const locked = await this.repository.lock(attemptId, db);
+      assertOwner(locked, examKey(actor, tab));
       this.refuseIfClosed(locked);
       return this.applyAnswers(locked, input.answers, now, db);
     });
@@ -300,6 +375,7 @@ export class AttemptsService {
     actor: Actor,
     attemptId: string,
     input: z.output<typeof submitSchema>,
+    tab?: string,
   ): Promise<SubmitResult> {
     const attempt = await this.owned(actor, attemptId);
     if (attempt.status !== 'dang_lam') throw this.submittedError();
@@ -309,6 +385,7 @@ export class AttemptsService {
     this.checkAnswers(content, answers);
     await this.repository.transaction(async (db) => {
       const locked = await this.repository.lock(attemptId, db);
+      assertOwner(locked, examKey(actor, tab));
       if (locked.status !== 'dang_lam') throw this.submittedError();
       await this.applyAnswers(locked, answers, now, db);
       await this.finish(locked, content, input.method, now, db);
@@ -490,12 +567,17 @@ export class AttemptsService {
   }
 
   /** A heartbeat from the exam page (US-31 criterion 4), dated by the server. */
-  async heartbeat(actor: Actor, attemptId: string, cameraOn?: boolean): Promise<void> {
+  async heartbeat(
+    actor: Actor,
+    attemptId: string,
+    cameraOn?: boolean,
+    key?: string,
+  ): Promise<void> {
     const attempt = await this.ownAttempt(actor, attemptId);
     if (!attempt) return;
     // Without a consent to the camera, it is off whatever the page says (US-40, US-41).
     const camera = cameraOn === undefined ? undefined : cameraOn && attempt.consentAt !== null;
-    await this.repository.heartbeat(attemptId, this.clock.now(), camera);
+    await this.repository.heartbeat(attemptId, this.clock.now(), camera, key);
   }
 
   /** The learner's own attempt, or null (for messages that are dropped, never answered). */

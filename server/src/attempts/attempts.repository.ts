@@ -22,10 +22,18 @@ export type AttemptFigureRow = Pick<
 
 /** BAI_THI and TRA_LOI. */
 export interface AttemptsRepository {
+  owner(id: string): Promise<Pick<Attempt, 'learnerId' | 'activeKey'> | null>;
   findById(id: string): Promise<AttemptRow | null>;
   /** The learner's attempts of a session, the latest first. */
   listOf(sessionId: string, learnerId: string, db?: Prisma.TransactionClient): Promise<Attempt[]>;
-  /** Holds the attempt until the transaction ends: saves and the submit never overlap. */
+  transfer(
+    id: string,
+    data: Pick<Attempt, 'activeKey' | 'device' | 'consentAt'> & {
+      transfers: Prisma.InputJsonValue;
+    },
+    db: Prisma.TransactionClient,
+  ): Promise<void>;
+  /** Serializes transfers, saves and submission. */
   lock(id: string, db: Prisma.TransactionClient): Promise<Attempt>;
   answersOf(attemptId: string, db: Prisma.TransactionClient): Promise<Answer[]>;
   saveAnswer(
@@ -73,7 +81,7 @@ export interface AttemptsRepository {
    * A heartbeat of an attempt in progress: its time, the end of a lost signal, and whether the
    * camera is on (`camera_bat`, shown on G8), when the page says.
    */
-  heartbeat(id: string, at: Date, cameraOn?: boolean): Promise<void>;
+  heartbeat(id: string, at: Date, cameraOn?: boolean, activeKey?: string | null): Promise<void>;
   /**
    * Marks, once, every attempt in progress whose last heartbeat (or start, before the first)
    * was before `before`. @returns the ids marked.
@@ -94,6 +102,7 @@ export interface AttemptsRepository {
       attemptNo: number;
       permutation: Permutation;
       device: Device;
+      activeKey: string;
       startedAt: Date;
       deadlineAt: Date;
       /** The consent that lets the camera run, or null (US-40). */
@@ -106,6 +115,12 @@ export interface AttemptsRepository {
 export class PrismaAttemptsRepository implements AttemptsRepository {
   constructor(private readonly prisma: PrismaClient) {}
 
+  owner(id: string) {
+    return this.prisma.attempt.findUnique({
+      where: { id },
+      select: { learnerId: true, activeKey: true },
+    });
+  }
   findById(id: string): Promise<AttemptRow | null> {
     return this.prisma.attempt.findUnique({ where: { id }, include: { answers: true } });
   }
@@ -128,6 +143,7 @@ export class PrismaAttemptsRepository implements AttemptsRepository {
       attemptNo: number;
       permutation: Permutation;
       device: Device;
+      activeKey: string;
       startedAt: Date;
       deadlineAt: Date;
       /** The consent that lets the camera run, or null (US-40). */
@@ -142,6 +158,7 @@ export class PrismaAttemptsRepository implements AttemptsRepository {
         attemptNo: data.attemptNo,
         permutation: data.permutation as unknown as Prisma.InputJsonValue,
         device: data.device,
+        activeKey: data.activeKey,
         startedAt: data.startedAt,
         deadlineAt: data.deadlineAt,
         consentAt: data.consentAt,
@@ -149,6 +166,15 @@ export class PrismaAttemptsRepository implements AttemptsRepository {
     });
   }
 
+  async transfer(
+    id: string,
+    data: Pick<Attempt, 'activeKey' | 'device' | 'consentAt'> & {
+      transfers: Prisma.InputJsonValue;
+    },
+    db: Prisma.TransactionClient,
+  ) {
+    await db.attempt.update({ where: { id }, data: { ...data, cameraOn: false } });
+  }
   async lock(id: string, db: Prisma.TransactionClient): Promise<Attempt> {
     await db.$queryRaw`SELECT id FROM bai_thi WHERE id = ${id} FOR UPDATE`;
     return db.attempt.findUniqueOrThrow({ where: { id } });
@@ -265,9 +291,14 @@ export class PrismaAttemptsRepository implements AttemptsRepository {
     });
   }
 
-  async heartbeat(id: string, at: Date, cameraOn?: boolean): Promise<void> {
+  async heartbeat(
+    id: string,
+    at: Date,
+    cameraOn?: boolean,
+    activeKey?: string | null,
+  ): Promise<void> {
     await this.prisma.attempt.updateMany({
-      where: { id, status: 'dang_lam' },
+      where: { id, status: 'dang_lam', activeKey },
       data: {
         lastHeartbeatAt: at,
         signalLostAt: null,

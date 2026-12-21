@@ -11,6 +11,7 @@ export interface ObservedAttempt {
  * over HTTP.
  */
 export interface AttemptObserver {
+  transferred?(attempt: ObservedAttempt, at: Date): void;
   started(attempt: ObservedAttempt, at: Date): void;
   submitted(attempt: ObservedAttempt, at: Date): void;
 }

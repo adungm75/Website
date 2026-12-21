@@ -1,3 +1,4 @@
+import { examTab } from '@/lib/exam-tab';
 import type { AttemptView } from '@app/shared';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -8,7 +9,7 @@ import { renderApp } from '@/test/render';
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
-  window.localStorage.clear();
+  window.sessionStorage.clear();
 });
 
 const opts = (...ids: string[]) => ids.map((id) => ({ id, text: `Lựa chọn ${id}` }));
@@ -86,7 +87,7 @@ describe('submitting (US-29)', () => {
       method: 'nguoi_hoc',
       answers: [expect.objectContaining({ questionId: 'q1', response: { choice: 'b' } })],
     });
-    expect(window.localStorage.getItem('attempt:bai1:answers')).toBeNull();
+    expect(window.sessionStorage.getItem(`attempt:${examTab}:bai1:answers`)).toBeNull();
   });
 
   it('turns the timer amber with a notice at 5 minutes left (criterion 2)', async () => {

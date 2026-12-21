@@ -1,3 +1,4 @@
+import { examTab } from '@/lib/exam-tab';
 import { HEARTBEAT_SECONDS, type AttemptView, type ProctorType } from '@app/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { realtime } from '@/lib/realtime';
@@ -20,13 +21,14 @@ const ACK_TIMEOUT_MS = 30_000;
 /** The browser behind `EvidenceSender`: the socket, and a bare JPEG body over HTTP. */
 function browserEvidence(): EvidenceSender {
   return new EvidenceSender({
-    request: (event, payload) => realtime().request(event, payload, ACK_TIMEOUT_MS),
+    request: (event, payload) =>
+      realtime().request(event, { ...payload, tab: examTab }, ACK_TIMEOUT_MS),
     upload: async (attemptId, violationId, photo) => {
       const response = await fetch(
         `/api/attempts/${encodeURIComponent(attemptId)}/violations/${encodeURIComponent(violationId)}/evidence`,
         {
           method: 'POST',
-          headers: { 'Content-Type': 'image/jpeg' },
+          headers: { 'Content-Type': 'image/jpeg', 'X-Exam-Tab': examTab },
           body: photo,
           credentials: 'same-origin',
         },
@@ -76,6 +78,7 @@ export function useProctoring(
     const beat = () =>
       realtime().emitVolatile('attempt:heartbeat', {
         attemptId: id,
+        tab: examTab,
         ...cameraRef.current?.state(),
       });
     beat();

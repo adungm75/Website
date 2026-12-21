@@ -950,6 +950,9 @@ classDiagram
 
 ## 4. Cơ sở dữ liệu
 
+Bản 0.8 thêm cờ `luu_tru` cho lớp, đề và hai cột trên `bai_thi`. Cột `phien_lam_bai` chứa giá trị băm từ phiên đăng nhập và mã tab. Cột `lich_su_chuyen` lưu thời điểm và loại thiết bị. Khi chuyển, máy chủ khóa dòng, so phiên bản lịch sử và thay quyền trong cùng giao dịch. Tab cũ kiểm tra lại quyền qua HTTP khi nhận tín hiệu chuyển và định kỳ. Mất kết nối có thể làm chậm việc che đề. Đáp án chờ gửi lưu trong `sessionStorage` riêng của tab và không chuyển sang thiết bị mới.
+
+
 CSDL lưu giờ theo **UTC**; giao diện hiển thị giờ Việt Nam. Nội dung riêng từng loại câu nằm trong cột JSON. Khóa chính là chuỗi `cuid`. Danh sách cột đầy đủ: HD mục 6.1 và `server/prisma/schema.prisma` (model và field đặt tên tiếng Anh, `@@map`/`@map` giữ tên bảng và cột tiếng Việt không dấu; tên bảng trong MySQL viết thường, xem ADR 0002).
 
 ```mermaid

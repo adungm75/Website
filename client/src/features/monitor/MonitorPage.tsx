@@ -126,7 +126,7 @@ function describe(event: MonitorEvent): string {
     case 'signal_lost':
       return 'mất kết nối, các câu đã lưu vẫn còn';
     case 'updated':
-      return 'bài làm được cập nhật';
+      return event.reason ?? 'bài làm được cập nhật';
   }
 }
 
@@ -698,6 +698,12 @@ function LearnerDetail({ row, total, now }: { row: MonitorLearner; total: number
         </span>
       </p>
       <h3 className="font-medium">Nhật ký vi phạm</h3>
+      {row.transfers?.map((t, i) => (
+        <p key={i} className="text-sm">
+          Chuyển phiên {new Date(t.at).toLocaleTimeString('vi-VN')} · {DEVICE[t.from]} →{' '}
+          {DEVICE[t.to]}
+        </p>
+      ))}
       {row.attemptId === null ? (
         <p className="text-subtle">Chưa vào thi.</p>
       ) : log.isError ? (

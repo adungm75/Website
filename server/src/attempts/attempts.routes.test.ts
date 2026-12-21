@@ -224,6 +224,53 @@ describe('US-26 criterion 2 · starting an attempt', () => {
     expect(row.deadlineAt.toISOString()).toBe(cut.closeAt);
   });
 
+  it('revokes the previous tab and applies the new device rules after confirmation', async () => {
+    const open = await session();
+    const first = await start(open.id, PHONE).expect(201);
+    const path = '/api/attempts/' + first.body.attemptId;
+    const transfer = () =>
+      an
+        .post('/api/sessions/' + open.id + '/start')
+        .set('User-Agent', DESKTOP)
+        .set('X-Exam-Tab', 'second');
+    await transfer().send({}).expect(409);
+    await transfer().send({ transferVersion: 0 }).expect(200);
+    await an.get(path).expect(409);
+    await an.get(path + '/owner').expect(409);
+    await an
+      .put(path + '/answers')
+      .send({
+        answers: [
+          {
+            questionId: questionIds[0],
+            response: { choice: 'b' },
+            savedAt: ctx.clock.now().toISOString(),
+          },
+        ],
+      })
+      .expect(409);
+    const login = await ctx.prisma.session.findFirstOrThrow({ where: { userId: anId } });
+    const actor = { id: anId, role: 'nguoi_hoc' as const, sessionId: login.id };
+    const event = {
+      type: '04',
+      at: ctx.clock.now().toISOString(),
+      attemptId: first.body.attemptId,
+    };
+    expect(await ctx.container.proctoring.receive(actor, event)).toBe(false);
+    expect(await ctx.container.proctoring.receive(actor, { ...event, tab: 'second' })).toBe(true);
+    await an
+      .post(path + '/submit')
+      .send({ method: 'nguoi_hoc' })
+      .expect(409);
+    const view = await an.get(path).set('X-Exam-Tab', 'second').expect(200);
+    expect(view.body.device).toBe('may_tinh');
+    expect(view.body.activeKey).toBeUndefined();
+    await an
+      .post('/api/sessions/' + open.id + '/start')
+      .send({ transferVersion: 0 })
+      .expect(409);
+  });
+
   it('records a phone as such', async () => {
     const open = await session();
     const { attemptId } = startResultSchema.parse((await start(open.id, PHONE).expect(201)).body);

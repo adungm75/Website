@@ -1,3 +1,4 @@
+import { examTab } from '@/lib/exam-tab';
 import type { SaveAnswersInput, SaveAnswersResult } from '@app/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, apiFetch } from '@/lib/api';
@@ -120,7 +121,7 @@ export function useAutosave(attemptId: string, outbox: AnswerOutbox) {
         method: 'PUT',
         keepalive: true,
         credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-Exam-Tab': examTab },
         body: JSON.stringify(batch),
       }).catch(() => undefined);
     };

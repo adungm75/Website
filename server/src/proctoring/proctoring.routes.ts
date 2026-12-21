@@ -54,7 +54,13 @@ export function createProctoringRouter(deps: {
     express.raw({ type: () => true, limit: EVIDENCE_MAX_BYTES + 1024 }),
     async (req, res) => {
       const bytes = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
-      await evidence.upload(currentUser(res), String(req.params.id), String(req.params.vid), bytes);
+      await evidence.upload(
+        currentUser(res),
+        String(req.params.id),
+        String(req.params.vid),
+        bytes,
+        req.get('X-Exam-Tab'),
+      );
       res.status(204).end();
     },
   );

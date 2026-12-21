@@ -161,6 +161,9 @@ export class MonitorService {
       attemptId: attempt.id,
       status: attempt.status,
       device: attempt.device,
+      ...(Array.isArray(attempt.transfers) && {
+        transfers: attempt.transfers as MonitorLearner['transfers'],
+      }),
       cameraOn: attempt.cameraOn,
       answered: attempt.answered,
       violationCount: attempt.violationCount,

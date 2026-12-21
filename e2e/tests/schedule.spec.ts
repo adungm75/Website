@@ -190,7 +190,7 @@ test.describe('Bản 3: lịch thi của người học', () => {
     // Back on H3, the attempt in progress is offered again, never a second one.
     await learner.goBack();
     await learner.reload();
-    await learner.getByRole('link', { name: 'Làm tiếp' }).click();
+    await learner.getByRole('button', { name: 'Làm tiếp' }).click();
     await expect(learner).toHaveURL(attemptUrl);
 
     // Submitting: asked once, then done; the attempt cannot be taken again.

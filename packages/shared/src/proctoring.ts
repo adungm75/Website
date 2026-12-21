@@ -68,6 +68,7 @@ export const CAMERA_LIMITS = {
 export const proctorEventSchema = z
   .object({
     attemptId: z.string().min(1).max(64),
+    tab: z.string().max(64).optional(),
     type: z.enum(PROCTOR_TYPES),
     at: z.iso.datetime(),
     details: z.record(z.string().max(32), z.string().max(200)).optional(),
@@ -140,6 +141,7 @@ export type AttemptViolations = z.infer<typeof attemptViolationsSchema>;
  */
 export const heartbeatSchema = z.object({
   attemptId: z.string().min(1).max(64),
+  tab: z.string().max(64).optional(),
   cameraOn: z.boolean().optional(),
   faces: z.number().int().min(0).max(20).optional(),
 });

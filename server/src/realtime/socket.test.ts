@@ -50,7 +50,10 @@ describe('Socket.IO server', () => {
     httpServer = createServer();
     const io = createSocketServer(httpServer, {
       logger: pino({ level: 'silent' }),
-      auth: { authenticate: async () => ({ id: 'u1', role: 'nguoi_hoc' }) as SessionUser },
+      auth: {
+        authenticate: async () =>
+          ({ id: 'u1', role: 'nguoi_hoc', sessionId: 'login-1' }) as SessionUser,
+      },
       env: { APP_URL: 'http://localhost:5173' },
       proctoring: {
         accept: async (actor, payload) => {

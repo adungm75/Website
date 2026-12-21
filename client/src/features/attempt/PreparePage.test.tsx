@@ -112,10 +112,7 @@ describe('preparing to start (H3, US-26)', () => {
       'GET /api/sessions/ca1/prepare': view({ activeAttemptId: 'bai1', attemptsUsed: 1 }),
     });
     renderApp('/ca-thi/ca1/chuan-bi');
-    expect(await screen.findByRole('link', { name: 'Làm tiếp' })).toHaveAttribute(
-      'href',
-      '/lam-bai/bai1',
-    );
+    expect(await screen.findByRole('button', { name: 'Làm tiếp' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Vào thi' })).toBeNull();
   });
 

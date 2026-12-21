@@ -974,6 +974,38 @@ export function AttemptPage() {
   });
   usePageTitle(attempt.data?.title ?? 'Làm bài');
 
+  const owner = useQuery<boolean, ApiError>({
+    queryKey: ['attempt-owner', id],
+    queryFn: async ({ signal }) => {
+      await apiFetch<void>(`/attempts/${id}/owner`, { signal });
+      return true;
+    },
+    enabled: (query) =>
+      attempt.data?.status === 'dang_lam' && query.state.error?.code !== 'ATTEMPT_MOVED',
+    refetchInterval: 10000,
+    retry: false,
+    gcTime: 0,
+  });
+  useRealtimeEvent('attempt:transferred', (payload) => {
+    if ((payload as { attemptId?: string })?.attemptId === id)
+      void owner.refetch({ cancelRefetch: true });
+  });
+  useEffect(() => {
+    if (owner.error?.code === 'ATTEMPT_MOVED' || attempt.error?.code === 'ATTEMPT_MOVED') {
+      new AnswerOutbox(id).clear();
+    }
+  }, [id, owner.error, attempt.error]);
+  if (owner.error?.code === 'ATTEMPT_MOVED' || attempt.error?.code === 'ATTEMPT_MOVED')
+    return (
+      <main className="grid min-h-dvh place-content-center gap-4 p-5 text-center">
+        <h1 className="text-xl font-semibold">Phiên làm bài đã kết thúc</h1>
+        <p>Bài thi đã chuyển sang phiên khác. Các câu trả lời đã lưu vẫn được giữ nguyên.</p>
+        <Button asChild>
+          <Link to="/lich-thi">Về lịch thi</Link>
+        </Button>
+      </main>
+    );
+
   if (!attempt.isSuccess) {
     return (
       <div className="mx-auto flex max-w-3xl flex-col gap-4 p-4">

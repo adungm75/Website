@@ -12,7 +12,7 @@ export interface MonitorNotifier extends AttemptObserver {
     at: Date,
     detail: Required<Pick<MonitorEvent, 'type' | 'level' | 'count' | 'reason'>>,
   ): void;
-  updated(attempt: ObservedAttempt, at: Date): void;
+  updated(attempt: ObservedAttempt, at: Date, reason?: string): void;
 }
 
 /**
@@ -23,6 +23,10 @@ export interface MonitorNotifier extends AttemptObserver {
 export class MonitorFeed implements MonitorNotifier {
   constructor(private readonly realtime: Realtime) {}
 
+  transferred(attempt: ObservedAttempt, at: Date) {
+    this.realtime.toUser(attempt.learnerId, 'attempt:transferred', { attemptId: attempt.id });
+    this.updated(attempt, at, 'đã chuyển phiên làm bài');
+  }
   started(attempt: ObservedAttempt, at: Date): void {
     this.send(attempt, 'started', at);
   }
@@ -45,8 +49,8 @@ export class MonitorFeed implements MonitorNotifier {
   }
 
   /** The teacher changed the attempt (dismissed, reopened, extra time; US-36). */
-  updated(attempt: ObservedAttempt, at: Date): void {
-    this.send(attempt, 'updated', at);
+  updated(attempt: ObservedAttempt, at: Date, reason?: string): void {
+    this.send(attempt, 'updated', at, reason ? { reason } : {});
   }
 
   private send(

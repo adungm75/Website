@@ -1,3 +1,4 @@
+import { examTab } from '@/lib/exam-tab';
 import type { AttemptView, LearnerAnswer, SaveAnswersInput } from '@app/shared';
 
 export interface LocalAnswer {
@@ -23,21 +24,21 @@ export interface AnswerStore {
 export const browserStore: AnswerStore = {
   read: (key) => {
     try {
-      return window.localStorage.getItem(key);
+      return window.sessionStorage.getItem(key);
     } catch {
       return null;
     }
   },
   write: (key, value) => {
     try {
-      window.localStorage.setItem(key, value);
+      window.sessionStorage.setItem(key, value);
     } catch {
       // Storage full or blocked: the answer still goes to the server with the next send.
     }
   },
   remove: (key) => {
     try {
-      window.localStorage.removeItem(key);
+      window.sessionStorage.removeItem(key);
     } catch {
       // Nothing to do.
     }
@@ -128,7 +129,7 @@ export class AnswerOutbox {
   }
 
   private get key() {
-    return `attempt:${this.attemptId}:answers`;
+    return `attempt:${examTab}:${this.attemptId}:answers`;
   }
 
   private load(): Stored {

@@ -49,6 +49,7 @@ export const prepareSchema = z.object({
   attemptsUsed: z.number().int(),
   /** An attempt in progress, to go back to after a reload. */
   activeAttemptId: z.string().nullable(),
+  transferVersion: z.number().int().optional(),
   /** Null when the learner may start now (or resume). */
   blocked: z.enum(START_BLOCKS).nullable(),
   /**

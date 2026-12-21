@@ -72,7 +72,7 @@ describe('the exam page watches the browser (US-31)', () => {
     expect(sent('proctor:event')).toEqual([
       {
         event: 'proctor:event',
-        payload: { attemptId: 'bai1', type: '04', at: expect.any(String) },
+        payload: { attemptId: 'bai1', tab: expect.any(String), type: '04', at: expect.any(String) },
       },
     ]);
   });
@@ -92,7 +92,7 @@ describe('the exam page watches the browser (US-31)', () => {
     expect(sent('attempt:heartbeat')).toHaveLength(1);
     await act(() => vi.advanceTimersByTimeAsync(10_000));
     expect(sent('attempt:heartbeat')).toHaveLength(2);
-    expect(sent('attempt:heartbeat')[0]!.payload).toEqual({ attemptId: 'bai1' });
+    expect(sent('attempt:heartbeat')[0]!.payload).toMatchObject({ attemptId: 'bai1' });
   });
 
   it('asks for full screen on a computer, and offers to go back after leaving it (criterion 3)', async () => {

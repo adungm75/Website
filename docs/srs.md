@@ -201,6 +201,7 @@ Là người dạy, tôi muốn giao một đề cho một hay nhiều lớp v�
 3. *Cho* đã có bài `dang_lam`, *khi* vào lại (tải lại trang), *thì* nhận lại đúng bài đó với các câu đã lưu.
 4. *Cho* ca thi đặt `chi_may_tinh`, *khi* vào thi bằng điện thoại, *thì* bị chặn với lời giải thích.
 5. *Cho* ngoài giờ mở, hết lượt làm hoặc không thuộc lớp, *khi* gọi API vào thi, *thì* bị từ chối.
+6. Mỗi bài chỉ có một phiên làm việc. Khi chuyển thiết bị, kiểm tra lại điều kiện tham gia, giữ hạn nộp, đáp án đã lưu và số vi phạm. Giám thị xem được thời điểm và loại thiết bị trước, sau khi chuyển.
 
 #### US-27 · Làm bài trên máy tính và điện thoại (8)
 1. *Cho* H4, *khi* mở, *thì* mỗi trang một câu, có đồng hồ đếm ngược theo giờ máy chủ, trạng thái lưu, chip "Cảnh báo x/3".

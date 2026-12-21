@@ -1,3 +1,4 @@
+import { examTab } from './exam-tab';
 import { apiErrorSchema } from '@app/shared';
 
 /** A failed API call. `message` is Vietnamese and can be shown to the user as is. */
@@ -41,11 +42,16 @@ export async function apiFetch<T>(path: string, request: ApiRequest = {}): Promi
     response = await fetch(`/api${path}`, {
       method,
       credentials: 'same-origin',
-      headers: file
-        ? { 'Content-Type': file.type || 'application/octet-stream' }
-        : body === undefined
-          ? undefined
-          : { 'Content-Type': 'application/json' },
+      headers: {
+        ...((path.startsWith('/attempts/') || path.endsWith('/start')) && {
+          'X-Exam-Tab': examTab,
+        }),
+        ...(file
+          ? { 'Content-Type': file.type || 'application/octet-stream' }
+          : body === undefined
+            ? undefined
+            : { 'Content-Type': 'application/json' }),
+      },
       body: file ?? (body === undefined ? undefined : JSON.stringify(body)),
       signal,
     });

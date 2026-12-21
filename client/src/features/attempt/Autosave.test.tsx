@@ -1,3 +1,4 @@
+import { examTab } from '@/lib/exam-tab';
 import type { AttemptView, SaveAnswersInput } from '@app/shared';
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -8,7 +9,7 @@ import { renderApp } from '@/test/render';
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
-  window.localStorage.clear();
+  window.sessionStorage.clear();
 });
 
 const opts = (...ids: string[]) => ids.map((id) => ({ id, text: `Lựa chọn ${id}` }));
@@ -45,7 +46,8 @@ const ATTEMPT: AttemptView = {
 };
 const SAVED = { savedAt: '2026-12-01T01:10:12.000Z', stored: 1 };
 
-const stored = () => JSON.parse(window.localStorage.getItem('attempt:bai1:answers') ?? '{}');
+const stored = () =>
+  JSON.parse(window.sessionStorage.getItem(`attempt:${examTab}:bai1:answers`) ?? '{}');
 const sentAnswers = (body: unknown) => (body as SaveAnswersInput).answers;
 
 describe('autosave (US-28)', () => {
@@ -121,8 +123,8 @@ describe('autosave (US-28)', () => {
   });
 
   it('shows and sends again after a reload what the server did not get (criterion 3)', async () => {
-    window.localStorage.setItem(
-      'attempt:bai1:answers',
+    window.sessionStorage.setItem(
+      `attempt:${examTab}:bai1:answers`,
       JSON.stringify({
         answers: {
           q1: { response: { choice: 'b' }, savedAt: '2026-12-01T01:09:00.000Z', flagged: true },
@@ -270,7 +272,7 @@ describe('autosave (US-28)', () => {
     await click.click(screen.getByRole('button', { name: /Câu sau/ }));
     expect(await screen.findByText('Bài đã kết thúc')).toBeInTheDocument();
     // Nothing of the attempt stays on the device.
-    expect(window.localStorage.getItem('attempt:bai1:answers')).toBeNull();
+    expect(window.sessionStorage.getItem(`attempt:${examTab}:bai1:answers`)).toBeNull();
     await click.click(screen.getByRole('radio', { name: /Lựa chọn a/ }));
     await click.click(screen.getByRole('button', { name: /Câu trước/ }));
     expect(api.callsTo('PUT /api/attempts/bai1/answers')).toHaveLength(1);
