@@ -7,7 +7,7 @@ export function ViolationSettings({
   values: ProctoringDefaults;
   onChange: (patch: Partial<ProctoringDefaults>) => void;
 }) {
-  const { countedTypes, phoneDetection } = values;
+  const { countedTypes } = values;
   const cameraOff = !values.enabled || values.camera === 'tat';
   return (
     <fieldset className="flex min-w-0 flex-col">
@@ -27,7 +27,6 @@ export function ViolationSettings({
                 countedTypes: checked
                   ? [...countedTypes, type]
                   : countedTypes.filter((item) => item !== type),
-                ...(type === '11' && checked && { phoneDetection: true }),
               })
             }
           />
@@ -36,26 +35,9 @@ export function ViolationSettings({
           </span>
         </label>
       ))}
-      <label className="flex min-h-11 items-center gap-2 pl-7">
-        <input
-          type="checkbox"
-          className="size-5 shrink-0 accent-[var(--color-primary)]"
-          disabled={cameraOff}
-          checked={!!phoneDetection}
-          onChange={({ target: { checked } }) =>
-            onChange({
-              phoneDetection: checked,
-              countedTypes: countedTypes.filter((type) => type !== '11'),
-            })
-          }
-        />
-        <span>Bật nhận diện điện thoại (thử nghiệm)</span>
-      </label>
-      <p className="pl-7 text-[13px] text-subtle">
-        {cameraOff
-          ? 'Bật giám sát và camera để sử dụng mã 11.'
-          : 'Chọn mã 11 để bật nhận diện và tính vi phạm. Nếu chỉ bật nhận diện, giám thị có thể xem lại mà không tăng số cảnh báo.'}
-      </p>
+      {cameraOff && (
+        <p className="pl-7 text-[13px] text-subtle">Bật giám sát và camera để sử dụng mã 11.</p>
+      )}
     </fieldset>
   );
 }

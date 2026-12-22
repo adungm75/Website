@@ -93,7 +93,7 @@ export class ProctoringService {
     const { attempt, proctoring } = found;
     if (key && key !== attempt.activeKey) return null;
     if (attempt.status !== 'dang_lam' || !proctoring.enabled) return null;
-    if (event.type === '11' && !proctoring.phoneDetection) return null;
+    if (event.type === '11' && !proctoring.countedTypes.includes('11')) return null;
     if (!detectable(attempt, proctoring).includes(event.type)) return null;
     if (!this.budgets.attempt.take(attempt.id)) return null;
     const outcome = await this.queue.run(attempt.id, () =>
@@ -102,8 +102,6 @@ export class ProctoringService {
     if (outcome === AttemptQueue.DROPPED || !outcome) return null;
     try {
       this.announce(attempt, event, outcome);
-      if (event.type === '11' && !outcome.decision.counted)
-        this.feed.updated(attempt, outcome.at, 'camera phát hiện điện thoại, cần giám thị xem xét');
     } catch {
       // Best effort: the violation is stored, and the page reads it again over HTTP.
     }

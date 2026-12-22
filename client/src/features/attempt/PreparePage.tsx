@@ -305,8 +305,8 @@ export function PreparePage() {
 
       {session.proctoring.phoneDetection && cameraUse !== 'off' && (
         <Alert tone="info">
-          Khi bật camera, hệ thống sẽ kiểm tra điện thoại trong khung hình và có thể lưu ảnh để giám
-          thị xem xét.
+          Khi camera phát hiện điện thoại trong khung hình liên tục 2,5 giây, hệ thống sẽ tính vi
+          phạm và cảnh báo bạn. Hệ thống có thể lưu ảnh để giám thị xem xét.
         </Alert>
       )}
       {view.activeAttemptId && (

@@ -238,11 +238,7 @@ function ExamScreen({ attempt }: { attempt: AttemptView & ServerAnchor }) {
   const camera = useCamera(
     attempt.device,
     working && cameraWanted,
-    (type) => {
-      if (type === '11')
-        setNotice('Camera có thể đã thấy điện thoại. Hãy đưa điện thoại ra khỏi khung hình.');
-      reportRef.current?.(type);
-    },
+    (type) => reportRef.current?.(type),
     undefined,
     attempt.proctoring.thresholds,
     attempt.proctoring.phoneDetection,

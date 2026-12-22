@@ -49,13 +49,12 @@ describe('US-31 · receiving browser events', () => {
     });
   });
 
-  it('requires opt-in for phone detection and records without counting by default', async () => {
+  it('drops phone events entirely unless 11 is selected', async () => {
     expect(await proctoring.receive(learner(), event('11'))).toBe(false);
-    await useSession({ proctoring: { camera: 'tuy_chon', phoneDetection: true } });
-    expect(await proctoring.receive(learner(), event('11'))).toBe(true);
-    expect((await violations())[0]).toMatchObject({ counted: false, type: '11' });
+    expect(await violations()).toEqual([]);
     expect((await attempt()).violationCount).toBe(0);
   });
+
   it('accepts every type a computer reports', async () => {
     for (const type of ['04', '05', '07', '08', '09', '10']) {
       expect(await proctoring.receive(learner(), event(type))).toBe(true);
@@ -115,9 +114,16 @@ describe('US-31 · receiving browser events', () => {
 
 describe('US-38 · camera events', () => {
   it('counts a phone as 11 when selected and gives the learner the phone reason', async () => {
-    await useSession({ proctoring: { phoneDetection: true, countedTypes: ['02', '11'] } });
+    await useSession({ proctoring: { countedTypes: ['02', '11'] } });
+    const toUser = vi.spyOn(ctx.container.realtime, 'toUser');
     expect(await proctoring.receive(learner(), event('11'))).toBe(true);
     expect((await attempt()).violationCount).toBe(1);
+    expect(toUser).toHaveBeenCalledWith(
+      fx.learnerId,
+      'attempt:violation',
+      expect.objectContaining({ type: '11', level: 1, count: 1 }),
+    );
+    toUser.mockRestore();
     const history = await proctoring.violationsOf(learner(), attemptId);
     expect(history.violations).toMatchObject([
       { type: '11', reason: expect.stringContaining('điện thoại') },

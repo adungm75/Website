@@ -41,6 +41,12 @@ describe('session configuration (US-22 criterion 2)', () => {
     expect(parsed.config.proctoring).toBeUndefined();
   });
 
+  it('ignores the legacy detection-only setting without enabling warnings', () => {
+    expect(sessionConfigSchema.parse({ proctoring: { phoneDetection: true } })).toEqual(
+      DEFAULT_SESSION_CONFIG,
+    );
+  });
+
   it('has no violation type 06: the loss of network is never a violation', () => {
     const result = sessionConfigSchema.safeParse({ proctoring: { countedTypes: ['04', '06'] } });
     expect(result.success).toBe(false);

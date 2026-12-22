@@ -123,7 +123,7 @@ describe('scheduling form starts from the school defaults (US-51)', () => {
 });
 
 describe('scheduling form (G7, US-22)', () => {
-  it('shows 11 before detection is enabled and saves both choices when counting phones', async () => {
+  it('uses only checkbox 11 to enable phone detection and warnings', async () => {
     const api = mockApi({
       'GET /api/me': TEACHER,
       'GET /api/terms': [TERM],
@@ -134,24 +134,18 @@ describe('scheduling form (G7, US-22)', () => {
     renderApp('/gv/ca-thi/ca1/sua');
     const click = userEvent.setup();
     const count = await screen.findByLabelText(/11 · .*điện thoại/);
-    const detect = screen.getByLabelText(/điện thoại.*thử nghiệm/);
+    expect(screen.getAllByRole('checkbox', { name: /điện thoại/ })).toHaveLength(1);
     expect(count).not.toBeChecked();
-    expect(detect).not.toBeChecked();
     await click.selectOptions(screen.getByLabelText('Camera'), 'tat');
     expect(count).toBeDisabled();
     await click.selectOptions(screen.getByLabelText('Camera'), 'tuy_chon');
-    await click.click(detect);
-    expect(count).not.toBeChecked();
     await click.click(count);
-    await click.click(detect);
-    expect(count).not.toBeChecked();
-    await click.click(count);
-    expect(detect).toBeChecked();
+    expect(count).toBeChecked();
     await click.click(screen.getByRole('button', { name: 'Lưu thay đổi' }));
     await waitFor(() =>
       expect(api.callsTo('PATCH /api/sessions/ca1')[0]?.body).toMatchObject({
         config: {
-          proctoring: { phoneDetection: true, countedTypes: expect.arrayContaining(['11']) },
+          proctoring: { countedTypes: expect.arrayContaining(['11']) },
         },
       }),
     );

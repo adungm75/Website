@@ -18,7 +18,7 @@ test.describe('Bản 5: AI camera', () => {
       closeIn: 600,
       durationMinutes: 30,
       config: {
-        proctoring: { camera: 'bat_buoc_may_tinh', fullscreen: false, phoneDetection: true },
+        proctoring: { camera: 'bat_buoc_may_tinh', fullscreen: false, countedTypes: ['01', '11'] },
       },
     });
     const elsewhere: string[] = [];

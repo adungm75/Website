@@ -37,16 +37,18 @@ describe('US-51 criterion 1 · proctoring defaults', () => {
   it('inherits phone detection and honors an explicit opt-out by the teacher', async () => {
     const defaults = {
       ...DEFAULT_SESSION_CONFIG.proctoring,
-      phoneDetection: true,
       countedTypes: ['11'],
     };
     await admin.patch('/api/admin/proctoring-defaults').send(defaults).expect(200);
     const inherited = await openSession(ctx, fx);
     expect(inherited.config.proctoring).toEqual(defaults);
+    const prepared = await fx.learner.get(`/api/sessions/${inherited.id}/prepare`).expect(200);
+    expect(prepared.body.session.proctoring.phoneDetection).toBe(true);
     const own = await openSession(ctx, fx, {
-      config: { proctoring: { phoneDetection: false } },
+      config: { proctoring: { countedTypes: ['02'] } },
     });
-    expect(own.config.proctoring.phoneDetection).toBeFalsy();
+    const disabled = await fx.learner.get(`/api/sessions/${own.id}/prepare`).expect(200);
+    expect(disabled.body.session.proctoring.phoneDetection).toBeFalsy();
     expect(own.config.proctoring.countedTypes).not.toContain('11');
   });
 

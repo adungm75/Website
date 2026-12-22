@@ -70,7 +70,6 @@ const invalid = (path: string, message: string) =>
 /** The same configuration always reads the same: the counted types in their own order. */
 function canonicalConfig(config: SessionConfig): SessionConfig {
   const counted = new Set(config.proctoring.countedTypes);
-  if (!config.proctoring.phoneDetection) counted.delete('11');
   return {
     ...config,
     proctoring: {
@@ -318,7 +317,6 @@ export class SessionsService {
       proctoring: {
         enabled: own.enabled ?? defaults.enabled,
         camera: own.camera ?? defaults.camera,
-        ...((own.phoneDetection ?? defaults.phoneDetection) && { phoneDetection: true }),
         countedTypes: own.countedTypes ?? defaults.countedTypes,
         fullscreen: own.fullscreen ?? defaults.fullscreen,
         thresholds: { ...defaults.thresholds, ...stripUndefined(own.thresholds ?? {}) },

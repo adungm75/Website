@@ -64,13 +64,12 @@ export const cameraThresholdsSchema = z.object({
 export type CameraThresholds = z.infer<typeof cameraThresholdsSchema>;
 
 /**
- * The administrator's defaults on Q3 (US-51). Older settings omit phone detection.
+ * The administrator's defaults on Q3 (US-51). Code 11 enables both phone detection and warnings.
  */
 export const proctoringSettingsSchema = z.object({
   enabled: z.boolean(),
   camera: z.enum(CAMERA_MODES),
   countedTypes,
-  phoneDetection: z.boolean().optional(),
   fullscreen: z.boolean(),
   thresholds: z.object({ noFaceSeconds, turnDegrees }),
 });
@@ -80,7 +79,6 @@ export const proctoringOverrideSchema = z.object({
   enabled: z.boolean().optional(),
   camera: z.enum(CAMERA_MODES).optional(),
   countedTypes: countedTypes.optional(),
-  phoneDetection: z.boolean().optional(),
   fullscreen: z.boolean().optional(),
   thresholds: z
     .object({ noFaceSeconds: noFaceSeconds.optional(), turnDegrees: turnDegrees.optional() })
@@ -114,7 +112,6 @@ export const sessionConfigSchema = z.object({
       enabled: z.boolean().default(true),
       camera: z.enum(CAMERA_MODES).default('bat_buoc_may_tinh'),
       countedTypes: countedTypes.default(VIOLATION_TYPES.filter((t) => t !== '11')),
-      phoneDetection: z.boolean().optional(),
       fullscreen: z.boolean().default(true),
       /** The camera's thresholds (section 8.9; Q3, US-51); 02 stays at one second. */
       thresholds: cameraThresholdsSchema.prefault({}),

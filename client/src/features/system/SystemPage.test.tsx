@@ -45,13 +45,21 @@ describe('system page Q3 (US-51)', () => {
     );
     renderApp('/qt/he-thong');
     const click = userEvent.setup();
-    await click.click(await screen.findByLabelText(/11 · .*điện thoại/));
+    const phone = await screen.findByLabelText(/11 · .*điện thoại/);
+    expect(screen.getAllByRole('checkbox', { name: /điện thoại/ })).toEqual([phone]);
+    await click.click(phone);
     await click.click(screen.getByRole('button', { name: 'Lưu mặc định giám sát' }));
     await waitFor(() =>
       expect(api.callsTo('PATCH /api/admin/proctoring-defaults')[0]?.body).toMatchObject({
-        phoneDetection: true,
         countedTypes: expect.arrayContaining(['11']),
       }),
+    );
+    await click.click(phone);
+    await click.click(screen.getByRole('button', { name: 'Lưu mặc định giám sát' }));
+    await waitFor(() =>
+      expect(api.callsTo('PATCH /api/admin/proctoring-defaults')[1]?.body).toEqual(
+        DEFAULT_SESSION_CONFIG.proctoring,
+      ),
     );
   });
 
