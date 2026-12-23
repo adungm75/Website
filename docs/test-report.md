@@ -148,3 +148,40 @@ Thêm ở Bản 7:
 - Bản production chưa chạy lần nào: Dockerfile, Caddy, `deploy.sh`, `backup.sh`.
 - `docker compose up` với dữ liệu mẫu cũng chưa chạy. Riêng lệnh seed mới đã chạy hai lần liền trên CSDL dev, không lỗi.
 - Chưa thử với khóa thật của Groq hay OpenRouter; chưa thử camera thật, Safari/iOS, thiết bị thật.
+
+## Vận hành và thử tải ngày 24/12/2026
+
+### Kiểm tra cập nhật và sao lưu
+
+- Lint, kiểm tra kiểu và 1.187 kiểm thử trong 124 tệp đạt. Vitest dùng MySQL 8.4 tạm trên localhost.
+- Diễn tập trên Docker cục bộ với hai cặp image của cùng commit `b5262bd`. Có ca mở thì từ chối cập nhật. Sau khi chuyển, ID container MySQL, bản ghi và tệp uploads mẫu đều giữ nguyên. Quay lại thủ công và tự quay lại khi mô phỏng lỗi sau khi thay image đều đạt.
+- Đã thử nhập bản sao SQL vào CSDL riêng và giải nén lại tệp uploads mẫu. Khi có nhiều bản cũ, còn 7 bản ngày, 4 bản tuần và 2 bản trước cập nhật. Khi mô phỏng lỗi xuất SQL, không công bố bản sao lỗi và không xóa bản cũ. Đã kiểm tra thêm việc chặn migration thay đổi và dọn thẻ cũ với lệnh Docker mô phỏng.
+- Đã kiểm tra cú pháp service và timer bằng `systemd-analyze`. Lịch 02 giờ tại Việt Nam tương ứng 19 giờ UTC ngày trước. Việc cài lịch lên VPS và kiểm tra lần chạy thật do người vận hành thực hiện riêng.
+
+### Điều kiện đo
+
+Dùng hai image `fresh-b5262bd` trên Ubuntu cục bộ. Caddy giới hạn 0,25 CPU và 96 MiB, API 1 CPU và 896 MiB, MySQL 8.4 dùng 0,75 CPU và 768 MiB. Đây là giới hạn của từng container thử nghiệm, chưa xác nhận CPU và tốc độ đĩa của VPS. k6 1.4.2 chạy trên cùng máy qua HTTP nội bộ và Socket.IO, API ở chế độ kiểm thử. Không có lưu lượng thử gửi tới website thật.
+
+Mỗi mức tải chạy một lần, một giáo viên theo dõi. Mỗi người học đăng nhập bằng mật khẩu, mở đề 40 câu, tự lưu 4 câu mỗi 10 giây, phát một sự kiện chuyển tab và gửi một JPEG nhân tạo 54.269 byte. Sau 115 giây kể từ mốc bắt đầu chung, người học nộp bài và xem điểm. Đối chiếu kết quả k6 với số bản ghi trong MySQL.
+
+Thời gian trong bảng là phân vị 95 (p95). Cột lấy đề đo yêu cầu API sau khi đã tạo bài, chưa tính thời gian dựng trang trên thiết bị. Cột nộp đo yêu cầu nộp kèm chấm điểm. Độ trễ cảnh báo tính từ thời điểm máy chủ ghi nhận sự kiện đến khi Socket.IO của giáo viên nhận được thông báo.
+
+| Người thi | Đăng nhập | Tạo bài | Lấy đề | Tự lưu | Nộp và chấm | Cảnh báo tới giáo viên |
+|---:|---:|---:|---:|---:|---:|---:|
+| 30 | 4,900 s | 2,926 s | 1,097 s | 1,745 s | 3,732 s | 22,2 ms |
+| 50 | 8,206 s | 3,715 s | 1,898 s | 2,319 s | 3,931 s | 18 ms |
+| 100 | 18,685 s | 3,515 s | 2,035 s | 2,080 s | 5,705 s | 17 ms |
+
+| Người thi | Lỗi HTTP / yêu cầu | Bài đã chấm | Câu trả lời đã lưu | Vi phạm có ảnh | Cảnh báo nhận tại G8 | RAM cao nhất quan sát được của 3 container |
+|---:|---:|---:|---:|---:|---:|---:|
+| 30 | 0 / 481 | 30 | 1.200 | 30 | 30 | 811 MiB |
+| 50 | 0 / 801 | 50 | 2.000 | 50 | 50 | 827 MiB |
+| 100 | 0 / 1.601 | 100 | 4.000 | 100 | 100 | 841 MiB |
+
+### Đánh giá
+
+Hai mức 30 và 50 người đạt các ngưỡng k6. Mức 100 người chưa đạt US-52 do p95 nộp bài vượt 5 giây. P95 API lấy đề cũng vượt ngưỡng thử 2 giây. Vì vậy lệnh trả mã lỗi dù cả 2.883 yêu cầu HTTP thành công. Ở mức 100, yêu cầu nộp chậm nhất mất 5,964 giây. Đã đối chiếu đủ bài đã chấm, câu trả lời và vi phạm có đường dẫn ảnh. Thời gian cảnh báo cả ba lượt đều dưới 2 giây.
+
+Khi 100 người đăng nhập cùng lúc, p95 lên đến 18,685 giây. Trong khoảng đầu này API thường dùng hết hạn mức một CPU. Không ghi nhận container bị hệ thống dừng vì hết bộ nhớ hoặc khởi động lại. Cần đo riêng thời gian xử lý đăng nhập, truy vấn lúc vào thi và giao dịch chấm bài để xác định nguyên nhân. Chưa có căn cứ kết luận tăng RAM sẽ giải quyết được độ trễ.
+
+Đây là phép đo trên một máy với tài khoản giả, chưa tính độ trễ Internet, HTTPS, đăng nhập qua nhà cung cấp bên ngoài hay thời gian xử lý webcam và hiển thị của trình duyệt. Không suy ra số người tối đa trên VPS từ một lượt đo. Trước khi tổ chức ca 100 người, cần kiểm tra lại trên môi trường tách biệt sát cấu hình VPS, lặp nhiều lượt và đo cả trên thiết bị người học.

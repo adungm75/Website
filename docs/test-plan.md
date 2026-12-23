@@ -21,7 +21,7 @@ Nguồn: `HUONG_DAN_XAY_DUNG.md` (viết tắt **HD**) mục 11, 12 và 18. Kế
 | Đăng nhập | Google, Microsoft, email, số điện thoại | Thủ công (khi có khóa) + test API với OTP giả | Cuối bản 1 | Cả 4 cách vào được (2 cách OAuth kiểm thử khi có khóa) |
 | Nhập đề | Bộ file mẫu trong `server/test/fixtures/` (đúng và sai) | Vitest | Bản 6 | Tách đúng; file lỗi báo đúng câu và dòng |
 | Trợ lý AI | Đúng schema; đầu ra lỗi bị chặn; 429 thì chuyển dự phòng | Vitest với nhà cung cấp giả | Bản 6 | Mọi bộ đề lưu đều hợp lệ |
-| Tải | 100 người cùng thi, tự lưu 10 giây, gửi vi phạm | k6 (`load/exam.js`) | Bản 7 | Không lỗi; chấm < 5 giây; cảnh báo < 2 giây |
+| Tải | 100 người cùng thi, tự lưu 10 giây, gửi vi phạm | k6 (`load/exam.k6.js`) | Bản 7 | Không lỗi; chấm < 5 giây; cảnh báo < 2 giây |
 | AI camera | Hành vi 01–03 trên bộ video thử | Video tự quay có gán nhãn; công cụ `npm run eval:camera` | Bản 5 | Báo động giả < 10% |
 | Bảo mật cơ bản | Phân quyền, token, khóa API | Test API + checklist OWASP | Bản 7 | Không đọc được dữ liệu ngoài quyền |
 | Chấp nhận | Ca thi thử 15 phút với ~10 người trên máy tính và điện thoại | Phiếu góp ý | Trước khi bảo vệ (người dùng làm) | Use case chính chạy đúng |
@@ -96,22 +96,22 @@ Làm trên iPhone (Safari) và Android (Chrome) ở cuối Bản 3, 4 và 7. Ghi
 
 ## 8. Kiểm thử tải (Bản 7)
 
-`load/exam.k6.js` (k6): 100 người dùng ảo cùng vào thi, tự lưu mỗi 10 giây, gửi sự kiện vi phạm qua Socket.IO, rồi nộp bài; một người dạy theo dõi G8. Chỉ tiêu:
+Từ gốc dự án trên Ubuntu, cài thư viện bằng `npm ci`, chuẩn bị Docker, Python 3 có Pillow và hai image cùng thẻ. Lệnh mặc định dùng `quizz-server:fresh-b5262bd` và `quizz-web:fresh-b5262bd`. Có thể chọn cặp image khác bằng biến `QUIZZ_LOAD_TAG`.
 
-- không lỗi (`http_req_failed` < 1%);
-- chấm < 5 giây (`submit_ms` p95);
-- cảnh báo tới người dạy < 2 giây (`alert_to_teacher_ms` p95);
-- trang làm bài tải < 2 giây.
+```bash
+npm run test:load
+```
 
-Chuẩn bị:
+Lệnh chạy lần lượt 30, 50 và 100 người học với một người dạy. Để thử một mức, ví dụ 50, dùng `npm run test:load -- 50`. Script tạo mạng Docker nội bộ, không công bố cổng hoặc gắn dữ liệu thật. MySQL được khởi tạo riêng, API chạy ở chế độ kiểm thử. Mỗi mức thử có ca mới và 40 câu mỗi bài. Các container cùng volume thử được xóa khi kết thúc.
 
-1. `npm run seed`.
-2. `npx tsx server/scripts/prepare-load-test.ts`: tạo `tai001` đến `tai100@demo.local` (đã đồng ý giám sát) và ca `tai-ca-thi` đang mở, giám sát trình duyệt bật, camera tắt.
-3. `k6 run load/exam.k6.js` (thêm `-e BASE=https://<tên miền>` khi chạy trên VPS).
+Người dạy theo dõi G8 qua Socket.IO. Người học đồng loạt đăng nhập và bắt đầu sau cửa sổ đăng nhập 20 giây. Mỗi người gửi tín hiệu 10 giây một lần, một sự kiện chuyển tab, một ảnh JPEG nhiễu nhân tạo và 10 lượt tự lưu, mỗi lượt 4 câu. Cả nhóm nộp tại mốc 115 giây tính từ giờ bắt đầu chung, sau đó truy vấn điểm.
 
-Độ trễ cảnh báo so giờ máy chủ với giờ máy chạy k6, nên phải chạy k6 trên chính máy chủ hoặc trên máy có đồng hồ đã đồng bộ.
+Chỉ tiêu US-52 và cách đối chiếu
 
-**Chưa chạy:** máy phát triển không có k6.
+- Không có yêu cầu HTTP hay kiểm tra nghiệp vụ thất bại. Đối chiếu độc lập số bài đã chấm, câu trả lời và vi phạm có đường dẫn ảnh trong MySQL.
+- Thời gian nộp bài có chấm điểm, p95 dưới 5 giây. Độ trễ từ thời điểm máy chủ ghi nhận vi phạm đến lúc G8 nhận thông báo, p95 dưới 2 giây. Phải có đủ cảnh báo của tất cả học viên.
+- Theo dõi riêng p95 API lấy đề dưới 2 giây. Để đánh giá thời gian tải toàn trang cần đo thêm trên trình duyệt.
+- Tệp kết quả nằm ở `.tools/load/run.*/`. Mỗi mức tải có báo cáo k6, số liệu Docker và bốn số truy vấn MySQL theo thứ tự số bài, số bài đã chấm, số câu trả lời, số vi phạm có ảnh. Lệnh trả mã khác 0 khi không đạt ngưỡng hoặc lệch số liệu.
 
 Đã làm để trang tải nhanh: tách mã theo trang (`React.lazy`), gói JavaScript ban đầu giảm từ 951 kB xuống 360 kB (112 kB gzip). Trang làm bài chỉ thêm 37 kB.
 

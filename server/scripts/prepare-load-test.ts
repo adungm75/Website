@@ -1,6 +1,6 @@
 /**
  * Prepares a load test (US-52, k6): 100 learners with consent in one class of the sample
- * teacher, and a proctored session without camera, open now for two hours.
+ * teacher, and a proctored session for synthetic evidence, open now for two hours.
  *
  *   npm run seed                                  # the sample data first
  *   npx tsx server/scripts/prepare-load-test.ts   # prints the session id for k6
@@ -82,10 +82,13 @@ try {
     });
   }
 
-  // Browser proctoring on, camera off: k6 sends browser events, it has no camera.
+  // The isolated run uploads synthetic JPEGs. No real camera or participant is involved.
   const config: SessionConfig = {
     ...DEFAULT_SESSION_CONFIG,
-    proctoring: { ...DEFAULT_SESSION_CONFIG.proctoring, camera: 'tat' },
+    proctoring: {
+      ...DEFAULT_SESSION_CONFIG.proctoring,
+      camera: process.env.LOAD_PHOTO ? 'bat_buoc_may_tinh' : 'tat',
+    },
   };
   await prisma.examSession.create({
     data: {

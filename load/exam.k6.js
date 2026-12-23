@@ -1,160 +1,153 @@
-// Load test of US-52 criterion 2 (k6, https://k6.io):
-//   100 learners sit the same session at once, autosave every 10 seconds, send browser events,
-//   then submit; one teacher watches G8.
-// Targets: no failed request, grading under 5 s, an alert reaches the teacher under 2 s.
-//
-//   npm run seed && npx tsx server/scripts/prepare-load-test.ts
-//   k6 run load/exam.k6.js                      # against http://localhost:3000
-//   k6 run -e BASE=https://staging.example.edu.vn load/exam.k6.js
-//
-// Only on a development or staging server (NODE_ENV other than production): the preparation
-// script refuses production, and production limits sign-ins per address.
-// The alert latency compares the server's time of the violation with the teacher's clock:
-// run k6 on the server machine (or a clock in sync) for that figure to mean anything.
-// NOT RUN yet: k6 is not installed on the development machine (docs/test-plan.md, section 8).
-/* global __ENV, __VU */
+// US-52. Use load/run.sh in an isolated Docker network with synthetic accounts.
+/* global __ENV, open */
+import { check, sleep } from 'k6';
+import exec from 'k6/execution';
 import http from 'k6/http';
+import { Counter, Trend } from 'k6/metrics';
 import ws from 'k6/ws';
-import { check } from 'k6';
-import { Rate, Trend } from 'k6/metrics';
 
 const BASE = __ENV.BASE || 'http://localhost:3000';
-// The page's origin: sign-in and the socket refuse any other. Locally the page is on Vite.
 const ORIGIN = __ENV.ORIGIN || (__ENV.BASE ? BASE : 'http://localhost:5173');
-const SESSION = __ENV.SESSION || 'tai-ca-thi';
-const LEARNERS = Number(__ENV.LEARNERS || 100);
-const PASSWORD = 'Demo@1234';
-/** How long each learner works before submitting. */
-const WORK_SECONDS = Number(__ENV.WORK_SECONDS || 120);
-
+const SESSION = 'tai-ca-thi';
+const learners = Number(__ENV.LEARNERS || 100);
+const work = Number(__ENV.WORK_SECONDS || 115);
+const loginWindow = Number(__ENV.LOGIN_SECONDS || 20);
+const photo = __ENV.PHOTO ? open(__ENV.PHOTO, 'b') : null;
+const signInTime = new Trend('sign_in_ms', true);
+const startTime = new Trend('start_ms', true);
+const examTime = new Trend('exam_fetch_ms', true);
+const saveTime = new Trend('autosave_ms', true);
+const photoTime = new Trend('photo_ms', true);
 const submitTime = new Trend('submit_ms', true);
 const alertDelay = new Trend('alert_to_teacher_ms', true);
-const saveFailed = new Rate('autosave_failed');
+const graded = new Counter('graded');
+const saves = new Counter('saved_answers');
+const alerts = new Counter('alerts');
+const photos = new Counter('photos');
+const json = { headers: { 'Content-Type': 'application/json', Origin: ORIGIN } };
 
+const scenario = {
+  executor: 'per-vu-iterations',
+  iterations: 1,
+  maxDuration: `${loginWindow + work + 90}s`,
+};
 export const options = {
   scenarios: {
-    learners: {
-      executor: 'per-vu-iterations',
-      vus: LEARNERS,
-      iterations: 1,
-      maxDuration: `${WORK_SECONDS + 180}s`,
-      exec: 'learner',
-    },
-    teacher: {
-      executor: 'per-vu-iterations',
-      vus: 1,
-      iterations: 1,
-      maxDuration: `${WORK_SECONDS + 180}s`,
-      exec: 'teacher',
-    },
+    teacher: { ...scenario, vus: 1, exec: 'teacher' },
+    learners: { ...scenario, vus: learners, startTime: '2s', exec: 'learner' },
   },
   thresholds: {
-    http_req_failed: ['rate<0.01'],
-    autosave_failed: ['rate<0.01'],
+    http_req_failed: ['rate==0'],
+    checks: ['rate==1'],
+    graded: [`count==${learners}`],
+    saved_answers: [`count==${40 * learners}`],
+    alerts: [`count==${learners}`],
+    ...(photo && { photos: [`count==${learners}`] }),
     submit_ms: ['p(95)<5000'],
     alert_to_teacher_ms: ['p(95)<2000'],
+    exam_fetch_ms: ['p(95)<2000'],
   },
 };
-
-const json = { headers: { 'Content-Type': 'application/json', Origin: ORIGIN } };
 
 function signIn(email) {
   const res = http.post(
     `${BASE}/api/auth/sign-in/email`,
-    JSON.stringify({ email, password: PASSWORD }),
+    JSON.stringify({ email, password: 'Demo@1234' }),
     json,
   );
-  check(res, { 'signed in': (r) => r.status === 200 });
+  signInTime.add(res.timings.duration);
+  return check(res, { 'signed in': (r) => r.status === 200 });
 }
 
-/** The session cookie of this VU, for the socket handshake. */
-function cookieHeader() {
+// Socket.IO on Engine.IO v4. Carry the login cookie across the upgrade.
+function socket(onOpen, onMessage, until) {
   const jar = http.cookieJar().cookiesForURL(BASE);
-  return Object.entries(jar)
+  const cookie = Object.entries(jar)
     .map(([name, values]) => `${name}=${values[0]}`)
     .join('; ');
-}
-
-/** Socket.IO over a raw websocket (Engine.IO v4): open, connect, then `onMessage(event, data)`. */
-function socket(onOpen, onMessage, seconds) {
   const url = `${BASE.replace(/^http/, 'ws')}/socket.io/?EIO=4&transport=websocket`;
-  return ws.connect(url, { headers: { Cookie: cookieHeader(), Origin: ORIGIN } }, (s) => {
+  const res = ws.connect(url, { headers: { Cookie: cookie, Origin: ORIGIN } }, (s) => {
     s.on('message', (raw) => {
-      if (raw.startsWith('0'))
-        s.send('40'); // Engine.IO open → Socket.IO connect
-      else if (raw === '2')
-        s.send('3'); // ping → pong
+      if (raw.startsWith('0')) s.send('40');
+      else if (raw === '2') s.send('3');
       else if (raw.startsWith('40')) onOpen(s);
-      else if (raw.startsWith('42')) {
-        const [event, data] = JSON.parse(raw.slice(2));
-        onMessage(event, data);
-      }
+      else if (raw.startsWith('42')) onMessage(...JSON.parse(raw.slice(2)));
     });
-    s.setTimeout(() => s.close(), seconds * 1000);
+    s.setTimeout(() => s.close(), Math.max(1, until - Date.now()));
   });
+  check(res, { 'socket upgraded': (r) => r && r.status === 101 });
 }
 
-const emit = (s, event, data, ack) => s.send(`42${ack ?? ''}${JSON.stringify([event, data])}`);
+const emit = (s, event, data) => s.send(`42${JSON.stringify([event, data])}`);
 
 export function learner() {
-  const n = String(__VU).padStart(3, '0');
-  signIn(`tai${n}@demo.local`);
+  // Scenario-local indices exclude the teacher, irrespective of k6's VU allocation.
+  const index = exec.scenario.iterationInTest + 1;
+  if (!signIn(`tai${String(index).padStart(3, '0')}@demo.local`)) return;
+  const begin = exec.scenario.startTime + loginWindow * 1000;
+  sleep(Math.max(0, begin - Date.now()) / 1000);
   const start = http.post(`${BASE}/api/sessions/${SESSION}/start`, '{}', json);
-  check(start, { started: (r) => r.status === 200 || r.status === 201 });
+  startTime.add(start.timings.duration);
+  if (!check(start, { started: (r) => r.status === 201 })) return;
   const attemptId = start.json('attemptId');
-  const exam = http.get(`${BASE}/api/attempts/${attemptId}`, json);
-  const questions = exam.json('questions') || [];
-
-  // `ws.connect` blocks until the socket closes, so the autosave runs inside it: heartbeats,
-  // one tab switch and the saves all happen at once, as on a real exam page.
+  const path = `${BASE}/api/attempts/${attemptId}`;
+  const exam = http.get(path, json);
+  examTime.add(exam.timings.duration);
+  if (
+    !check(exam, { '40 questions': (r) => r.status === 200 && r.json('questions').length === 40 })
+  )
+    return;
+  const questions = exam.json('questions');
   let round = 0;
+  const batchSize = Math.ceil(40 / Math.min(10, Math.floor((work - 5) / 10)));
   socket(
     (s) => {
-      emit(s, 'attempt:heartbeat', { attemptId });
-      // One tab switch per learner, a few seconds in: G8 must show it within 2 s.
+      const heartbeat = () => emit(s, 'attempt:heartbeat', { attemptId, cameraOn: !!photo });
+      heartbeat();
+      s.setInterval(heartbeat, 10000);
       s.setTimeout(
-        () => emit(s, 'proctor:event', { attemptId, type: '04', at: new Date().toISOString() }, 1),
-        (3 + (__VU % 20)) * 1000,
+        () => emit(s, 'proctor:event', { attemptId, type: '04', at: new Date().toISOString() }),
+        3000 + (index % 10) * 500,
       );
-      s.setInterval(() => emit(s, 'attempt:heartbeat', { attemptId }), 10_000);
-      // Every 10 s, the next few answers.
       s.setInterval(() => {
-        const batch = questions.slice(round * 4, round * 4 + 4).map((q) => ({
+        const answers = questions.slice(round * batchSize, (round + 1) * batchSize).map((q) => ({
           questionId: q.id,
           response: answerOf(q),
           savedAt: new Date().toISOString(),
         }));
-        round += 1;
-        if (batch.length === 0) return;
-        const res = http.put(
-          `${BASE}/api/attempts/${attemptId}/answers`,
-          JSON.stringify({ answers: batch }),
-          json,
-        );
-        saveFailed.add(res.status !== 200 && res.status !== 204);
-      }, 10_000);
+        round++;
+        if (!answers.length) return;
+        const res = http.put(`${path}/answers`, JSON.stringify({ answers }), json);
+        saveTime.add(res.timings.duration);
+        if (
+          check(res, {
+            'batch stored': (r) => r.status === 200 && r.json('stored') === answers.length,
+          })
+        )
+          saves.add(answers.length);
+      }, 10000);
     },
-    () => {},
-    WORK_SECONDS,
+    (event, data) => {
+      if (!photo || event !== 'attempt:violation' || data.attemptId !== attemptId) return;
+      const res = http.post(`${path}/violations/${data.violationId}/evidence`, photo, {
+        headers: { 'Content-Type': 'image/jpeg', Origin: ORIGIN },
+      });
+      photoTime.add(res.timings.duration);
+      if (check(res, { 'photo stored': (r) => r.status === 204 })) photos.add(1);
+    },
+    begin + work * 1000,
   );
-
-  const before = Date.now();
-  // The saved answers are graded; nothing more to send.
-  const submit = http.post(
-    `${BASE}/api/attempts/${attemptId}/submit`,
-    JSON.stringify({ method: 'nguoi_hoc' }),
-    json,
-  );
-  submitTime.add(Date.now() - before);
-  check(submit, {
-    'submitted and graded': (r) => r.status === 200 && r.json('status') === 'da_nop',
-  });
-  // The score is there at once (grading runs inside the submit).
-  const result = http.get(`${BASE}/api/attempts/${attemptId}/result`, json);
-  check(result, { 'score shown': (r) => r.status === 200 });
+  const submit = http.post(`${path}/submit`, JSON.stringify({ method: 'nguoi_hoc' }), json);
+  submitTime.add(submit.timings.duration);
+  if (!check(submit, { submitted: (r) => r.status === 200 && r.json('status') === 'da_nop' }))
+    return;
+  const result = http.get(`${path}/result`, json);
+  if (
+    check(result, { 'score shown': (r) => r.status === 200 && typeof r.json('score') === 'number' })
+  )
+    graded.add(1);
 }
 
-/** An answer of the right shape for each kind of question (section 7.3), not always right. */
 function answerOf(q) {
   if (q.type === 'mot_dap_an') return { choice: q.content.options[0].id };
   if (q.type === 'nhieu_dap_an') return { choices: [q.content.options[0].id] };
@@ -165,14 +158,17 @@ function answerOf(q) {
 }
 
 export function teacher() {
-  signIn('giangvien@demo.local');
+  if (!signIn('giangvien@demo.local')) return;
+  const received = new Set();
   socket(
-    (s) => emit(s, 'monitor:join', { sessionId: SESSION }, 1),
+    (s) => emit(s, 'monitor:join', { sessionId: SESSION }),
     (event, data) => {
-      if (event === 'monitor:event' && data.kind === 'violation') {
+      if (event === 'monitor:event' && data.kind === 'violation' && !received.has(data.attemptId)) {
+        received.add(data.attemptId);
+        alerts.add(1);
         alertDelay.add(Date.now() - Date.parse(data.at));
       }
     },
-    WORK_SECONDS + 60,
+    exec.scenario.startTime + (loginWindow + work + 12) * 1000,
   );
 }
