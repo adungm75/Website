@@ -46,9 +46,9 @@ const CAMERA_LABELS: Record<SessionConfig['proctoring']['camera'], string> = {
 
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <fieldset className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-surface p-4">
-      <legend className="px-1 font-semibold">{title}</legend>
-      {children}
+    <fieldset className="min-w-0 rounded-xl border border-border bg-surface p-4">
+      <legend className="float-left mb-3 w-full p-0 font-semibold">{title}</legend>
+      <div className="clear-both flex flex-col gap-3">{children}</div>
     </fieldset>
   );
 }
