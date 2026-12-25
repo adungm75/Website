@@ -18,7 +18,7 @@ test.describe('Bản 0: nền tảng', () => {
     await expect
       .poll(() => page.evaluate(() => document.fonts.check('700 16px "Be Vietnam Pro"')))
       .toBe(true);
-    await expect(page.locator('img[src="/quizz-192.png"]')).toBeVisible();
+    await expect(page.locator('img[src="/logo-192.png"]')).toBeVisible();
   });
 
   test('người học: thanh tab ở dưới trên điện thoại, thanh ngang ở trên trên máy tính', async ({
