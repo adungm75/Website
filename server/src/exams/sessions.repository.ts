@@ -63,6 +63,14 @@ export interface SessionsRepository {
   /** The reminder is due again (the open time moved). */
   resetOpenSoon(id: string, db: Prisma.TransactionClient): Promise<void>;
   cancel(id: string, at: Date, db: Prisma.TransactionClient): Promise<SessionRow>;
+  /** Ids of the sessions of a class or of an exam, each locked until the transaction ends. */
+  lockAllOf(
+    owner: { classroomId: string } | { examId: string },
+    db: Prisma.TransactionClient,
+  ): Promise<string[]>;
+  delete(ids: string[], db: Prisma.TransactionClient): Promise<void>;
+  /** Hands every session one person scheduled to another. */
+  reassign(fromId: string, toId: string, db: Prisma.TransactionClient): Promise<void>;
   transaction<T>(work: (db: Prisma.TransactionClient) => Promise<T>): Promise<T>;
 }
 
@@ -162,7 +170,7 @@ export class PrismaSessionsRepository implements SessionsRepository {
   ): Promise<SessionRow> {
     const rows = await db.$queryRaw<
       { id: string }[]
-    >`SELECT id FROM lop_hoc WHERE id=${data.classroomId} AND luu_tru=false FOR UPDATE`;
+    >`SELECT id FROM lop_hoc WHERE id=${data.classroomId} FOR UPDATE`;
     if (!rows.length) throw new AppError(409, 'CONFLICT', 'Lớp không còn hoạt động.');
     return db.examSession.create({
       data: { ...data, config: data.config as Prisma.InputJsonValue },
@@ -219,6 +227,32 @@ export class PrismaSessionsRepository implements SessionsRepository {
       where: { id },
       data: { cancelledAt: at },
       include: withRefs,
+    });
+  }
+
+  async lockAllOf(
+    owner: { classroomId: string } | { examId: string },
+    db: Prisma.TransactionClient,
+  ): Promise<string[]> {
+    const rows =
+      'classroomId' in owner
+        ? await db.$queryRaw<
+            { id: string }[]
+          >`SELECT id FROM ca_thi WHERE lop_id = ${owner.classroomId} FOR UPDATE`
+        : await db.$queryRaw<
+            { id: string }[]
+          >`SELECT id FROM ca_thi WHERE de_thi_id = ${owner.examId} FOR UPDATE`;
+    return rows.map((row) => row.id);
+  }
+
+  async delete(ids: string[], db: Prisma.TransactionClient): Promise<void> {
+    await db.examSession.deleteMany({ where: { id: { in: ids } } });
+  }
+
+  async reassign(fromId: string, toId: string, db: Prisma.TransactionClient): Promise<void> {
+    await db.examSession.updateMany({
+      where: { createdById: fromId },
+      data: { createdById: toId },
     });
   }
 

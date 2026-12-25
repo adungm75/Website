@@ -71,6 +71,8 @@ export interface QuestionsRepository {
     at: Date,
     db?: Pick<Prisma.TransactionClient, 'question'>,
   ): Promise<boolean>;
+  /** Hands every question of one author to another. */
+  reassign(fromId: string, toId: string, db: Prisma.TransactionClient): Promise<void>;
   transaction<T>(work: (db: Prisma.TransactionClient) => Promise<T>): Promise<T>;
 }
 
@@ -224,6 +226,10 @@ export class PrismaQuestionsRepository implements QuestionsRepository {
       data: { deletedAt: at },
     });
     return count === 1;
+  }
+
+  async reassign(fromId: string, toId: string, db: Prisma.TransactionClient): Promise<void> {
+    await db.question.updateMany({ where: { createdById: fromId }, data: { createdById: toId } });
   }
 
   transaction<T>(work: (db: Prisma.TransactionClient) => Promise<T>): Promise<T> {

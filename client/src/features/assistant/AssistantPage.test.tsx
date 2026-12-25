@@ -110,7 +110,7 @@ describe('AI assistant (G5, US-47)', () => {
     });
   });
 
-  it('fills the request from a template, shows the draft and writes one card again', async () => {
+  it('writes a question set from the form, shows the draft and writes one card again', async () => {
     const generated: GeneratedDraft = {
       sessionId: 'p1',
       draft: DRAFT,
@@ -135,15 +135,12 @@ describe('AI assistant (G5, US-47)', () => {
     renderApp('/gv/tro-ly-ai');
     const user = userEvent.setup();
 
-    await user.click(
-      await screen.findByRole('button', {
-        name: 'Soạn 10 câu một đáp án về kiểm thử phần mềm, mức trung bình',
-      }),
-    );
-    expect(screen.getByLabelText('Chủ đề')).toHaveValue('kiểm thử phần mềm');
+    await user.click(await screen.findByRole('button', { name: 'Soạn bộ đề' }));
+    await user.type(screen.getByLabelText('Chủ đề'), 'kiểm thử phần mềm');
+    await user.selectOptions(screen.getByLabelText('Độ khó'), 'trung_binh');
     await screen.findByRole('option', { name: 'CNPM · Công nghệ phần mềm' });
     await user.selectOptions(screen.getByLabelText('Môn học'), 's1');
-    await user.click(screen.getByRole('button', { name: 'Soạn bộ đề' }));
+    await user.click(screen.getByRole('button', { name: 'Bắt đầu soạn' }));
 
     const second = await screen.findByRole('listitem', { name: 'Câu 2' });
     expect(api.callsTo('POST /api/ai/generate')[0]?.body).toEqual({
@@ -178,10 +175,68 @@ describe('AI assistant (G5, US-47)', () => {
     });
     renderApp('/gv/tro-ly-ai');
     const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Soạn bộ đề' }));
     await screen.findByRole('option', { name: 'CNPM · Công nghệ phần mềm' });
     await user.selectOptions(screen.getByLabelText('Môn học'), 's1');
     await user.type(screen.getByLabelText('Chủ đề'), 'UML');
-    await user.click(screen.getByRole('button', { name: 'Soạn bộ đề' }));
+    await user.click(screen.getByRole('button', { name: 'Bắt đầu soạn' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('dùng hết 50 lượt');
+    // The request is still in the form.
+    await user.click(screen.getByRole('button', { name: 'Soạn bộ đề' }));
+    expect(screen.getByLabelText('Chủ đề')).toHaveValue('UML');
+  });
+
+  it('sends with Enter, keeps Shift+Enter for a new line and gives a failed question back', async () => {
+    const api = mockApi({
+      ...base,
+      'POST /api/ai/sessions': { id: 'p1', title: '', updatedAt: '', messages: [] },
+      'POST /api/ai/sessions/p1/chat': () => apiError(503, 'AI_UNAVAILABLE', 'Trợ lý đang bận.'),
+    });
+    renderApp('/gv/tro-ly-ai');
+    const user = userEvent.setup();
+    const box = await screen.findByLabelText('Câu hỏi cho trợ lý');
+    await user.type(box, 'Dòng 1{Shift>}{Enter}{/Shift}Dòng 2');
+    expect(api.callsTo('POST /api/ai/sessions/p1/chat')).toHaveLength(0);
+    await user.type(box, '{Enter}');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Trợ lý đang bận.');
+    expect(api.callsTo('POST /api/ai/sessions/p1/chat')[0]?.body).toEqual({
+      message: 'Dòng 1\nDòng 2',
+    });
+    expect(box).toHaveValue('Dòng 1\nDòng 2');
+  });
+
+  it('opens an earlier conversation, with Markdown and its draft', async () => {
+    mockApi({
+      ...base,
+      'GET /api/ai/sessions': [{ id: 'p9', title: 'Kiểm thử', updatedAt: '' }],
+      'GET /api/ai/sessions/p9': {
+        id: 'p9',
+        title: 'Kiểm thử',
+        updatedAt: '',
+        messages: [
+          { role: 'user', content: 'Các mức kiểm thử?', at: '', kind: 'chat' },
+          {
+            role: 'assistant',
+            content: '- **Đơn vị**\n- Tích hợp\n\n<b>thô</b> ![x](https://vi.du/x.png)',
+            at: '',
+            kind: 'chat',
+          },
+          { role: 'user', content: 'Soạn 2 câu: kiểm thử', at: '', kind: 'generate' },
+          { role: 'assistant', content: 'Đã soạn 2 câu.', at: '', kind: 'generate', draftId: 'd1' },
+        ],
+      },
+      'GET /api/drafts/d1': DRAFT,
+    });
+    renderApp('/gv/tro-ly-ai');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Kiểm thử' }));
+    const log = await screen.findByRole('log', { name: 'Tin nhắn' });
+    expect(within(log).getByText('Đơn vị').tagName).toBe('STRONG');
+    expect(within(log).getAllByRole('listitem')).toHaveLength(2);
+    expect(log.querySelector('img, b')).toBeNull();
+    await user.click(within(log).getByRole('button', { name: 'Mở bản nháp' }));
+    expect(await screen.findByRole('listitem', { name: 'Câu 2' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Đóng bản nháp' }));
+    expect(screen.queryByRole('listitem', { name: 'Câu 2' })).not.toBeInTheDocument();
   });
 });

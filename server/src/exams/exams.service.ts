@@ -44,25 +44,28 @@ export class ExamsService {
     private readonly shuffler: LockedShuffle,
   ) {}
 
-  async setArchived(actor: Actor, id: string, archived: boolean) {
-    await this.owned(actor, id);
-    if (!(await this.repository.setArchived(id, archived, this.clock.now())))
-      throw new AppError(
-        409,
-        'CONFLICT',
-        'Không thể lưu trữ khi còn ca thi sắp diễn ra hoặc đang làm bài.',
-      );
-  }
   async deleteExam(actor: Actor, id: string) {
     await this.owned(actor, id);
     try {
       await this.repository.delete(id);
     } catch (error) {
       if (prismaErrorCode(error) === 'P2003')
-        throw new AppError(409, 'CONFLICT', 'Đề này đã có ca thi, hãy lưu trữ thay vì xóa.');
+        throw new AppError(409, 'CONFLICT', 'Đề này đã có ca thi, chỉ quản trị viên xóa được.');
       throw error;
     }
   }
+
+  // For `DeletionService`, inside its transaction and after its own checks.
+
+  /** The exam; its sessions must be gone already. The questions stay in the bank. */
+  deleteRow(id: string, db: Prisma.TransactionClient): Promise<void> {
+    return this.repository.delete(id, db);
+  }
+
+  reassign(fromId: string, toId: string, db: Prisma.TransactionClient): Promise<void> {
+    return this.repository.reassign(fromId, toId, db);
+  }
+
   async list(actor: Actor, filter: { subjectId?: string }): Promise<ExamSummary[]> {
     const rows = await this.repository.list({
       ...filter,
@@ -218,7 +221,7 @@ export class ExamsService {
     await this.owned(actor, id);
     await this.repository.lock(id, db);
     const row = (await this.repository.findById(id, db))!;
-    if (!row || row.archived || row.status !== 'san_sang' || row.questions.length === 0) {
+    if (!row || row.status !== 'san_sang' || row.questions.length === 0) {
       throw new AppError(
         409,
         'EXAM_NOT_READY',
@@ -325,7 +328,6 @@ export class ExamsService {
   private summary(row: ExamRow, locked: boolean): ExamSummary {
     return {
       id: row.id,
-      archived: row.archived,
       used: row._count.sessions > 0,
       subject: row.subject,
       title: row.title,

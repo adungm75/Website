@@ -8,6 +8,8 @@ export interface Realtime {
   toSession(examSessionId: string, event: string, payload: unknown): void;
   /** Closes the sockets opened with one login session, once it has signed out. */
   endSession(sessionId: string): void;
+  /** Closes every socket of a user whose account is gone. */
+  endUser(userId: string): void;
 }
 
 export const userRoom = (userId: string) => `user:${userId}`;
@@ -36,5 +38,9 @@ export class SocketRelay implements Realtime {
 
   endSession(sessionId: string): void {
     this.io?.in(loginRoom(sessionId)).disconnectSockets(true);
+  }
+
+  endUser(userId: string): void {
+    this.io?.in(userRoom(userId)).disconnectSockets(true);
   }
 }

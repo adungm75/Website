@@ -20,11 +20,13 @@ test.describe('Bản 6: trợ lý AI (MockProvider)', () => {
     await expect(log).toContainText('câu trả lời mẫu');
     await expect(page.getByRole('button', { name: 'Gửi' })).toBeVisible();
 
-    // A question set, from a template.
-    await page.getByRole('button', { name: 'Soạn 6 câu đủ các loại về UML, mức dễ' }).click();
+    // A question set of every kind, from the form.
+    await page.getByRole('button', { name: 'Soạn bộ đề' }).click();
     await page.getByLabel('Môn học').selectOption(SUBJECT);
     await page.getByLabel('Chủ đề').fill(`biểu đồ UML (${tag})`);
-    await page.getByRole('button', { name: 'Soạn bộ đề' }).click();
+    await page.getByLabel('Số câu').fill('6');
+    for (const kind of await page.getByRole('checkbox').all()) await kind.check();
+    await page.getByRole('button', { name: 'Bắt đầu soạn' }).click();
     const draft = page.getByRole('list', { name: 'Các câu đã tách' });
     await expect(draft.getByRole('listitem', { name: /^Câu \d+$/ })).toHaveCount(6);
     await expect(page.getByText('6 câu hợp lệ · 0 câu lỗi', { exact: false })).toBeVisible();

@@ -274,4 +274,9 @@ export class QuestionsService {
   private notAuthor(): AppError {
     return new AppError(403, 'FORBIDDEN', 'Chỉ người tạo câu hỏi mới sửa hoặc xóa được.');
   }
+
+  /** For `DeletionService`: what a deleted account wrote goes to the administrator. */
+  reassign(fromId: string, toId: string, db: Prisma.TransactionClient): Promise<void> {
+    return this.repository.reassign(fromId, toId, db);
+  }
 }

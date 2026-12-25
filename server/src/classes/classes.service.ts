@@ -15,6 +15,7 @@ import type { SessionUser } from '../common/authz';
 import type { Clock } from '../common/clock';
 import { AppError } from '../common/errors';
 import { prismaErrorCode } from '../common/prisma';
+import type { Prisma } from '../generated/prisma/client';
 import type { ClassesRepository, ClassWithRefs, ClassWithTerm } from './classes.repository';
 import type { JoinCodeGenerator } from './join-code';
 import { RosterReader } from './roster-reader';
@@ -37,7 +38,6 @@ export type RosterAccounts = Pick<
 const MAX_CODE_DRAWS = 5;
 
 const toSummary = (row: ClassWithRefs): ClassSummary => ({
-  archived: row.archived,
   used: row._count.examSessions > 0,
   id: row.id,
   termId: row.termId,
@@ -81,15 +81,6 @@ export class ClassesService {
     private readonly joinCodes: JoinCodeGenerator,
   ) {}
 
-  async setArchived(actor: Actor, id: string, archived: boolean) {
-    await this.ownedClass(actor, id);
-    if (!(await this.repository.setArchived(id, archived, this.clock.now())))
-      throw new AppError(
-        409,
-        'CONFLICT',
-        'Không thể lưu trữ khi còn ca thi sắp diễn ra hoặc đang làm bài.',
-      );
-  }
   teachers() {
     return this.repository.teachers();
   }
@@ -193,10 +184,25 @@ export class ClassesService {
       await this.repository.delete(id);
     } catch (error) {
       if (prismaErrorCode(error) === 'P2003') {
-        throw new AppError(409, 'CONFLICT', 'Lớp này đã có ca thi, không xóa được.');
+        throw new AppError(409, 'CONFLICT', 'Lớp này đã có ca thi, chỉ quản trị viên xóa được.');
       }
       throw error;
     }
+  }
+
+  // For `DeletionService`, inside its transaction and after its own checks.
+
+  lockForDeletion(id: string, db: Prisma.TransactionClient): Promise<void> {
+    return this.repository.lock(id, db);
+  }
+
+  /** The class and its member list; its sessions must be gone already. */
+  deleteRow(id: string, db: Prisma.TransactionClient): Promise<void> {
+    return this.repository.delete(id, db);
+  }
+
+  reassign(fromId: string, toId: string, db: Prisma.TransactionClient): Promise<void> {
+    return this.repository.reassign(fromId, toId, db);
   }
 
   async removeMember(actor: Actor, id: string, learnerId: string): Promise<void> {

@@ -27,25 +27,13 @@ export function createClassesRouter(deps: { service: ClassesService; authz: Auth
 
   router.get('/classes', ...staff, async (req, res) => {
     const { termId } = classQuerySchema.parse(req.query);
-    res.json(
-      (await service.listClasses(currentUser(res), termId)).filter(
-        (row) => row.archived === (req.query.archived === 'true'),
-      ),
-    );
+    res.json(await service.listClasses(currentUser(res), termId));
   });
   // Classes belong to the people who teach them (section 8.2): administrators manage, not own.
   router.post('/classes', ...staff, async (req, res) => {
     res
       .status(201)
       .json(await service.createClass(currentUser(res), createClassSchema.parse(req.body)));
-  });
-  router.post('/classes/:id/archive', ...staff, async (req, res) => {
-    await service.setArchived(currentUser(res), String(req.params.id), true);
-    res.sendStatus(204);
-  });
-  router.post('/classes/:id/restore', ...staff, async (req, res) => {
-    await service.setArchived(currentUser(res), String(req.params.id), false);
-    res.sendStatus(204);
   });
   router.get('/classes/teachers', ...authz.requireRole('quan_tri'), async (_req, res) => {
     res.json(await service.teachers());
@@ -56,10 +44,6 @@ export function createClassesRouter(deps: { service: ClassesService; authz: Auth
   router.patch('/classes/:id', ...staff, async (req, res) => {
     const changes = updateClassSchema.parse(req.body);
     res.json(await service.updateClass(currentUser(res), String(req.params.id), changes));
-  });
-  router.delete('/classes/:id', ...staff, async (req, res) => {
-    await service.deleteClass(currentUser(res), String(req.params.id));
-    res.status(204).end();
   });
   router.delete('/classes/:id/members/:userId', ...staff, async (req, res) => {
     await service.removeMember(currentUser(res), String(req.params.id), String(req.params.userId));

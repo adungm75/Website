@@ -2,9 +2,8 @@ import type { ClassDetail, ClassMember } from '@app/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { UserMinus } from 'lucide-react';
 import { useState } from 'react';
-import { useParams } from 'react-router';
+import { useNavigate, useParams } from 'react-router';
 import { ListSkeleton, LoadError } from '@/components/load-error';
-import { ArchiveAction } from '@/components/ArchiveAction';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -14,6 +13,7 @@ import { termLabel, useSelectedTerm } from '@/lib/selected-term';
 import { lower } from '@/lib/terms';
 import { usePageTitle } from '@/lib/use-page-title';
 import { AddLearners } from './AddLearners';
+import { DeleteClass } from './DeleteClass';
 import { JoinCode } from './JoinCode';
 
 /** G2: one class with its join code and members. */
@@ -21,6 +21,7 @@ export function ClassDetailPage() {
   const id = String(useParams().id);
   const terms = useTerms();
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const { terms: termList } = useSelectedTerm();
   const [removing, setRemoving] = useState<ClassMember | null>(null);
   const detail = useQuery<ClassDetail, ApiError>({
@@ -53,13 +54,19 @@ export function ClassDetailPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div>
-        <h1 className="text-xl font-semibold">{row.name}</h1>
-        <ArchiveAction resource="classes" row={row} name={row.name} detail closed={!open} />
-        <p className="mt-1 text-subtle">
-          {row.subject.code} · {row.subject.name}
-          {term && ` · ${termLabel(term)}`}
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-xl font-semibold">{row.name}</h1>
+          <p className="mt-1 text-subtle">
+            {row.subject.code} · {row.subject.name}
+            {term && ` · ${termLabel(term)}`}
+          </p>
+        </div>
+        <DeleteClass
+          row={row}
+          termOpen={open}
+          onDeleted={() => navigate('/gv/lop', { replace: true })}
+        />
       </div>
 
       <div className="flex flex-col gap-1 rounded-xl border border-border bg-surface p-4">

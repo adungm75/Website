@@ -95,6 +95,14 @@ export interface AttemptsRepository {
   reportOfSession(sessionId: string): Promise<ReportAttemptRow[]>;
   figuresOfSessions(sessionIds: string[]): Promise<AttemptFigureRow[]>;
   transaction<T>(work: (db: Prisma.TransactionClient) => Promise<T>): Promise<T>;
+  /**
+   * Deletes the attempts of some sessions or of one learner, with their answers and
+   * violations. @returns their ids.
+   */
+  deleteOf(
+    owner: { sessionIds: string[] } | { learnerId: string },
+    db: Prisma.TransactionClient,
+  ): Promise<string[]>;
   create(
     data: {
       sessionId: string;
@@ -241,6 +249,19 @@ export class PrismaAttemptsRepository implements AttemptsRepository {
       select: { id: true },
       orderBy: { deadlineAt: 'asc' },
     });
+    return rows.map((row) => row.id);
+  }
+
+  async deleteOf(
+    owner: { sessionIds: string[] } | { learnerId: string },
+    db: Prisma.TransactionClient,
+  ): Promise<string[]> {
+    const where =
+      'learnerId' in owner
+        ? { learnerId: owner.learnerId }
+        : { examSessionId: { in: owner.sessionIds } };
+    const rows = await db.attempt.findMany({ where, select: { id: true } });
+    await db.attempt.deleteMany({ where });
     return rows.map((row) => row.id);
   }
 

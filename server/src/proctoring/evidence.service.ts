@@ -138,6 +138,23 @@ export class EvidenceService {
     }
   }
 
+  /**
+   * The photos of attempts that no longer exist (`DeletionService`). One that fails is reported
+   * and the others go on.
+   */
+  async deleteOfAttempts(
+    attemptIds: string[],
+    onError: (attemptId: string, error: unknown) => void,
+  ): Promise<void> {
+    for (const id of attemptIds) {
+      try {
+        await this.store.removeAttempt(id);
+      } catch (error) {
+        onError(id, error);
+      }
+    }
+  }
+
   /** The learner of the attempt; otherwise a teacher of the class or an administrator. */
   private async mayView(
     actor: Actor,

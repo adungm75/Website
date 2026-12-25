@@ -1,5 +1,5 @@
 import { prismaErrorCode, type PrismaClient } from '../common/prisma';
-import type { Classroom, Subject } from '../generated/prisma/client';
+import type { Classroom, Prisma, Subject } from '../generated/prisma/client';
 
 const withRefs = {
   subject: true,
@@ -39,7 +39,6 @@ const withTerm = {
 
 /** LOP_HOC and THANH_VIEN_LOP. */
 export interface ClassesRepository {
-  setArchived(id: string, archived: boolean, now: Date): Promise<boolean>;
   teachers(): Promise<{ id: string; name: string; code: string | null }[]>;
   /** Classes of a term, of one teacher or (teacherId null) of everyone. */
   listInTerm(termId: string, teacherId: string | null): Promise<ClassWithRefs[]>;
@@ -57,7 +56,11 @@ export interface ClassesRepository {
     createdAt: Date;
   }): Promise<ClassWithRefs>;
   update(id: string, data: { name?: string; subjectId?: string }): Promise<ClassWithRefs>;
-  delete(id: string): Promise<void>;
+  delete(id: string, db?: Prisma.TransactionClient): Promise<void>;
+  /** Holds an exclusive lock on the class until the transaction ends. */
+  lock(id: string, db: Prisma.TransactionClient): Promise<void>;
+  /** Hands every class of one teacher to another. */
+  reassign(fromId: string, toId: string, db: Prisma.TransactionClient): Promise<void>;
   isMember(classroomId: string, learnerId: string): Promise<boolean>;
   /** Adds the learner unless already a member. @returns true when the learner was added. */
   addMember(classroomId: string, learnerId: string, addedAt: Date): Promise<boolean>;
@@ -72,24 +75,6 @@ type NewClass = Parameters<ClassesRepository['create']>[0];
 /** LOP_HOC and THANH_VIEN_LOP in MySQL through Prisma. */
 export class PrismaClassesRepository implements ClassesRepository {
   constructor(private readonly prisma: PrismaClient) {}
-  async setArchived(id: string, archived: boolean, now: Date) {
-    return this.prisma.$transaction(async (db) => {
-      await db.$queryRaw`SELECT id FROM lop_hoc WHERE id = ${id} FOR UPDATE`;
-      if (
-        archived &&
-        (await db.examSession.count({
-          where: {
-            classroomId: id,
-            cancelledAt: null,
-            OR: [{ closeAt: { gt: now } }, { attempts: { some: { status: 'dang_lam' } } }],
-          },
-        }))
-      )
-        return false;
-      await db.classroom.update({ where: { id }, data: { archived } });
-      return true;
-    });
-  }
   teachers() {
     return this.prisma.user.findMany({
       where: { role: 'nguoi_day' },
@@ -112,7 +97,7 @@ export class PrismaClassesRepository implements ClassesRepository {
 
   findByJoinCode(joinCode: string): Promise<ClassWithTerm | null> {
     return this.prisma.classroom.findUnique({
-      where: { joinCode, archived: false },
+      where: { joinCode },
       include: withTerm,
     });
   }
@@ -146,8 +131,16 @@ export class PrismaClassesRepository implements ClassesRepository {
     return this.prisma.classroom.update({ where: { id }, data, include: withRefs });
   }
 
-  async delete(id: string): Promise<void> {
-    await this.prisma.classroom.delete({ where: { id } });
+  async delete(id: string, db: Prisma.TransactionClient = this.prisma): Promise<void> {
+    await db.classroom.deleteMany({ where: { id } });
+  }
+
+  async lock(id: string, db: Prisma.TransactionClient): Promise<void> {
+    await db.$queryRaw`SELECT id FROM lop_hoc WHERE id = ${id} FOR UPDATE`;
+  }
+
+  async reassign(fromId: string, toId: string, db: Prisma.TransactionClient): Promise<void> {
+    await db.classroom.updateMany({ where: { teacherId: fromId }, data: { teacherId: toId } });
   }
 
   async memberName(classroomId: string, learnerId: string): Promise<string | null> {

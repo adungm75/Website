@@ -14,6 +14,7 @@ import type { Clock } from '../common/clock';
 import { AppError } from '../common/errors';
 import { prismaErrorCode } from '../common/prisma';
 import type { ExamsService } from '../exams/exams.service';
+import type { Prisma } from '../generated/prisma/client';
 import type { QuestionsService } from '../questions/questions.service';
 import type { DraftRow, DraftsRepository } from './drafts.repository';
 import type { ImportsService } from './imports.service';
@@ -395,5 +396,10 @@ export class DraftsService {
       throw new AppError(403, 'FORBIDDEN', 'Bạn không có quyền với bản nháp này.');
     }
     return row;
+  }
+
+  /** For `DeletionService`: what a deleted account wrote goes to the administrator. */
+  reassign(fromId: string, toId: string, db: Prisma.TransactionClient): Promise<void> {
+    return this.repository.reassign(fromId, toId, db);
   }
 }

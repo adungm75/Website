@@ -4,12 +4,13 @@ import { Copy, Plus } from 'lucide-react';
 import { useId, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { ListSkeleton, LoadError } from '@/components/load-error';
-import { ArchiveAction } from '@/components/ArchiveAction';
+import { DeleteAction } from '@/components/DeleteAction';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { TextField } from '@/components/ui/text-field';
 import { apiFetch, type ApiError } from '@/lib/api';
 import { serverFieldErrors } from '@/lib/form-errors';
+import { useMe } from '@/lib/session';
 import { usePageTitle } from '@/lib/use-page-title';
 import { ExamStatusChips } from './ExamStatusChips';
 
@@ -102,12 +103,11 @@ export function ExamsPage() {
   usePageTitle('Đề thi');
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [archived, setArchived] = useState(false);
+  const admin = useMe().data?.role === 'quan_tri';
   const [creating, setCreating] = useState(false);
   const exams = useQuery<ExamSummary[], ApiError>({
-    queryKey: ['exams', archived],
-    queryFn: ({ signal }) =>
-      apiFetch<ExamSummary[]>(archived ? '/exams?archived=true' : '/exams', { signal }),
+    queryKey: ['exams'],
+    queryFn: ({ signal }) => apiFetch<ExamSummary[]>('/exams', { signal }),
   });
   const duplicate = useMutation({
     mutationFn: (exam: ExamSummary) =>
@@ -135,16 +135,10 @@ export function ExamsPage() {
         )}
       </div>
 
-      <label className="flex items-center gap-2">
-        <input type="checkbox" checked={archived} onChange={(e) => setArchived(e.target.checked)} />
-        Đã lưu trữ
-      </label>
       {creating && <CreateExamForm onDone={() => setCreating(false)} />}
       {duplicate.isError && <Alert tone="danger">{duplicate.error.message}</Alert>}
 
-      {archived && exams.data?.length === 0 ? (
-        <p>Chưa có đề thi nào được lưu trữ.</p>
-      ) : exams.isPending ? (
+      {exams.isPending ? (
         <ListSkeleton />
       ) : exams.isError ? (
         <LoadError what="danh sách đề thi" query={exams} />
@@ -160,7 +154,7 @@ export function ExamsPage() {
               key={exam.id}
               className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
             >
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 grow basis-64">
                 <Link
                   to={`/gv/de-thi/${exam.id}`}
                   className="font-medium text-primary-strong hover:underline"
@@ -183,7 +177,18 @@ export function ExamsPage() {
                 <Copy aria-hidden="true" />
                 Nhân bản
               </Button>
-              <ArchiveAction resource="exams" row={exam} name={exam.title} />
+              {(admin || !exam.used) && (
+                <DeleteAction
+                  path={`/exams/${exam.id}`}
+                  label="Xóa đề"
+                  name={exam.title}
+                  description={
+                    exam.used
+                      ? 'Mọi ca thi dùng đề này cùng bài làm, điểm và ảnh vi phạm sẽ bị xóa vĩnh viễn, kể cả ca đang diễn ra. Các câu hỏi vẫn còn trong ngân hàng. Không hoàn tác được.'
+                      : 'Đề sẽ bị xóa vĩnh viễn. Các câu hỏi vẫn còn trong ngân hàng.'
+                  }
+                />
+              )}
             </li>
           ))}
         </ul>

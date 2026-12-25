@@ -46,6 +46,8 @@ export interface DraftsRepository {
     },
     db?: Prisma.TransactionClient,
   ): Promise<void>;
+  /** Hands every draft of one author to another. */
+  reassign(fromId: string, toId: string, db: Prisma.TransactionClient): Promise<void>;
   transaction<T>(work: (db: Prisma.TransactionClient) => Promise<T>): Promise<T>;
 }
 
@@ -102,6 +104,10 @@ export class PrismaDraftsRepository implements DraftsRepository {
         ...(data.examId !== undefined && { examId: data.examId }),
       },
     });
+  }
+
+  async reassign(fromId: string, toId: string, db: Prisma.TransactionClient): Promise<void> {
+    await db.draft.updateMany({ where: { createdById: fromId }, data: { createdById: toId } });
   }
 
   transaction<T>(work: (db: Prisma.TransactionClient) => Promise<T>): Promise<T> {

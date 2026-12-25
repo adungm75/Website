@@ -58,6 +58,7 @@ import { QuestionsService } from './questions/questions.service';
 import { AttemptQueue } from './proctoring/attempt-queue';
 import { EventBudget } from './proctoring/event-budget';
 import { MonitorFeed } from './proctoring/monitor-feed';
+import { DeletionService } from './deletion/deletion.service';
 import { ConsentService } from './consent/consent.service';
 import { PrismaConsentRepository } from './consent/consent.repository';
 import { DiskEvidenceStore, type EvidenceStore } from './proctoring/evidence-store';
@@ -115,6 +116,7 @@ export interface Container extends BaseDeps {
   proctoring: ProctoringService;
   evidence: EvidenceService;
   consent: ConsentService;
+  deletion: DeletionService;
   monitor: MonitorService;
   teacherActions: TeacherActionsService;
   push: PushService;
@@ -320,6 +322,22 @@ export function buildContainer(base: BaseDeps): Container {
     clock,
   );
 
+  const deletion = new DeletionService({
+    // A class with many sessions takes longer than Prisma's default of 5 seconds.
+    transaction: (work) => prisma.$transaction(work, { timeout: 60_000 }),
+    auth,
+    classes,
+    exams,
+    sessions,
+    attempts,
+    questions,
+    drafts,
+    evidence,
+    audit,
+    realtime,
+    logger,
+  });
+
   const teacherActions = new TeacherActionsService(
     new PrismaProctoringRepository(prisma),
     attempts,
@@ -377,6 +395,7 @@ export function buildContainer(base: BaseDeps): Container {
     proctoring,
     evidence,
     consent,
+    deletion,
     monitor,
     teacherActions,
     push,

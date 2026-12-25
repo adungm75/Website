@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarPlus } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
+import { DeleteAction } from '@/components/DeleteAction';
 import { ListSkeleton, LoadError } from '@/components/load-error';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -10,6 +11,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { apiFetch, type ApiError } from '@/lib/api';
 import { formatSchoolTime } from '@/lib/school-time';
 import { termLabel, useSelectedTerm } from '@/lib/selected-term';
+import { useMe } from '@/lib/session';
 import { usePageTitle } from '@/lib/use-page-title';
 import { STATE_LABELS } from './session-form';
 
@@ -32,6 +34,7 @@ export function SessionsPage() {
   usePageTitle('Ca thi');
   const queryClient = useQueryClient();
   const { term, terms } = useSelectedTerm();
+  const admin = useMe().data?.role === 'quan_tri';
   const [cancelling, setCancelling] = useState<SessionView | null>(null);
   const sessions = useQuery<SessionView[], ApiError>({
     queryKey: ['sessions', term?.id],
@@ -98,7 +101,7 @@ export function SessionsPage() {
               key={session.id}
               className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
             >
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 grow basis-64">
                 <p className="flex flex-wrap items-center gap-2">
                   <span className="font-medium">{session.title}</span>
                   <span className={`${chip} ${STATE_STYLE[session.state]}`}>
@@ -150,6 +153,14 @@ export function SessionsPage() {
                     Hủy ca
                   </Button>
                 </div>
+              )}
+              {admin && (
+                <DeleteAction
+                  path={`/sessions/${session.id}`}
+                  label="Xóa ca"
+                  name={`${session.title}, ${session.classroom.name}`}
+                  description="Ca thi cùng mọi bài làm, điểm và ảnh vi phạm sẽ bị xóa vĩnh viễn, kể cả khi ca đang diễn ra. Lớp và đề thi được giữ nguyên. Không hoàn tác được."
+                />
               )}
             </li>
           ))}

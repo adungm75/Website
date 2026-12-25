@@ -45,7 +45,7 @@ const subjectRef = z.object({ id: z.string(), code: z.string(), name: z.string()
 
 /** One class as its teacher sees it. */
 export const classSummarySchema = z.object({
-  archived: z.boolean().optional(),
+  /** Has exam sessions: only an administrator may delete it. */
   used: z.boolean().optional(),
   id: z.string(),
   termId: z.string(),

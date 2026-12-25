@@ -2,6 +2,7 @@ import type { AdminUser, AdminUserList, ChangeRoleInput, Role } from '@app/share
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Search } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { DeleteAction } from '@/components/DeleteAction';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -60,9 +61,17 @@ function UserRow({
       </div>
       {/* Administrators come from ADMIN_EMAIL or the seed: nothing to change here. */}
       {user.role !== 'quan_tri' && (
-        <Button variant="outline" onClick={() => onChangeRole(user)}>
-          {user.role === 'nguoi_hoc' ? `Cấp quyền ${teacher}` : `Thu quyền ${teacher}`}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => onChangeRole(user)}>
+            {user.role === 'nguoi_hoc' ? `Cấp quyền ${teacher}` : `Thu quyền ${teacher}`}
+          </Button>
+          <DeleteAction
+            path={`/admin/users/${user.id}`}
+            label="Xóa"
+            name={user.name}
+            description="Tài khoản cùng bài làm, điểm và ảnh vi phạm của chính người này sẽ bị xóa vĩnh viễn. Lớp, câu hỏi, đề và ca thi người này đã tạo được chuyển cho bạn. Không hoàn tác được."
+          />
+        </div>
       )}
     </li>
   );

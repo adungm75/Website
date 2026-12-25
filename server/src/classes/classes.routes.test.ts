@@ -344,14 +344,8 @@ describe('US-14 · administrators, finished terms and exam sessions', () => {
     });
 
     const res = await teacherA.delete(`/api/classes/${created.id}`).expect(409);
-    expect(res.body.error.message).toBe('Lớp này đã có ca thi, không xóa được.');
+    expect(res.body.error.message).toBe('Lớp này đã có ca thi, chỉ quản trị viên xóa được.');
     await teacherA.delete('/api/exams/' + exam.id).expect(409);
-    await ctx.prisma.examSession.updateMany({ data: { cancelledAt: ctx.clock.now() } });
-    for (const path of ['/api/classes/' + created.id, '/api/exams/' + exam.id]) {
-      await teacherB.post(path + '/archive').expect(403);
-      await teacherA.post(path + '/archive').expect(204);
-      await teacherA.post(path + '/restore').expect(204);
-    }
     expect(await ctx.prisma.examSession.count()).toBe(1);
   });
 

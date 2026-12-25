@@ -272,6 +272,7 @@ model Subject {
 
 /// LOP_HOC: a course section (university) or one subject of one class (high school).
 model Classroom {
+  /// No longer used; the column stays so that a release needs no migration.
   archived Boolean @default(false) @map("luu_tru")
   id        String   @id @default(cuid())
   termId    String   @map("hoc_ky_id")
@@ -336,6 +337,7 @@ model Question {
 
 /// DE_THI: exam content only; scheduling lives in CA_THI so one exam serves many classes.
 model Exam {
+  /// No longer used; the column stays so that a release needs no migration.
   archived Boolean @default(false) @map("luu_tru")
   id          String     @id @default(cuid())
   subjectId   String     @map("mon_hoc_id")

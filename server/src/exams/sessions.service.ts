@@ -454,6 +454,24 @@ export class SessionsService {
     return this.get(actor, id);
   }
 
+  // For `DeletionService`, inside its transaction and after its own checks.
+
+  lockAllOf(
+    owner: { classroomId: string } | { examId: string },
+    db: Prisma.TransactionClient,
+  ): Promise<string[]> {
+    return this.repository.lockAllOf(owner, db);
+  }
+
+  /** The sessions; their attempts must be gone already. */
+  deleteRows(ids: string[], db: Prisma.TransactionClient): Promise<void> {
+    return this.repository.delete(ids, db);
+  }
+
+  reassign(fromId: string, toId: string, db: Prisma.TransactionClient): Promise<void> {
+    return this.repository.reassign(fromId, toId, db);
+  }
+
   private refuseIfOver(row: SessionRow, stats: AttemptStats): void {
     const state = this.timesOf(row).state(this.clock.now(), stats);
     if (state === 'da_huy') {

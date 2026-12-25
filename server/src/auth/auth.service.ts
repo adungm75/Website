@@ -17,6 +17,7 @@ import type { Authenticate, SessionUser } from '../common/authz';
 import type { Clock } from '../common/clock';
 import type { Env } from '../common/env';
 import { AppError } from '../common/errors';
+import type { Prisma } from '../generated/prisma/client';
 import { attemptKey, lockedError, type AttemptLimiter } from './attempt-limiter';
 import { isWrongCode, translateAuthError } from './auth-errors';
 import type { AuthRepository, User } from './auth.repository';
@@ -288,6 +289,27 @@ export class AuthService {
       return user;
     });
     return toAdminUser(updated);
+  }
+
+  // For `DeletionService`.
+
+  /** The account to delete; administrators are refused, the one asking included. */
+  async deletableUser(userId: string): Promise<{ id: string; name: string; role: Role }> {
+    const target = await this.repository.findUserById(userId);
+    if (!target) throw new AppError(404, 'NOT_FOUND', 'Không tìm thấy tài khoản này.');
+    if (target.role === 'quan_tri') {
+      throw new AppError(403, 'FORBIDDEN', 'Không xóa được tài khoản quản trị viên.');
+    }
+    return { id: target.id, name: target.name, role: target.role };
+  }
+
+  lockForDeletion(userId: string, db: Prisma.TransactionClient): Promise<void> {
+    return this.repository.lockUser(userId, db);
+  }
+
+  /** The account with its sign-ins, consents, memberships and notifications. */
+  deleteRow(userId: string, db: Prisma.TransactionClient): Promise<void> {
+    return this.repository.deleteUser(userId, db);
   }
 
   // Class lists (US-15). The classes module reaches NGUOI_DUNG only through these.

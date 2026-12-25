@@ -140,7 +140,8 @@ export function StaffLayout() {
             </Button>
           </header>
 
-          <main className="flex-1 p-4 md:p-6">
+          {/* The assistant fills the screen, edge to edge. */}
+          <main className="flex-1 p-4 has-[[data-full-page]]:p-0 md:p-6 md:has-[[data-full-page]]:p-0">
             <ClosedTermNotice />
             <Outlet />
           </main>

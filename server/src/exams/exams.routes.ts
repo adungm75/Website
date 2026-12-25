@@ -10,27 +10,11 @@ export function createExamsRouter(deps: { service: ExamsService; authz: Authz })
   const staff = authz.requireRole('nguoi_day', 'quan_tri');
 
   router.get('/exams', ...staff, async (req, res) => {
-    res.json(
-      (await service.list(currentUser(res), examQuerySchema.parse(req.query))).filter(
-        (row) => row.archived === (req.query.archived === 'true'),
-      ),
-    );
+    res.json(await service.list(currentUser(res), examQuerySchema.parse(req.query)));
   });
   router.post('/exams', ...staff, async (req, res) => {
     const input = createExamSchema.parse(req.body);
     res.status(201).json(await service.create(currentUser(res), input));
-  });
-  router.post('/exams/:id/archive', ...staff, async (req, res) => {
-    await service.setArchived(currentUser(res), String(req.params.id), true);
-    res.sendStatus(204);
-  });
-  router.post('/exams/:id/restore', ...staff, async (req, res) => {
-    await service.setArchived(currentUser(res), String(req.params.id), false);
-    res.sendStatus(204);
-  });
-  router.delete('/exams/:id', ...staff, async (req, res) => {
-    await service.deleteExam(currentUser(res), String(req.params.id));
-    res.sendStatus(204);
   });
   router.get('/exams/:id', ...staff, async (req, res) => {
     res.json(await service.get(currentUser(res), String(req.params.id)));

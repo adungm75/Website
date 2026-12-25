@@ -4,7 +4,6 @@ import { Plus } from 'lucide-react';
 import { useId, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { ListSkeleton, LoadError } from '@/components/load-error';
-import { ArchiveAction } from '@/components/ArchiveAction';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { TextField } from '@/components/ui/text-field';
@@ -15,6 +14,7 @@ import { termLabel, useSelectedTerm } from '@/lib/selected-term';
 import { useMe } from '@/lib/session';
 import { lower } from '@/lib/terms';
 import { usePageTitle } from '@/lib/use-page-title';
+import { DeleteClass } from './DeleteClass';
 import { JoinCode } from './JoinCode';
 
 function CreateClassForm({ termId, onDone }: { termId: string; onDone: () => void }) {
@@ -139,15 +139,11 @@ export function ClassesPage() {
   usePageTitle('Lớp học');
   const terms = useTerms();
   const { term, terms: termList } = useSelectedTerm();
-  const [archived, setArchived] = useState(false);
   const [creating, setCreating] = useState(false);
   const classes = useQuery<ClassSummary[], ApiError>({
-    queryKey: ['classes', term?.id, archived],
+    queryKey: ['classes', term?.id],
     queryFn: ({ signal }) =>
-      apiFetch<ClassSummary[]>(
-        `/classes?termId=${encodeURIComponent(term!.id)}${archived ? '&archived=true' : ''}`,
-        { signal },
-      ),
+      apiFetch<ClassSummary[]>(`/classes?termId=${encodeURIComponent(term!.id)}`, { signal }),
     enabled: term !== undefined,
   });
   const open = term?.status === 'dang_hoc';
@@ -169,10 +165,6 @@ export function ClassesPage() {
         )}
       </div>
 
-      <label className="flex items-center gap-2">
-        <input type="checkbox" checked={archived} onChange={(e) => setArchived(e.target.checked)} />
-        Đã lưu trữ
-      </label>
       {creating && term && open && (
         <CreateClassForm termId={term.id} onDone={() => setCreating(false)} />
       )}
@@ -188,8 +180,6 @@ export function ClassesPage() {
         <LoadError what="danh sách lớp" query={classes} />
       ) : !classes.isSuccess ? (
         <ListSkeleton />
-      ) : archived && classes.data.length === 0 ? (
-        <p>Chưa có lớp nào được lưu trữ.</p>
       ) : classes.data.length === 0 ? (
         <div className="rounded-xl border border-border bg-surface p-6 text-center">
           <p className="font-medium">Chưa có lớp nào trong kì này</p>
@@ -217,8 +207,8 @@ export function ClassesPage() {
                   {item.subject.name} · {item.memberCount} {lower(terms.learner)}
                 </p>
               </div>
-              {!archived && <JoinCode code={item.joinCode} />}
-              <ArchiveAction resource="classes" row={item} name={item.name} closed={!open} />
+              <JoinCode code={item.joinCode} />
+              <DeleteClass row={item} termOpen={open} />
             </li>
           ))}
         </ul>

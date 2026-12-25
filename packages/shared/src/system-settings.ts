@@ -58,6 +58,10 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   'settings.proctoring': 'Đổi mặc định giám sát',
   'settings.ai': 'Đổi cấu hình AI',
   'question.delete': 'Xóa câu hỏi',
+  'session.delete': 'Xóa ca thi',
+  'class.delete': 'Xóa lớp',
+  'exam.delete': 'Xóa đề thi',
+  'user.delete': 'Xóa người dùng',
 };
 
 /** `GET /api/admin/audit-log` */

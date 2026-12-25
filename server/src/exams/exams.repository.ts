@@ -17,8 +17,9 @@ export interface ExamItemRow {
 
 /** DE_THI and DE_THI_CAU_HOI. */
 export interface ExamsRepository {
-  setArchived(id: string, archived: boolean, now: Date): Promise<boolean>;
-  delete(id: string): Promise<void>;
+  delete(id: string, db?: Prisma.TransactionClient): Promise<void>;
+  /** Hands every exam of one author to another. */
+  reassign(fromId: string, toId: string, db: Prisma.TransactionClient): Promise<void>;
   /** Newest first; every exam when `createdById` is not given. */
   list(filter: { createdById?: string; subjectId?: string }): Promise<ExamRow[]>;
   findById(id: string, db?: Prisma.TransactionClient): Promise<ExamRow | null>;
@@ -67,26 +68,13 @@ const positioned = (items: ExamItemRow[]) =>
 
 export class PrismaExamsRepository implements ExamsRepository {
   constructor(private readonly prisma: PrismaClient) {}
-  async setArchived(id: string, archived: boolean, now: Date) {
-    return this.prisma.$transaction(async (db) => {
-      await db.$queryRaw`SELECT id FROM de_thi WHERE id = ${id} FOR UPDATE`;
-      if (
-        archived &&
-        (await db.examSession.count({
-          where: {
-            examId: id,
-            cancelledAt: null,
-            OR: [{ closeAt: { gt: now } }, { attempts: { some: { status: 'dang_lam' } } }],
-          },
-        }))
-      )
-        return false;
-      await db.exam.update({ where: { id }, data: { archived } });
-      return true;
-    });
+
+  async delete(id: string, db: Prisma.TransactionClient = this.prisma): Promise<void> {
+    await db.exam.deleteMany({ where: { id } });
   }
-  async delete(id: string) {
-    await this.prisma.exam.delete({ where: { id } });
+
+  async reassign(fromId: string, toId: string, db: Prisma.TransactionClient): Promise<void> {
+    await db.exam.updateMany({ where: { createdById: fromId }, data: { createdById: toId } });
   }
 
   list(filter: { createdById?: string; subjectId?: string }): Promise<ExamRow[]> {

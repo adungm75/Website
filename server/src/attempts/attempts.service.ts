@@ -466,6 +466,17 @@ export class AttemptsService {
   }
 
   /**
+   * For `DeletionService`, inside its transaction: the attempts of some sessions or of one
+   * learner, answers and violations included. @returns their ids, for the photos on disk.
+   */
+  deleteOf(
+    owner: { sessionIds: string[] } | { learnerId: string },
+    db: Prisma.TransactionClient,
+  ): Promise<string[]> {
+    return this.repository.deleteOf(owner, db);
+  }
+
+  /**
    * A cancelled session (decision of 29/11/2026): every attempt still in progress is submitted
    * with what was saved (`cach_nop = may_chu`), not thrown away. Each one is checked again under
    * its lock; one that fails is reported and the rest go on (the deadline loop catches it later).

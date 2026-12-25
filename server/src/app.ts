@@ -15,6 +15,7 @@ import { createImportsRouter } from './imports/imports.routes';
 import { createAiRouter } from './ai/ai.routes';
 import { createErrorHandler, notFoundHandler } from './common/error-middleware';
 import { loggedUrl } from './common/logger';
+import { createDeletionRouter } from './deletion/deletion.routes';
 import { createConsentRouter } from './consent/consent.routes';
 import { createReportsRouter } from './reports/reports.routes';
 import { createSettingsRouter } from './settings/settings.routes';
@@ -92,6 +93,7 @@ export function createApp(container: Container): Express {
       authz: container.authz,
     }),
   );
+  api.use(createDeletionRouter({ service: container.deletion, authz: container.authz }));
   api.use(createConsentRouter({ service: container.consent, authz: container.authz }));
   api.use(createReportsRouter({ service: container.reports, authz: container.authz }));
   api.use(createSettingsRouter({ service: container.settings, authz: container.authz }));
